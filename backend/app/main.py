@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,12 +16,13 @@ from app.api.routes import (
     segment_emissions,
     spatial_layers,
 )
-from app.api.routes.websocket import redis_subscriber, router as websocket_router
+from app.api.routes.websocket import manager, redis_subscriber, router as websocket_router
 from app.core.config import settings
 from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware
 from app.observability.logging import configure_logging
 from app.observability.metrics import start_exporter
+from app.services.live_hub import live_hub
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -29,21 +31,41 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     start_exporter()
+    live_hub.bind_broadcaster(asyncio.get_running_loop(), manager.broadcast)
+
     subscriber_task: asyncio.Task | None = None
     if not settings.is_lite_mode and settings.REDIS_URL:
         subscriber_task = asyncio.create_task(redis_subscriber())
     else:
-        logger.info("Running in Lite Mode (Redis subscriber disabled).")
+        logger.info("Redis subscriber disabled (using in-memory live hub or lite mode).")
+
+    tracker_stop: threading.Event | None = None
+    if settings.should_run_embedded_tracker and settings.track_cams_list:
+        from app.workers.tracking_worker import run_camera_loop
+
+        tracker_stop = threading.Event()
+        for cam_id in settings.track_cams_list:
+            thread = threading.Thread(
+                target=run_camera_loop,
+                args=(cam_id, tracker_stop),
+                name=f"tracker-{cam_id}",
+                daemon=True,
+            )
+            thread.start()
+        logger.info("Embedded live tracker started for cameras: %s", settings.track_cams_list)
 
     try:
         yield
     finally:
+        if tracker_stop is not None:
+            tracker_stop.set()
         if subscriber_task is not None:
             subscriber_task.cancel()
             try:
                 await subscriber_task
             except asyncio.CancelledError:
                 pass
+        live_hub.unbind_broadcaster()
 
 
 app = FastAPI(
@@ -97,5 +119,11 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 @app.get("/health")
 async def health():
-    """Quick health check - used by Docker, Render, and monitoring."""
-    return {"status": "ok", "mode": settings.DEPLOY_MODE}
+    """Quick health check - used by Docker, HF Spaces, Render, and monitoring."""
+    return {
+        "status": "ok",
+        "mode": settings.DEPLOY_MODE,
+        "live_only": settings.LIVE_ONLY_MODE,
+        "embedded_tracker": settings.should_run_embedded_tracker,
+        "track_cams": settings.track_cams_list,
+    }

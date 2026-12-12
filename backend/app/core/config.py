@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""
 
     DEPLOY_MODE: str = "full"  # "full" (Redis + workers) or "lite" (no Redis/workers, free hosting)
+    LIVE_ONLY_MODE: bool = True  # Scope APIs to TRACK_CAMS live camera(s) and their road segment(s)
+    EMBEDDED_TRACKER: bool = False  # Run YOLO ByteTrack worker in-process (auto-enabled on HF Spaces)
     DEBUG: bool = False
     SECRET_KEY: str = "changeme"
     INTERNAL_API_SECRET: str = ""
@@ -24,8 +26,8 @@ class Settings(BaseSettings):
     CONFIDENCE_THRESHOLD: float = Field(default=0.25, ge=0.0, le=1.0)
     YOLO_TRACKER: str = "bytetrack.yaml"
     YOLO_IOU: float = Field(default=0.7, ge=0.0, le=1.0)
-    TRACK_FPS: float = Field(default=5.0, gt=0)
-    TRACK_CAMS: str = "atcs_jlagran,atcs_balaikota_timur"
+    TRACK_FPS: float = Field(default=3.0, gt=0)
+    TRACK_CAMS: str = "atcs_balaikota_timur"
     TRACK_FLOW_MIN_FRAMES: int = Field(default=3, gt=0)
     TRACK_FLOW_EXIT_FRAMES: int = Field(default=5, gt=0)
     TRACK_DB_FLUSH_SECONDS: int = Field(default=60, gt=0)
@@ -33,7 +35,7 @@ class Settings(BaseSettings):
     # Annotated MJPEG display stream: the tracking worker writes annotated
     # JPEGs to tracks:snapshot:{id}; the /tracked.mjpg endpoint polls that key.
     STREAM_JPEG_QUALITY: int = Field(default=70, ge=1, le=100)
-    STREAM_FPS: float = Field(default=5.0, gt=0)
+    STREAM_FPS: float = Field(default=3.0, gt=0)
 
     STREAM_REFERER: str = "https://cctv.jogjakota.go.id/"
 
@@ -135,8 +137,19 @@ class Settings(BaseSettings):
         ]
 
     @property
+    def track_cams_list(self) -> list[str]:
+        return [c.strip() for c in self.TRACK_CAMS.split(",") if c.strip()]
+
+    @property
     def is_lite_mode(self) -> bool:
         import os
         return self.DEPLOY_MODE.strip().lower() == "lite" or bool(os.getenv("VERCEL"))
+
+    @property
+    def should_run_embedded_tracker(self) -> bool:
+        import os
+        if os.getenv("VERCEL"):
+            return False
+        return self.EMBEDDED_TRACKER or bool(os.getenv("SPACE_ID"))
 
 settings = Settings()

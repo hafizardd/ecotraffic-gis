@@ -1,0 +1,49 @@
+# ============================================================
+# EcoTraffic GIS — Hugging Face Spaces Free Docker Image
+# Runs FastAPI + Embedded YOLO ByteTrack Worker in ONE container
+# (2 vCPU, 16 GB RAM, $0/month, no Redis required).
+# ============================================================
+FROM python:3.10-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgl1 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONUNBUFFERED=1 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    TORCH_NUM_THREADS=2 \
+    YOLO_CONFIG_DIR=/tmp/Ultralytics \
+    YOLO_DEVICE=cpu \
+    DEPLOY_MODE=full \
+    LIVE_ONLY_MODE=true \
+    EMBEDDED_TRACKER=true \
+    TRACK_CAMS=atcs_balaikota_timur \
+    TRACK_FPS=3.0 \
+    STREAM_FPS=3.0 \
+    PORT=7860
+
+WORKDIR /app
+
+COPY requirements.txt requirements.cv.txt ./
+RUN pip install --upgrade pip && \
+    pip install \
+        --default-timeout=300 \
+        --retries 5 \
+        --no-cache-dir \
+        -r requirements.txt \
+        -r requirements.cv.txt
+
+COPY . .
+
+# Hugging Face Spaces runs containers as UID 1000.
+RUN useradd -m -u 1000 user && \
+    mkdir -p /app/yolo /tmp/Ultralytics && \
+    chown -R user:user /app /tmp/Ultralytics
+
+USER user
+
+EXPOSE 7860
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860", "--proxy-headers", "--forwarded-allow-ips=*"]

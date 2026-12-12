@@ -42,6 +42,20 @@ async def analytics_db():
         raise HTTPException(503, "Emission analytics database unavailable") from exc
 
 
+async def _live_segment_ids(db) -> list[str]:
+    if not (settings.LIVE_ONLY_MODE and settings.track_cams_list):
+        return []
+    rows = (await db.execute(
+        select(RoadSegment.road_segment_id)
+        .join(CameraRoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
+        .join(Camera, Camera.id == CameraRoadSegment.camera_id)
+        .where(CameraRoadSegment.is_active.is_(True))
+        .where(Camera.camera_id.in_(settings.track_cams_list))
+        .distinct()
+    )).scalars().all()
+    return [sid for sid in rows if sid]
+
+
 async def get_filters(
     request: Request,
     from_: datetime | None = Query(None, alias="from"), to: datetime | None = Query(None),
@@ -52,6 +66,10 @@ async def get_filters(
     newest: bool = Query(True),
     db=Depends(analytics_db),
 ):
+    if segment_id is None and corridor_id is None and settings.LIVE_ONLY_MODE:
+        live_segments = await _live_segment_ids(db)
+        if len(live_segments) == 1:
+            segment_id = live_segments[0]
     if request.url.path.endswith(("/history", "/export")):
         source_mode = "ACTIVE_LIVE"
     elif source_mode is None and not request.url.path.endswith("/historical-cameras"):
@@ -97,9 +115,18 @@ def envelope(filters: AnalyticsFilter):
 @router.get("/options")
 async def options(db=Depends(analytics_db)):
     corridor_id, corridor_name = corridor_columns()
-    rows = (await db.execute(select(RoadSegment.road_segment_id.label("segment_id"),
+    query = select(RoadSegment.road_segment_id.label("segment_id"),
         RoadSegment.name.label("segment_name"), corridor_id.label("corridor_id"),
-        corridor_name.label("corridor_name")).order_by(RoadSegment.name))).mappings().all()
+        corridor_name.label("corridor_name"))
+    if settings.LIVE_ONLY_MODE and settings.track_cams_list:
+        query = (
+            query.join(CameraRoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
+            .join(Camera, Camera.id == CameraRoadSegment.camera_id)
+            .where(CameraRoadSegment.is_active.is_(True))
+            .where(Camera.camera_id.in_(settings.track_cams_list))
+            .distinct()
+        )
+    rows = (await db.execute(query.order_by(RoadSegment.name))).mappings().all()
     return {"segments": [dict(row) for row in rows]}
 
 
@@ -241,7 +268,7 @@ def _chunks(items, size):
 
 async def _evict_segment_latest_states(segment_ids):
     """Best-effort Redis eviction so the map cannot keep showing deleted rows."""
-    if not segment_ids:
+    if not segment_ids or not settings.REDIS_URL:
         return
     try:
         import redis.asyncio as aioredis

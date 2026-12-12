@@ -99,34 +99,26 @@ export function classificationColor(value: string | null | undefined): string {
 }
 
 export const LAYER_LABELS = {
-    cameras: "CCTV kamera",
+    cameras: "CCTV Live",
     segments: "Segmen jalan",
-    surveyStops: "Halte survei",
-    activityGrid: "Potensi aktivitas (grid)",
 } as const;
 
 export type MapLayerKey = keyof typeof LAYER_LABELS;
 
-// Two exclusive thematic views: the segmented control picks one and the other
-// view's layers (and legend sections) disappear. Bus stops and the activity
-// hexagon grid are combined into one "Halte & Potensi" view. The basemap/style
-// stay global.
-export type MapMode = "traffic" | "potential";
+export type MapMode = "traffic";
 
 export const MAP_MODES: { key: MapMode; label: string }[] = [
-    { key: "traffic", label: "CCTV & Segmen" },
-    { key: "potential", label: "Halte & Potensi" },
+    { key: "traffic", label: "CCTV Live & Segmen" },
 ];
 
 export const MODE_VISIBILITY: Record<MapMode, Record<MapLayerKey, boolean>> = {
-    traffic: { cameras: true, segments: true, surveyStops: false, activityGrid: false },
-    potential: { cameras: false, segments: false, surveyStops: true, activityGrid: true },
+    traffic: { cameras: true, segments: true },
 };
 
 export const DEFAULT_MAP_MODE: MapMode = "traffic";
 
 export function isMapMode(value: unknown): value is MapMode {
-    return value === "traffic" || value === "potential";
+    return value === "traffic";
 }
 
 // Bus-stop accessibility buffer, matches backend K4_BUFFER_M.

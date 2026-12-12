@@ -33,6 +33,7 @@ from app.services.camera_management import get_active_camera_source
 from app.services.emission_aggregation import EmissionObservation, EmissionWindowAggregator
 from app.services.historical_emission_store import HistoricalEmissionStore
 from app.services.latest_emission_state import LatestEmissionStateStore
+from app.services.live_hub import InMemoryFrameStore, live_hub
 from app.services.segment_mapping import CameraSegmentMapping, MappingResolutionError, resolve_camera_mapping
 from app.services.segment_observation import SegmentTrafficObservation, VehicleCountSemantics
 from app.services.segment_observation_store import observation_row
@@ -177,7 +178,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
         return
     detector = _build_tracker(camera_id)
     options = _track_options(detector)
-    redis_client = redis.Redis.from_url(settings.REDIS_URL)
+    use_redis = bool(settings.REDIS_URL)
+    redis_client = redis.Redis.from_url(settings.REDIS_URL) if use_redis else None
     latest_state_store = LatestEmissionStateStore(
         redis_client,
         ttl_seconds=settings.LATEST_EMISSION_STATE_TTL_SECONDS,
@@ -190,13 +192,22 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
         exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
     )
     historical_store = HistoricalEmissionStore()
-    snapshots = RedisFrameStore(
-        redis_client,
-        ttl_seconds=settings.TRACK_SNAPSHOT_TTL_SECONDS,
-        max_bytes=settings.INFERENCE_FRAME_MAX_BYTES,
-        jpeg_quality=settings.STREAM_JPEG_QUALITY,
-        key_prefix=SNAPSHOT_KEY_PREFIX,
-    )
+    if use_redis and redis_client is not None:
+        snapshots = RedisFrameStore(
+            redis_client,
+            ttl_seconds=settings.TRACK_SNAPSHOT_TTL_SECONDS,
+            max_bytes=settings.INFERENCE_FRAME_MAX_BYTES,
+            jpeg_quality=settings.STREAM_JPEG_QUALITY,
+            key_prefix=SNAPSHOT_KEY_PREFIX,
+        )
+    else:
+        snapshots = InMemoryFrameStore(
+            live_hub,
+            ttl_seconds=settings.TRACK_SNAPSHOT_TTL_SECONDS,
+            max_bytes=settings.INFERENCE_FRAME_MAX_BYTES,
+            jpeg_quality=settings.STREAM_JPEG_QUALITY,
+            key_prefix=SNAPSHOT_KEY_PREFIX,
+        )
     interval = 1.0 / float(settings.TRACK_FPS)
     next_deadline = time.monotonic()
     flow_window = FlowObservationWindow(settings.SEGMENT_OBSERVATION_WINDOW_SECONDS,
@@ -300,12 +311,21 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 "calculation_mode": "live_occupancy_estimate",
             })
             try:
-                redis_client.setex(
-                    latest_state_store.key_for(camera_id),
-                    settings.LATEST_EMISSION_STATE_TTL_SECONDS,
-                    json.dumps(latest, separators=(",", ":")),
-                )
-                redis_client.publish(f"emissions:{camera_id}", json.dumps(latest))
+                serialized = json.dumps(latest, separators=(",", ":"))
+                if redis_client is not None:
+                    redis_client.setex(
+                        latest_state_store.key_for(camera_id),
+                        settings.LATEST_EMISSION_STATE_TTL_SECONDS,
+                        serialized,
+                    )
+                    redis_client.publish(f"emissions:{camera_id}", serialized)
+                else:
+                    live_hub.set_latest_emission(
+                        camera_id,
+                        latest,
+                        ttl_seconds=settings.LATEST_EMISSION_STATE_TTL_SECONDS,
+                    )
+                    live_hub.publish(serialized)
             except Exception:
                 metrics.TRACK_ERRORS.labels(camera_id, "emission_publish").inc()
                 logger.exception("tracking_emission_publish_failed", extra={"camera_id": camera_id})
@@ -334,7 +354,11 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 "roi": to_normalized(camera_id),
             }
             try:
-                redis_client.publish(f"{TRACK_CHANNEL_PREFIX}{camera_id}", json.dumps(payload))
+                track_msg = json.dumps(payload, separators=(",", ":"))
+                if redis_client is not None:
+                    redis_client.publish(f"{TRACK_CHANNEL_PREFIX}{camera_id}", track_msg)
+                else:
+                    live_hub.publish(track_msg)
             except Exception:
                 metrics.TRACK_ERRORS.labels(camera_id, "publish").inc()
                 logger.warning("tracking_publish_failed", extra={"camera_id": camera_id})

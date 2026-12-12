@@ -5,6 +5,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.camera import Camera
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from app.models.camera_road_segment import CameraRoadSegment
@@ -26,18 +27,29 @@ def _iso(value):
     return value.isoformat() if value is not None else None
 
 
+def _live_segments_filter(query):
+    if settings.LIVE_ONLY_MODE and settings.track_cams_list:
+        return (
+            query.join(CameraRoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
+            .join(Camera, Camera.id == CameraRoadSegment.camera_id)
+            .where(CameraRoadSegment.is_active.is_(True))
+            .where(Camera.camera_id.in_(settings.track_cams_list))
+            .distinct()
+        )
+    return query
+
+
 @router.get("/api/segments/geojson")
 async def get_segments_geojson(db: AsyncSession = Depends(get_db)):
-    segments = (await db.execute(select(RoadSegment).order_by(RoadSegment.road_segment_id))).scalars().all()
+    query = _live_segments_filter(
+        select(RoadSegment, text("ST_AsGeoJSON(road_segments.geometry)::json as geojson"))
+    ).order_by(RoadSegment.road_segment_id)
+    rows = (await db.execute(query)).all()
     facts = await build_display_facts(db)
     features = []
-    for segment in segments:
+    for segment, geometry in rows:
         fact = facts.get(segment.road_segment_id) or DisplayFact(emission=None, data_status=UNAVAILABLE)
         emission = fact.emission
-        geometry = (await db.execute(
-            select(text("ST_AsGeoJSON(road_segments.geometry)::json"))
-            .where(RoadSegment.id == segment.id)
-        )).scalar_one()
         spatial_metadata = segment.spatial_metadata or {}
         population_context = spatial_metadata.get("population_context")
         primary = (population_context or {}).get("primary") or {}
@@ -74,7 +86,9 @@ async def get_segments_geojson(db: AsyncSession = Depends(get_db)):
 
 @router.get("/api/emissions/map", response_model=list[SegmentEmissionMapItem])
 async def get_segment_emission_map(db: AsyncSession = Depends(get_db)):
-    segments = (await db.execute(select(RoadSegment).order_by(RoadSegment.road_segment_id))).scalars().all()
+    segments = (
+        await db.execute(_live_segments_filter(select(RoadSegment)).order_by(RoadSegment.road_segment_id))
+    ).scalars().all()
     facts = await build_display_facts(db)
     items = []
     for segment in segments:

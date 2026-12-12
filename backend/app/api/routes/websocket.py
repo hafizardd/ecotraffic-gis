@@ -16,6 +16,7 @@ from app.models.emission import Emission
 from app.models.road_segment import RoadSegment
 from app.services.data_freshness import FreshnessPolicy, add_freshness
 from app.services.latest_emission_state import AsyncLatestEmissionStateStore
+from app.services.live_hub import live_hub
 from app.services.segment_latest_state import SegmentLatestStateStore
 
 logger = logging.getLogger(__name__)
@@ -79,9 +80,10 @@ async def send_initial_state(websocket: WebSocket) -> None:
     try:
         factory = get_session_factory()
         async with factory() as db:
-            cam_result = await db.execute(
-                select(Camera).where(Camera.is_active == True)  # noqa: E712
-            )
+            cam_query = select(Camera).where(Camera.is_active == True)  # noqa: E712
+            if settings.LIVE_ONLY_MODE and settings.track_cams_list:
+                cam_query = cam_query.where(Camera.camera_id.in_(settings.track_cams_list))
+            cam_result = await db.execute(cam_query)
             cameras = cam_result.scalars().all()
             camera_ids = [camera.camera_id for camera in cameras]
 
@@ -121,6 +123,8 @@ async def send_initial_state(websocket: WebSocket) -> None:
                 finally:
                     if client is not None:
                         await client.aclose()
+            else:
+                cached = live_hub.get_many_emissions(camera_ids)
 
             missing = [camera for camera in cameras if camera.camera_id not in cached]
             fallback_by_database_id = {}

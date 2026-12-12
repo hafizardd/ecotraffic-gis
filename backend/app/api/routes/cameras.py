@@ -18,6 +18,7 @@ from app.observability import metrics
 from app.core.database import get_db
 from app.models.camera import Camera
 from app.services.data_freshness import FreshnessPolicy, classify_freshness
+from app.services.live_hub import live_hub
 from app.schemas.camera import (
     CameraFeature,
     CameraFeatureCollection,
@@ -122,15 +123,17 @@ async def _get_live_source(camera_id: str, db: AsyncSession) -> tuple[str, str |
 
 @router.get("", response_model=CameraFeatureCollection)
 async def get_cameras(data_source: str | None = Query(default=None), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
+    query = (
         select(
             Camera,
             text("ST_AsGeoJSON(cameras.location)::json as geojson")
         )
         .where(Camera.is_active == True)
         .where(Camera.data_source == data_source if data_source else True)
-        .order_by(Camera.created_at)
     )
+    if settings.LIVE_ONLY_MODE and _live_cam_ids():
+        query = query.where(Camera.camera_id.in_(_live_cam_ids()))
+    result = await db.execute(query.order_by(Camera.created_at))
     rows = result.all()
     now = datetime.now(timezone.utc)
 
@@ -240,26 +243,34 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
         started = time.monotonic()
         first = True
         last_warning = float("-inf")
-        client = redis.Redis.from_url(
-            settings.REDIS_URL, socket_connect_timeout=5, socket_timeout=5
+        use_redis = bool(settings.REDIS_URL)
+        client = (
+            redis.Redis.from_url(
+                settings.REDIS_URL, socket_connect_timeout=5, socket_timeout=5
+            )
+            if use_redis
+            else None
         )
         metrics.STREAMS.labels("mjpeg").inc()
         try:
             last_payload: bytes | None = None
             while True:
-                try:
-                    with metrics.REDIS_TIME.time():
-                        payload, published_at = await asyncio.to_thread(
-                            client.mget, [f"tracks:snapshot:{camera_id}",
-                                          f"tracks:snapshot:{camera_id}:published_at"]
-                        )
-                except Exception:
-                    metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
-                    if time.monotonic() - last_warning >= 30:
-                        logger.warning("video_redis_unavailable", extra={"camera_id": camera_id}, exc_info=True)
-                        last_warning = time.monotonic()
-                    await asyncio.sleep(interval)
-                    continue
+                if client is not None:
+                    try:
+                        with metrics.REDIS_TIME.time():
+                            payload, published_at = await asyncio.to_thread(
+                                client.mget, [f"tracks:snapshot:{camera_id}",
+                                              f"tracks:snapshot:{camera_id}:published_at"]
+                            )
+                    except Exception:
+                        metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
+                        if time.monotonic() - last_warning >= 30:
+                            logger.warning("video_redis_unavailable", extra={"camera_id": camera_id}, exc_info=True)
+                            last_warning = time.monotonic()
+                        await asyncio.sleep(interval)
+                        continue
+                else:
+                    payload, published_at = live_hub.get_snapshot(camera_id)
                 if payload is None:
                     metrics.VIDEO_MISSING.inc()
                 if payload is not None and published_at is not None and published_at != last_payload:
@@ -283,10 +294,11 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
             raise
         finally:
             metrics.STREAMS.labels("mjpeg").dec()
-            try:
-                client.close()
-            except Exception:
-                pass
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    pass
 
     return StreamingResponse(
         _generate(),
