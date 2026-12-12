@@ -1,43 +1,69 @@
 import asyncio
-import os
+from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
- 
-from app.api.routes import cameras, emissions, segment_emissions, spatial_layers, analytics_emissions, activity_grid, bangjo
-from app.api.routes.websocket import router as websocket_router, redis_subscriber
+
+from app.api.routes import (
+    activity_grid,
+    analytics_emissions,
+    bangjo,
+    cameras,
+    emissions,
+    segment_emissions,
+    spatial_layers,
+)
+from app.api.routes.websocket import redis_subscriber, router as websocket_router
 from app.core.config import settings
-from app.observability.logging import configure_logging
-from app.observability.http import MetricsMiddleware
-from app.observability.metrics import start_exporter
 from app.observability.browser import router as telemetry_router
+from app.observability.http import MetricsMiddleware
+from app.observability.logging import configure_logging
+from app.observability.metrics import start_exporter
 
 configure_logging()
- 
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_exporter()
+    subscriber_task: asyncio.Task | None = None
+    if not settings.is_lite_mode and settings.REDIS_URL:
+        subscriber_task = asyncio.create_task(redis_subscriber())
+    else:
+        logger.info("Running in Lite Mode (Redis subscriber disabled).")
+
+    try:
+        yield
+    finally:
+        if subscriber_task is not None:
+            subscriber_task.cancel()
+            try:
+                await subscriber_task
+            except asyncio.CancelledError:
+                pass
+
+
 app = FastAPI(
     title="EcoTraffic GIS",
     description="Real-time vehicle carbon emission monitoring for Yogyakarta",
-    version="0.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    version="0.2.0",
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    lifespan=lifespan,
 )
 
-# ------------------------------------------------------------------
-# CORS - allow the React frontend (localhost:3000) to call the API
-# ------------------------------------------------------------------
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000").split(","),
+    allow_origins=settings.cors_origins_list,
     expose_headers=["X-Request-ID"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
-# ------------------------------------------------------------------
-# Routes
-# ------------------------------------------------------------------
 app.include_router(telemetry_router)
 app.include_router(cameras.router)
 app.include_router(emissions.router)
@@ -48,16 +74,8 @@ app.include_router(activity_grid.router)
 app.include_router(bangjo.router)
 app.include_router(websocket_router)
 
-_background_tasks = set()
-
-@app.on_event("startup")
-async def startup_event():
-    start_exporter()
-    task = asyncio.create_task(redis_subscriber())
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
 
 @app.get("/health")
 async def health():
-    """Quick health check - used by Docker and monitoring."""
-    return {"status": "ok", "debug": settings.DEBUG}
+    """Quick health check - used by Docker, Render, and monitoring."""
+    return {"status": "ok", "mode": settings.DEPLOY_MODE}

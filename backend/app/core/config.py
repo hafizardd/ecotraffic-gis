@@ -4,14 +4,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     DATABASE_URL: str
     DATABASE_URL_SYNC: str
-    DATABASE_NAME: str
-    DATABASE_USER: str
-    DATABASE_PASSWORD: str
+    DATABASE_NAME: str = "ecotraffic"
+    DATABASE_USER: str = "postgres"
+    DATABASE_PASSWORD: str = ""
 
-    REDIS_URL: str 
+    REDIS_URL: str = ""
 
+    DEPLOY_MODE: str = "full"  # "full" (Redis + workers) or "lite" (no Redis/workers, free hosting)
     DEBUG: bool = False
-    SECRET_KEY: str 
+    SECRET_KEY: str = "changeme"
+    INTERNAL_API_SECRET: str = ""
+    CORS_ORIGINS: str = "http://localhost:3000"
+    MAX_WS_CONNECTIONS: int = Field(default=200, gt=0)
+    TORCH_NUM_THREADS: int = Field(default=2, gt=0)
 
     YOLO_MODEL_PATH: str = "yolo/best30.pt"
     YOLO_DEVICE: str = "auto"
@@ -120,5 +125,17 @@ class Settings(BaseSettings):
     # Deployments may define settings for adjacent services; they should not
     # prevent this application from starting when those keys are unrelated.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+    @property
+    def is_lite_mode(self) -> bool:
+        return self.DEPLOY_MODE.strip().lower() == "lite"
 
 settings = Settings()
