@@ -10,8 +10,7 @@ import {
     type MapLayerKey,
     type MapMode,
 } from "@/constants/mapColors";
-
-type BasemapStyle = "street-2d-building" | "dark";
+import type { BasemapStyle } from "@/utils/basemap";
 
 interface MapControlDeckProps {
     mode: MapMode;
@@ -103,7 +102,7 @@ export default function MapControlDeck({
                 className="flex min-h-9 cursor-pointer items-center gap-2 rounded-sm border border-transparent bg-transparent px-2.5 text-[11px] font-semibold text-(--text-muted) transition-colors hover:border-(--border) hover:bg-(--surface) hover:text-(--text) max-[760px]:min-h-11 max-[560px]:w-11 max-[560px]:justify-center max-[560px]:px-0 [&>svg]:h-4 [&>svg]:w-4"
                 aria-label={isDark ? "Gunakan basemap jalan terang" : "Gunakan basemap jalan gelap"}
                 title={isDark ? "Basemap jalan terang" : "Basemap jalan gelap"}
-                onClick={() => onBasemapChange(isDark ? "street-2d-building" : "dark")}
+                onClick={() => onBasemapChange(isDark ? "light" : "dark")}
             >
                 {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
                 <span className="max-[560px]:sr-only">{isDark ? "Peta terang" : "Peta gelap"}</span>

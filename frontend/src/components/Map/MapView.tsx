@@ -23,6 +23,7 @@ import MapControlDeck from "./MapControlDeck";
 import { nextGridLod, withDay, isWholeRegionLod, adjacentTierToPrefetch, featureInBbox, dataStatusLabel, noDataReasonLabel, GRID_LOD_RESOLUTION, type GridLod } from "@/utils/activityGrid";
 import { circleFeature } from "@/utils/geo";
 import { fmtDateTimeId, fmtIntId, formatNumber } from "@/utils/format";
+import { resolveBasemapStyle, type BasemapStyle } from "@/utils/basemap";
 import { setSelection } from "@/utils/selectionStore";
 import {
     SEGMENT_COLORS,
@@ -69,8 +70,9 @@ export default function MapView() {
     const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
     const [hoveredCamera, setHoveredCamera] = useState<CameraFeature | null>(null);
     const [hoveredPoint, setHoveredPoint] = useState<[number, number] | null>(null);
-    const [style, setStyle] = useState<"street-2d-building" | "dark">("street-2d-building");
+    const [style, setStyle] = useState<BasemapStyle>("light");
     const [mapReady, setMapReady] = useState(false);
+    const [basemapFallback, setBasemapFallback] = useState(false);
     const [basemapError, setBasemapError] = useState<string | null>(null);
     const [mode, setMode] = useState<MapMode>(() => readStoredMode());
     const [layerVisibility, setLayerVisibility] = useState<Record<MapLayerKey, boolean>>({
@@ -122,7 +124,7 @@ export default function MapView() {
     const { activityGrid, error: gridError, stale: gridStale, updatedAt: gridUpdatedAt, prefetchReady } = useActivityGrid(bbox, gridHour, visible.activityGrid, lod, activityHours, prefetchTier, timeMode === "live");
     const mapRef = useRef<MapRef>(null);
     const mapAreaRef = useRef<HTMLDivElement>(null);
-    const geoMapidApiKey = process.env.NEXT_PUBLIC_GEOMAPID_API_KEY;
+    const mapStyleUrl = resolveBasemapStyle(style, basemapFallback);
 
     useEffect(() => {
         const area = mapAreaRef.current;
@@ -329,8 +331,9 @@ export default function MapView() {
         setHoveredHexId(null);
     };
 
-    const changeBasemap = (next: "street-2d-building" | "dark") => {
+    const changeBasemap = (next: BasemapStyle) => {
         if (next === style) return;
+        setBasemapFallback(false);
         setBasemapError(null);
         setStyle(next);
     };
@@ -371,12 +374,20 @@ export default function MapView() {
     return (
         <div className={`flex h-full min-h-0 w-full gap-3 ${isAnyPanelOpen ? "max-[760px]:[&>div:first-child]:hidden" : ""}`}>
         <div className="relative h-full min-w-0 flex-1 overflow-hidden rounded-(--radius-map) border border-(--border) bg-(--surface-sunken) shadow-[0_14px_36px_rgba(1,9,13,0.2)]" ref={mapAreaRef} data-map-mode={mode}>
-            <Map ref={mapRef} mapLib={maplibregl} mapStyle={`https://basemap.mapid.io/styles/${style}/style.json?key=${geoMapidApiKey}`}
+            <Map ref={mapRef} mapLib={maplibregl} mapStyle={mapStyleUrl}
              initialViewState={{ longitude: 110.3735, latitude: -7.8006, zoom: 12.5 }} style={{ height: "100%", width: "100%" }} interactiveLayerIds={interactiveLayerIds}
              onMoveEnd={syncViewport}
              onZoom={handleZoom}
              onLoad={() => { setMapReady(true); setBasemapError(null); }}
-             onError={() => { if (!mapReady) setBasemapError("Basemap tidak dapat dimuat."); }}
+             onError={() => {
+                 if (!mapReady) {
+                     if (!basemapFallback) {
+                         setBasemapFallback(true);
+                         return;
+                     }
+                     setBasemapError("Basemap tidak dapat dimuat.");
+                 }
+             }}
              onMouseMove={handleMouseMove}
              onMouseLeave={() => { setHoveredSegmentId(null); setHoveredCamera(null); setHoveredPoint(null); setHoveredHex(null); setHoveredHexId(null); }}
             onClick={(event) => {

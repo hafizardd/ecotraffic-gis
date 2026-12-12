@@ -1,6 +1,17 @@
 import { observedFetch } from "./telemetry";
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL
-export const WS_URL = process.env.NEXT_PUBLIC_WS_URL
+import { deriveWsUrl, normalizeBaseUrl } from "@/utils/apiConfig";
+
+export { deriveWsUrl, normalizeBaseUrl };
+export const API_BASE = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
+export const WS_URL = deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, API_BASE);
+
+async function readJson<T>(response: Response): Promise<T> {
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType && !contentType.includes("json")) {
+        throw new Error("Backend API tidak terjangkau (respons bukan JSON). Periksa konfigurasi NEXT_PUBLIC_API_URL.");
+    }
+    return response.json() as Promise<T>;
+}
 
 import { ActivityGridFeature, ActivityGridFeatureCollection, ActivityTimeMode, BangJoAutoInsightReply, BangJoAutoInsightRequest, BangJoChatFocus, BangJoReply, BusStopDetail, CameraEmissionsResponse, CameraFeatureCollection, SegmentEmissionDetail, SegmentFeatureCollection, SpatialFeatureCollection } from "@/types";
 import type { GridLod } from "@/utils/activityGrid";
@@ -13,19 +24,19 @@ export async function fetchCameras(dataSource?: "LIVE" | "HISTORICAL" | "REPLAY"
         throw new Error(`Failed to fetch cameras: ${response.statusText}`)
     }
 
-    return response.json();
+    return readJson<CameraFeatureCollection>(response);
 }
 
 export async function fetchSegmentsGeoJSON(): Promise<SegmentFeatureCollection> {
     const response = await observedFetch(`${API_BASE}/api/segments/geojson`);
     if (!response.ok) throw new Error(`Failed to fetch segments: ${response.statusText}`);
-    return response.json();
+    return readJson<SegmentFeatureCollection>(response);
 }
 
 export async function fetchSegmentEmission(segmentId: string): Promise<SegmentEmissionDetail> {
     const response = await observedFetch(`${API_BASE}/api/emissions/${encodeURIComponent(segmentId)}`);
     if (!response.ok) throw new Error(`Failed to fetch segment emission: ${response.statusText}`);
-    return response.json();
+    return readJson<SegmentEmissionDetail>(response);
 }
 
 export async function fetchCameraEmissions(
@@ -36,13 +47,13 @@ export async function fetchCameraEmissions(
 
     if (!response.ok) throw new Error('Failed to fetch emissions');
     
-    return response.json();
+    return readJson<CameraEmissionsResponse>(response);
 }
 
 async function fetchSpatial(path: string): Promise<SpatialFeatureCollection> {
     const response = await observedFetch(`${API_BASE}${path}`);
     if (!response.ok) throw new Error(`Failed to fetch spatial layer: ${response.statusText}`);
-    return response.json();
+    return readJson<SpatialFeatureCollection>(response);
 }
 
 export const fetchSurveyStops = (bbox?: string) => fetchSpatial(`/api/spatial/survey-stops?limit=200${bbox ? `&bbox=${encodeURIComponent(bbox)}` : ""}`);
@@ -59,7 +70,7 @@ export async function fetchActivityGrid(bbox?: string, hour?: string | null, lod
     const response = await observedFetch(`${API_BASE}/api/spatial/activity-grid${query ? `?${query}` : ""}`,
         { signal, cache: mode === "live" ? "no-store" : undefined });
     if (!response.ok) throw new Error(`Failed to fetch activity grid: ${response.statusText}`);
-    return response.json();
+    return readJson<ActivityGridFeatureCollection>(response);
 }
 
 export interface ActivityGridAvailableHours {
@@ -74,7 +85,7 @@ export interface ActivityGridAvailableHours {
 export async function fetchActivityGridAvailableHours(): Promise<ActivityGridAvailableHours> {
     const response = await observedFetch(`${API_BASE}/api/spatial/activity-grid/available-hours`);
     if (!response.ok) throw new Error(`Failed to fetch activity grid hours: ${response.statusText}`);
-    return response.json();
+    return readJson<ActivityGridAvailableHours>(response);
 }
 
 export async function fetchActivityGridHex(hexId: number, hour?: string | null, mode: ActivityTimeMode = "replay"): Promise<ActivityGridFeature> {
@@ -85,7 +96,7 @@ export async function fetchActivityGridHex(hexId: number, hour?: string | null, 
     const response = await observedFetch(`${API_BASE}/api/spatial/activity-grid/${hexId}${query ? `?${query}` : ""}`,
         { cache: mode === "live" ? "no-store" : undefined });
     if (!response.ok) throw new Error(`Failed to fetch activity grid hex: ${response.statusText}`);
-    return response.json();
+    return readJson<ActivityGridFeature>(response);
 }
 
 // null = segment is outside the imported grid coverage (normal empty state).
@@ -93,13 +104,13 @@ export async function fetchSegmentActivityGrid(segmentId: string): Promise<Activ
     const response = await observedFetch(`${API_BASE}/api/spatial/segments/${encodeURIComponent(segmentId)}/activity-grid`);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Failed to fetch segment activity grid: ${response.statusText}`);
-    return response.json();
+    return readJson<ActivityGridFeature>(response);
 }
 
 export async function fetchBusStopDetail(sourceId: string): Promise<BusStopDetail> {
     const response = await observedFetch(`${API_BASE}/api/spatial/survey-stops/${encodeURIComponent(sourceId)}`);
     if (!response.ok) throw new Error(`Failed to fetch bus stop: ${response.statusText}`);
-    return response.json();
+    return readJson<BusStopDetail>(response);
 }
 
 export async function fetchBangJoReply(
@@ -116,7 +127,7 @@ export async function fetchBangJoReply(
         const body: { detail?: unknown } = await response.json().catch(() => ({}));
         throw new Error(typeof body.detail === "string" ? body.detail : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`);
     }
-    return response.json();
+    return readJson<BangJoReply>(response);
 }
 
 export async function fetchBangJoAutoInsight(entity: BangJoAutoInsightRequest): Promise<BangJoAutoInsightReply> {
@@ -129,7 +140,7 @@ export async function fetchBangJoAutoInsight(entity: BangJoAutoInsightRequest): 
         const body: { detail?: unknown } = await response.json().catch(() => ({}));
         throw new Error(typeof body.detail === "string" ? body.detail : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`);
     }
-    return response.json();
+    return readJson<BangJoAutoInsightReply>(response);
 }
 
 function analyticsUrl(path: string, query: Partial<AnalyticsQuery> = {}, extra: Record<string, string> = {}) {
@@ -147,7 +158,7 @@ async function analyticsFetch<T>(path: string, query: Partial<AnalyticsQuery>, s
         const body: { detail?: unknown } = await response.json().catch(() => ({}));
         throw new Error(typeof body.detail === "string" ? body.detail : `Gagal memuat analitik (${response.status})`);
     }
-    return response.json() as Promise<T>;
+    return readJson<T>(response);
 }
 
 export const fetchEmissionTrend = (query: AnalyticsQuery, signal?: AbortSignal) =>

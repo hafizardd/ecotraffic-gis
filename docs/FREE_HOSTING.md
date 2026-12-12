@@ -46,18 +46,18 @@ This guide deploys **EcoTraffic GIS** for **$0/month** with no credit card requi
 
 ---
 
-## 3. Frontend — Cloudflare Pages
+## 3. Frontend — Cloudflare Workers Static Assets (or Cloudflare Pages)
 
-1. In **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
+1. In **Cloudflare Dashboard → Workers & Pages → Create → Import a repository** (using `frontend/wrangler.jsonc`).
 2. Configure build settings:
    - **Root directory:** `frontend`
    - **Build command:** `STATIC_EXPORT=true npm run build`
-   - **Build output directory:** `out`
-3. Add environment variables:
-   - `NEXT_PUBLIC_API_URL=https://<your-api>.onrender.com`
-   - `NEXT_PUBLIC_WS_URL=wss://<your-api>.onrender.com`
+   - **Build output directory:** `out` (automatically picked up by `wrangler.jsonc` `assets.directory`)
+3. Add **Build Variables** under **Settings → Build → Variables and secrets** (NOT *Runtime variables and secrets*, which is disabled for static-assets-only Workers; Next.js inlines `NEXT_PUBLIC_*` at build time):
+   - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>` *(e.g. `https://<your-api>.vercel.app` or `https://<your-api>.onrender.com`, no trailing slash)*
+   - `NEXT_PUBLIC_WS_URL=wss://<your-backend-domain>` *(optional if using a WebSocket-capable backend; derived automatically from `NEXT_PUBLIC_API_URL` if omitted)*
    - `STATIC_EXPORT=true`
-4. Deploy! Update `CORS_ORIGINS` on Render with your final `https://<project>.pages.dev` URL.
+4. Redeploy so the static bundle embeds the env vars, and update `CORS_ORIGINS` on your backend with your final `https://<project>.workers.dev` (or `.pages.dev`) URL.
 
 ---
 

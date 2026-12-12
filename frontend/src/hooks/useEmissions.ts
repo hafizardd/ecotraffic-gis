@@ -1,4 +1,4 @@
-import { API_BASE, WS_URL, fetchCameraEmissions } from "@/services/api";
+import { API_BASE, WS_URL, fetchCameraEmissions, fetchCameras } from "@/services/api";
 import { EmissionUpdate, RealtimeSegmentEmission, SegmentUpdate, SegmentUpdateData } from "@/types";
 import { isNewerSegment, validRealtimeSegment } from "@/utils/emissionAnalytics";
 import { useEffect, useRef, useState } from "react";
@@ -50,19 +50,19 @@ export default function useEmissions() {
         const hydrate = async () => {
             try {
                 if (!API_BASE) throw new Error("API URL is not configured");
-                    const cameras = await fetch(`${API_BASE}/api/cameras`).then((r) => r.json());
-                    for (const camera of cameras.features ?? []) {
-                        const id = camera.properties.camera_id;
-                        const response = await fetchCameraEmissions(id, 1);
-                        const latest = response.emissions[0];
-                        if (latest) {
-                            const hydrated = { ...latest, camera_id: id, timestamp: latest.timestamp } as EmissionUpdate;
-                            const time = timestampOf(hydrated);
-                            if (time >= (latestRef.current.get(id) ?? 0)) {
-                                latestRef.current.set(id, time);
-                                setEmissionMap((prev) => new Map(prev).set(id, hydrated));
-                            }
+                const cameras = await fetchCameras();
+                for (const camera of cameras.features ?? []) {
+                    const id = camera.properties.camera_id;
+                    const response = await fetchCameraEmissions(id, 1);
+                    const latest = response.emissions[0];
+                    if (latest) {
+                        const hydrated = { ...latest, camera_id: id, timestamp: latest.timestamp } as EmissionUpdate;
+                        const time = timestampOf(hydrated);
+                        if (time >= (latestRef.current.get(id) ?? 0)) {
+                            latestRef.current.set(id, time);
+                            setEmissionMap((prev) => new Map(prev).set(id, hydrated));
                         }
+                    }
                 }
             } catch { setError("Gagal memuat data awal"); }
         };
@@ -70,6 +70,10 @@ export default function useEmissions() {
 
         const connect = () => {
             if (cancelled) return;
+            if (!WS_URL) {
+                setConnectionStatus("disconnected");
+                return;
+            }
             setConnectionStatus("connecting");
             const ws = new WebSocket(`${WS_URL}/ws/emissions`);
             socket = ws;
