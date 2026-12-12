@@ -2,12 +2,12 @@
 
 This guide deploys **EcoTraffic GIS** for **$0/month** with no credit card required by using **Lite Mode** (`DEPLOY_MODE=lite`), which runs Replay Mode, H3 Activity Grid, Road Segments, Analytics, and the BangJo AI assistant without requiring Redis or a 24/7 PyTorch container.
 
-## Stack Overview
+## Stack Overview (100% Free — No Credit Card Required)
 
 | Layer | Host | Cost / Limits |
 |---|---|---|
 | **Frontend** (Next.js static export) | **Cloudflare Pages** | $0 — unlimited bandwidth, zero cold starts |
-| **Backend API** (FastAPI) | **Render Free Web Service** | $0 — 512 MB RAM, sleeps after 15m idle |
+| **Backend API** (FastAPI Serverless) | **Vercel Hobby** *(or Render Free)* | $0 — no credit card, fast ~1s cold starts, 300s timeout |
 | **Database** (PostgreSQL + PostGIS) | **Supabase Free** | $0 — 500 MB storage, PostGIS built-in |
 | **Live CV Snapshots** *(optional)* | **GitHub Actions Cron** | $0 unlimited on public repos |
 
