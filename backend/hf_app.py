@@ -7,6 +7,12 @@ Set ``app_file: hf_app.py`` in the Space's README.md frontmatter.
 """
 
 import os
+
+try:
+    import spaces  # Must be imported before torch/ultralytics on ZeroGPU Spaces.
+except ImportError:
+    spaces = None
+
 import uvicorn
 
 os.environ.setdefault("YOLO_DEVICE", "cpu")
@@ -31,13 +37,11 @@ def _build_app():
     except ImportError:
         return fastapi_app
 
-    try:
-        import spaces
-
+    if spaces is not None:
         @spaces.GPU
         def _status_probe():
             return "EcoTraffic GIS Live Tracker Running"
-    except ImportError:
+    else:
         def _status_probe():
             return "EcoTraffic GIS Live Tracker Running"
 
@@ -50,14 +54,15 @@ def _build_app():
         out = gr.Textbox(label="Status")
         btn.click(_status_probe, outputs=out)
 
-    # FastAPI routes registered on fastapi_app take precedence over the "/" mount.
-    return gr.mount_gradio_app(fastapi_app, demo, path="/")
+    # Disable Gradio 6 Node SSR so it does not bind port 7860 before uvicorn.
+    return gr.mount_gradio_app(fastapi_app, demo, path="/", ssr_mode=False)
 
 
 app = _build_app()
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", "7860"))
+    port = int(os.getenv("GRADIO_SERVER_PORT") or os.getenv("PORT") or "7860")
+    print(f"[hf_app] Starting uvicorn on 0.0.0.0:{port} (GRADIO_SERVER_PORT={os.getenv('GRADIO_SERVER_PORT')})", flush=True)
     uvicorn.run(
         app,
         host="0.0.0.0",
