@@ -24,6 +24,8 @@ class Base(DeclarativeBase):
 # ------------------------------------------------------------------
 
 _sync_engine = None
+_SyncSessionLocal = None
+
 
 def get_sync_engine():
     global _sync_engine
@@ -31,14 +33,24 @@ def get_sync_engine():
         _sync_engine = create_engine(
             settings.DATABASE_URL_SYNC,
             pool_pre_ping=True,
+            pool_size=10,
+            max_overflow=10,
         )
         instrument_engine(_sync_engine, "sync")
     return _sync_engine
 
+
+def get_sync_session_factory():
+    global _SyncSessionLocal
+    if _SyncSessionLocal is None:
+        _SyncSessionLocal = sessionmaker(bind=get_sync_engine(), expire_on_commit=False)
+    return _SyncSessionLocal
+
+
 @contextmanager
 def get_sync_db():
-    SessionLocal = sessionmaker(bind=get_sync_engine())
-    session = SessionLocal()
+    factory = get_sync_session_factory()
+    session = factory()
     try:
         yield session
         session.commit()

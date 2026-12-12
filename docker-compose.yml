@@ -1,15 +1,20 @@
+# Default `docker compose up` starts the lightweight local dev stack
+# (postgres + redis + backend + frontend — Replay Mode, H3 Grid, Analytics & BangJo).
+# To also run live YOLO ByteTrack + Celery workers, use:
+#   docker compose --profile live-cv up
+
 services:
   postgres:
     image: postgis/postgis:15-3.3
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DATABASE_NAME}
-      POSTGRES_USER: ${DATABASE_USER}
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_DB: ${DATABASE_NAME:-ecotraffic}
+      POSTGRES_USER: ${DATABASE_USER:-postgres}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-password}
     env_file:
       - ./backend/.env
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -22,8 +27,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -45,25 +51,38 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   beat:
+    profiles: ["live-cv"]
     build: ./backend
     restart: unless-stopped
-    command: celery -A app.workers.celery_app beat --loglevel=info
+    command: celery -A app.workers.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
     env_file: ./backend/.env
     depends_on:
       redis:
         condition: service_healthy
       postgres:
         condition: service_healthy
+    mem_limit: 512m
 
   tracker:
+    profiles: ["live-cv"]
     build:
       context: ./backend
       dockerfile: Dockerfile.worker
     restart: unless-stopped
     command: python -m app.workers.tracking_worker
     env_file: ./backend/.env
+    environment:
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - TORCH_NUM_THREADS=2
+      - TRACK_FPS=${TRACK_FPS:-2.0}
     volumes:
       - ./backend/yolo:/app/yolo
     depends_on:
@@ -71,8 +90,10 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+    mem_limit: 2g
 
   segment-worker:
+    profiles: ["live-cv"]
     build: ./backend
     restart: unless-stopped
     command: celery -A app.workers.celery_app worker -Q inference --loglevel=info --concurrency=1
@@ -82,6 +103,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    mem_limit: 512m
 
   frontend:
     build: ./frontend
@@ -92,6 +114,9 @@ services:
       - ./frontend/.env
     environment:
       - NODE_ENV=development
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:

@@ -35,6 +35,15 @@ DEFAULT_MODEL_PATH = os.path.abspath(
 
 def _load_yolo_model(model_path: str) -> Any:
     """Import the heavy runtime only in the process that owns the model."""
+    try:
+        import torch
+
+        num_threads = int(os.getenv("TORCH_NUM_THREADS", "2"))
+        if num_threads > 0:
+            torch.set_num_threads(num_threads)
+    except Exception:
+        pass
+
     from ultralytics import YOLO
 
     return YOLO(model_path)

@@ -1,10 +1,12 @@
 import asyncio
+from datetime import datetime, timezone
+import hmac
 import json
 import logging
-from datetime import datetime, timezone
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Header, HTTPException, WebSocket, WebSocketDisconnect, status
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -14,51 +16,65 @@ from app.models.emission import Emission
 from app.models.road_segment import RoadSegment
 from app.services.data_freshness import FreshnessPolicy, add_freshness
 from app.services.latest_emission_state import AsyncLatestEmissionStateStore
+from app.services.segment_latest_state import SegmentLatestStateStore
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
-# ------------------------------------------------------------------
-# Connection Manager
-# ------------------------------------------------------------------
-
 class ConnectionManager:
     def __init__(self):
         self.active_connections: set[WebSocket] = set()
 
-    async def connect(self, websocket: WebSocket):
+    async def connect(self, websocket: WebSocket) -> bool:
+        if len(self.active_connections) >= settings.MAX_WS_CONNECTIONS:
+            await websocket.close(code=status.WS_1013_TRY_AGAIN_LATER)
+            return False
+
+        origin = websocket.headers.get("origin")
+        allowed = settings.cors_origins_list
+        if origin and allowed and "*" not in allowed and origin.rstrip("/") not in allowed:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return False
+
         await websocket.accept()
         self.active_connections.add(websocket)
-        logger.info(f"WebSocket connected. Total: {len(self.active_connections)}")
+        logger.info("WebSocket connected. Total: %d", len(self.active_connections))
+        return True
 
-    def disconnect(self, websocket: WebSocket):
+    def disconnect(self, websocket: WebSocket) -> None:
         self.active_connections.discard(websocket)
-        logger.info(f"WebSocket disconnected. Total: {len(self.active_connections)}")
+        logger.info("WebSocket disconnected. Total: %d", len(self.active_connections))
 
-    async def broadcast(self, message: str):
-        stale = set()
-        for connection in self.active_connections:
-            try:
-                await connection.send_text(message)
-            except Exception:
-                stale.add(connection)
-        self.active_connections -= stale
+    async def _send_safe(self, ws: WebSocket, message: str) -> WebSocket | None:
+        try:
+            await asyncio.wait_for(ws.send_text(message), timeout=2.0)
+            return None
+        except Exception:
+            return ws
+
+    async def broadcast(self, message: str) -> None:
+        if not self.active_connections:
+            return
+        targets = list(self.active_connections)
+        results = await asyncio.gather(
+            *(self._send_safe(ws, message) for ws in targets),
+            return_exceptions=False,
+        )
+        for dead in results:
+            if dead is not None:
+                self.active_connections.discard(dead)
 
 
 manager = ConnectionManager()
 
 
-# ------------------------------------------------------------------
-# Initial state - send latest emission per camera to new client only
-# ------------------------------------------------------------------
-
 async def send_initial_state(websocket: WebSocket) -> None:
     """
     On new client connect, immediately send cached latest state for each active
-    camera. History is queried once only for cache misses during a deployment
-    transition or after state expiry.
+    camera (and road segments via a single Redis MGET). In Lite Mode (no Redis),
+    falls back cleanly to a single Postgres DISTINCT ON query.
     """
     try:
         factory = get_session_factory()
@@ -69,19 +85,42 @@ async def send_initial_state(websocket: WebSocket) -> None:
             cameras = cam_result.scalars().all()
             camera_ids = [camera.camera_id for camera in cameras]
 
-            cached = {}
-            client = None
-            try:
-                client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
-                cached = await AsyncLatestEmissionStateStore(
-                    client,
-                    freshness_policy=FreshnessPolicy.from_settings(settings),
-                ).get_many(camera_ids)
-            except Exception:
-                logger.warning("latest_emission_state_unavailable", exc_info=True)
-            finally:
-                if client is not None:
-                    await client.aclose()
+            cached: dict = {}
+            segment_payloads: list[dict] = []
+
+            if not settings.is_lite_mode and settings.REDIS_URL:
+                client = None
+                try:
+                    client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+                    cached = await AsyncLatestEmissionStateStore(
+                        client,
+                        freshness_policy=FreshnessPolicy.from_settings(settings),
+                    ).get_many(camera_ids)
+
+                    segment_result = await db.execute(
+                        select(RoadSegment.road_segment_id).where(
+                            RoadSegment.road_segment_id.is_not(None)
+                        )
+                    )
+                    segment_ids = list(segment_result.scalars().all())
+                    if segment_ids:
+                        segment_store = SegmentLatestStateStore(client)
+                        keys = [segment_store.key_for(sid) for sid in segment_ids]
+                        raw_states = await client.mget(keys)
+                        for sid, raw in zip(segment_ids, raw_states):
+                            if raw:
+                                parsed = json.loads(raw)
+                                segment_payloads.append({
+                                    **parsed,
+                                    "type": "segment_update",
+                                    "segment_id": sid,
+                                    "data": parsed,
+                                })
+                except Exception:
+                    logger.warning("redis_initial_state_unavailable", exc_info=True)
+                finally:
+                    if client is not None:
+                        await client.aclose()
 
             missing = [camera for camera in cameras if camera.camera_id not in cached]
             fallback_by_database_id = {}
@@ -104,26 +143,13 @@ async def send_initial_state(websocket: WebSocket) -> None:
                     if emission is None:
                         continue
                     payload = _legacy_emission_payload(camera.camera_id, emission)
-                await websocket.send_text(json.dumps(payload))
+                await asyncio.wait_for(websocket.send_text(json.dumps(payload)), timeout=2.0)
 
-            try:
-                segment_result = await db.execute(select(RoadSegment).where(RoadSegment.road_segment_id.is_not(None)))
-                segment_ids = [segment.road_segment_id for segment in segment_result.scalars().all()]
-                segment_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
-                try:
-                    segment_store = __import__("app.services.segment_latest_state", fromlist=["SegmentLatestStateStore"]).SegmentLatestStateStore(segment_client)
-                    for segment_id in segment_ids:
-                        state = await segment_client.get(segment_store.key_for(segment_id))
-                        if state:
-                            payload = json.loads(state)
-                            await websocket.send_text(json.dumps({**payload, "type": "segment_update", "segment_id": segment_id, "data": payload}))
-                finally:
-                    await segment_client.aclose()
-            except Exception:
-                logger.warning("segment_latest_state_unavailable", exc_info=True)
+            for seg_payload in segment_payloads:
+                await asyncio.wait_for(websocket.send_text(json.dumps(seg_payload)), timeout=2.0)
 
     except Exception as e:
-        logger.error(f"send_initial_state failed: {e}")
+        logger.error("send_initial_state failed: %s", e)
 
 
 def _legacy_emission_payload(camera_id: str, emission: Emission) -> dict:
@@ -161,34 +187,51 @@ def _legacy_emission_payload(camera_id: str, emission: Emission) -> dict:
     )
 
 
-# ------------------------------------------------------------------
-# WebSocket route
-# ------------------------------------------------------------------
-
 @router.websocket("/ws/emissions")
 async def websocket_emissions(websocket: WebSocket):
-    await manager.connect(websocket)
-
-    # Send latest data immediately so client doesn't wait for next worker cycle
-    await send_initial_state(websocket)
+    accepted = await manager.connect(websocket)
+    if not accepted:
+        return
 
     try:
+        await send_initial_state(websocket)
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    except Exception as e:
+        logger.debug("WebSocket closed with error: %s", e)
+    finally:
         manager.disconnect(websocket)
 
 
-# ------------------------------------------------------------------
-# Redis subscriber - fans out compact latest-state payloads from the worker.
-# emissions:* carries no frames; tracks:* carries lightweight track + ROI
-# payloads (normalized boxes) for the verification overlay only.
-# ------------------------------------------------------------------
+class InternalBroadcastPayload(BaseModel):
+    items: list[dict]
+
+
+@router.post("/api/internal/broadcast", status_code=202)
+async def internal_broadcast(
+    payload: InternalBroadcastPayload,
+    x_internal_secret: str | None = Header(default=None),
+):
+    """Lite-Mode push endpoint for scheduled external workers (e.g. GitHub Actions)."""
+    if not settings.INTERNAL_API_SECRET:
+        raise HTTPException(status_code=503, detail="Internal broadcast is not configured.")
+    if not x_internal_secret or not hmac.compare_digest(
+        x_internal_secret, settings.INTERNAL_API_SECRET
+    ):
+        raise HTTPException(status_code=403, detail="Invalid internal secret.")
+
+    for item in payload.items:
+        await manager.broadcast(json.dumps(item))
+    return {"broadcasted": len(payload.items), "clients": len(manager.active_connections)}
+
 
 async def redis_subscriber():
     logger.info("Redis subscriber starting...")
 
     while True:
+        client = None
         try:
             client = aioredis.from_url(
                 settings.REDIS_URL,
@@ -202,12 +245,15 @@ async def redis_subscriber():
                 if message["type"] == "pmessage":
                     data = message["data"]
                     await manager.broadcast(data)
-
+        except asyncio.CancelledError:
+            logger.info("Redis subscriber shutting down.")
+            raise
         except Exception as e:
-            logger.error(f"Redis subscriber error: {e}. Reconnecting in 3s...")
+            logger.error("Redis subscriber error: %s. Reconnecting in 3s...", e)
             await asyncio.sleep(3)
         finally:
-            try:
-                await client.aclose()
-            except Exception:
-                pass
+            if client is not None:
+                try:
+                    await client.aclose()
+                except Exception:
+                    pass
