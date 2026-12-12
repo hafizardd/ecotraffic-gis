@@ -136,6 +136,7 @@ class Settings(BaseSettings):
 
     @property
     def is_lite_mode(self) -> bool:
-        return self.DEPLOY_MODE.strip().lower() == "lite"
+        import os
+        return self.DEPLOY_MODE.strip().lower() == "lite" or bool(os.getenv("VERCEL"))
 
 settings = Settings()
