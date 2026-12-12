@@ -7,6 +7,7 @@ Set ``app_file: hf_app.py`` in the Space's README.md frontmatter.
 """
 
 import os
+from pathlib import Path
 
 try:
     import spaces  # Must be imported before torch/ultralytics on ZeroGPU Spaces.
@@ -15,6 +16,9 @@ except ImportError:
 
 import uvicorn
 
+_ROOT = Path(__file__).resolve().parent
+os.chdir(_ROOT)
+os.environ.setdefault("YOLO_MODEL_PATH", str(_ROOT / "yolo" / "best30.pt"))
 os.environ.setdefault("YOLO_DEVICE", "cpu")
 os.environ.setdefault("TORCH_NUM_THREADS", "2")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
