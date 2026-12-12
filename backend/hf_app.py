@@ -18,7 +18,24 @@ import uvicorn
 
 _ROOT = Path(__file__).resolve().parent
 os.chdir(_ROOT)
-os.environ.setdefault("YOLO_MODEL_PATH", str(_ROOT / "yolo" / "best30.pt"))
+
+
+def _resolve_yolo_weights(default_path: Path) -> str:
+    if default_path.is_file() and default_path.stat().st_size > 100_000:
+        return str(default_path)
+    space_id = os.getenv("SPACE_ID")
+    if space_id:
+        from huggingface_hub import hf_hub_download
+
+        return hf_hub_download(
+            repo_id=space_id,
+            repo_type="space",
+            filename="yolo/best30.pt",
+        )
+    return str(default_path)
+
+
+os.environ.setdefault("YOLO_MODEL_PATH", _resolve_yolo_weights(_ROOT / "yolo" / "best30.pt"))
 os.environ.setdefault("YOLO_DEVICE", "cpu")
 os.environ.setdefault("TORCH_NUM_THREADS", "2")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
