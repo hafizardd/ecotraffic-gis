@@ -37,6 +37,17 @@ def _resolve_yolo_weights(default_path: Path) -> str:
 
 os.environ.setdefault("YOLO_MODEL_PATH", _resolve_yolo_weights(_ROOT / "yolo" / "best30.pt"))
 os.environ.setdefault("YOLO_DEVICE", "cpu")
+
+# OpenCV's manylinux wheel bundles its own OpenSSL, which can't find Debian's
+# CA bundle unless SSL_CERT_FILE is explicitly set.
+if not os.environ.get("SSL_CERT_FILE"):
+    try:
+        import certifi
+
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except ImportError:
+        if os.path.isfile("/etc/ssl/certs/ca-certificates.crt"):
+            os.environ["SSL_CERT_FILE"] = "/etc/ssl/certs/ca-certificates.crt"
 os.environ.setdefault("TORCH_NUM_THREADS", "2")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
