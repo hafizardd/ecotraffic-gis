@@ -1,7 +1,9 @@
 from collections.abc import AsyncGenerator
+import os
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.observability.database import instrument_engine
@@ -30,11 +32,14 @@ _SyncSessionLocal = None
 def get_sync_engine():
     global _sync_engine
     if _sync_engine is None:
+        engine_kwargs: dict = {}
+        if os.getenv("VERCEL"):
+            engine_kwargs["poolclass"] = NullPool
+        else:
+            engine_kwargs.update(pool_pre_ping=True, pool_size=10, max_overflow=10)
         _sync_engine = create_engine(
             settings.DATABASE_URL_SYNC,
-            pool_pre_ping=True,
-            pool_size=10,
-            max_overflow=10,
+            **engine_kwargs,
         )
         instrument_engine(_sync_engine, "sync")
     return _sync_engine
@@ -73,10 +78,25 @@ _AsyncSessionLocal = None
 def get_engine():
     global _engine
     if _engine is None:
+        is_serverless = bool(os.getenv("VERCEL"))
+        engine_kwargs: dict = {
+            "echo": settings.DEBUG,
+        }
+        if is_serverless:
+            # Serverless functions can reuse a warm module across different asyncio
+            # event loops and hit Supabase pooler limits if connections stay pooled.
+            engine_kwargs["poolclass"] = NullPool
+        else:
+            engine_kwargs["pool_pre_ping"] = True
+
+        if settings.DATABASE_URL.startswith("postgresql+asyncpg://") and (
+            is_serverless or "pooler.supabase.com" in settings.DATABASE_URL
+        ):
+            engine_kwargs["connect_args"] = {"statement_cache_size": 0}
+
         _engine = create_async_engine(
             settings.DATABASE_URL,
-            echo=settings.DEBUG,
-            pool_pre_ping=True,
+            **engine_kwargs,
         )
         instrument_engine(_engine.sync_engine, "async")
     return _engine
