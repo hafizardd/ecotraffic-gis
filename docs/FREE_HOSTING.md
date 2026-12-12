@@ -31,15 +31,26 @@ This guide deploys **EcoTraffic GIS** for **$0/month** with no credit card requi
 
 ---
 
-## 2. Backend API + Live YOLO Tracker — Hugging Face Spaces (Free Docker)
+## 2. Backend API + Live YOLO Tracker — Hugging Face Spaces (Free Gradio SDK + CPU Basic)
 
-Because Hugging Face Spaces Free Docker provides **2 vCPU and 16 GB RAM** in a persistent container, FastAPI and the YOLO ByteTrack worker run together in a single container using an in-memory live hub (no Redis required).
+Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 GB RAM)** — no Docker SDK payment needed. Gradio Spaces runs our `hf_app.py` entrypoint on port `7860`, serving FastAPI + the in-process YOLO ByteTrack worker with no Redis required.
 
 1. Create a new **Space** on [Hugging Face](https://huggingface.co/new-space):
-   - **SDK:** `Docker` → **Blank**
-   - **Hardware:** `CPU basic (2 vCPU · 16 GB RAM · Free)`
-2. Copy the `backend/` folder into the Space repo (with `backend/Dockerfile.hf` renamed to `Dockerfile` at the Space root, and `backend/yolo/best30.pt` included — use Git LFS for `.pt` weights).
-3. In **Space → Settings → Variables and secrets**, add:
+   - **SDK:** `Gradio` → **Blank**
+   - **Space Hardware:** `CPU Basic` *(Free · 2 vCPU · 16 GB RAM — do not use ZeroGPU for continuous CCTV streams)*
+2. In your Space's `README.md` frontmatter, set `app_file: hf_app.py`:
+   ```yaml
+   ---
+   title: EcoTraffic GIS
+   sdk: gradio
+   app_file: hf_app.py
+   ---
+   ```
+3. Push the contents of `backend/` to the Space repo, with:
+   - `hf_app.py` and `packages.txt` at the Space root
+   - `requirements.txt` containing both `backend/requirements.txt` and `backend/requirements.cv.txt` (or copy `requirements.hf.txt` content into `requirements.txt` and keep `requirements.cv.txt` alongside it)
+   - `yolo/best30.pt` tracked via Git LFS (`git lfs track "*.pt"`)
+4. In **Space → Settings → Variables and secrets**, add:
    - **Secrets:**
      - `DATABASE_URL` = your Supabase `postgresql+asyncpg://...` URL
      - `DATABASE_URL_SYNC` = your Supabase `postgresql+psycopg2://...` URL
