@@ -1,25 +1,40 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import GlobalCounter from "./GlobalCounter";
 import Sidebar from "./Sidebar";
 import TopHeader from "./TopHeader";
 import EmisiTrenPage from "../Pages/EmisiTrenPage";
 import KendaraanPage from "../Pages/KendaraanPage";
 import RiwayatPage from "../Pages/RiwayatPage";
+import LiveMonitorPage from "../Live/LiveMonitorPage";
 import { EmissionAnalyticsProvider } from "@/context/EmissionAnalyticsContext";
 import BangJoWidget from "../Chatbot/BangJoWidget";
+import { useLanguage } from "@/context/LanguageContext";
 
-export type ActiveView = "peta" | "emisi" | "kendaraan" | "riwayat";
-const viewMeta: Record<ActiveView, [string, string]> = { peta: ["MONITORING DASHBOARD", "Peta Lalu Lintas Real-time"], emisi: ["ANALISIS EMISI", "Emisi & Tren"], kendaraan: ["ANALISIS LALU LINTAS", "Kendaraan"], riwayat: ["DATA HISTORIS", "Riwayat"] };
+export type ActiveView = "live" | "emisi" | "kendaraan" | "riwayat";
 
-export default function DashboardShell({ children }: { children: React.ReactNode }) {
+const VIEW_COPY: Record<ActiveView, { eyebrow: string; title: string }> = {
+    live: { eyebrow: "view.live.eyebrow", title: "view.live.title" },
+    emisi: { eyebrow: "view.emisi.eyebrow", title: "view.emisi.title" },
+    kendaraan: { eyebrow: "view.kendaraan.eyebrow", title: "view.kendaraan.title" },
+    riwayat: { eyebrow: "view.riwayat.eyebrow", title: "view.riwayat.title" },
+};
+
+export default function DashboardShell() {
+    const { t } = useLanguage();
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
-    const [activeView, setActiveView] = useState<ActiveView>("peta");
+    const [activeView, setActiveView] = useState<ActiveView>("live");
     const mainRef = useRef<HTMLElement>(null);
-    const analyticsView = activeView === "emisi" || activeView === "riwayat";
-    const page = { emisi: <EmisiTrenPage />, kendaraan: <KendaraanPage />, riwayat: <RiwayatPage /> }[activeView as Exclude<ActiveView, "peta">];
+    const current = VIEW_COPY[activeView];
+    const section = t(current.eyebrow);
+    const title = t(current.title);
+    const analyticsPage = {
+        emisi: <EmisiTrenPage />,
+        kendaraan: <KendaraanPage />,
+        riwayat: <RiwayatPage />,
+    }[activeView as Exclude<ActiveView, "live">];
+
     const changeView = useCallback((view: ActiveView) => {
         setActiveView(view);
         setMobileNavOpen(false);
@@ -27,23 +42,26 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     }, []);
 
     return (
-        <EmissionAnalyticsProvider><div className="flex h-[100dvh] w-screen bg-(--bg) text-(--text)">
-            <a href="#main-content" className="fixed top-2 left-2 z-100 -translate-y-20 rounded-sm bg-(--selection) px-3 py-2 font-semibold text-[#06202b] transition-transform focus:translate-y-0">Langsung ke konten</a>
-            <Sidebar
-                open={sidebarOpen}
-                mobileOpen={mobileNavOpen}
-                onToggle={() => setSidebarOpen((value) => !value)}
-                onMobileClose={() => setMobileNavOpen(false)}
-                activeView={activeView}
-                onViewChange={changeView}
-            />
-            <div className={`grid min-w-0 flex-1 transition-[width] duration-200 ease-out ${analyticsView ? "grid-rows-[56px_minmax(0,1fr)]" : "grid-rows-[56px_auto_minmax(0,1fr)]"}`}>
-                <TopHeader onMenuClick={() => setMobileNavOpen(true)} menuOpen={mobileNavOpen} section={viewMeta[activeView][0]} title={viewMeta[activeView][1]} />
-                {(activeView === "peta" || activeView === "kendaraan") && <GlobalCounter />}
-                <span className="sr-only" role="status" aria-live="polite">Tampilan {viewMeta[activeView][1]}</span>
-                <main ref={mainRef} id="main-content" tabIndex={-1} aria-label={viewMeta[activeView][1]} className="min-h-0 min-w-0 overflow-hidden p-3 outline-none max-[760px]:p-2">{activeView === "peta" ? children : page}</main>
+        <EmissionAnalyticsProvider>
+            <div className="app">
+                <a href="#main-content" className="skip">{t("a11y.skip")}</a>
+                <Sidebar
+                    open={sidebarOpen}
+                    mobileOpen={mobileNavOpen}
+                    onToggle={() => setSidebarOpen((value) => !value)}
+                    onMobileClose={() => setMobileNavOpen(false)}
+                    activeView={activeView}
+                    onViewChange={changeView}
+                />
+                <div className="main">
+                    <TopHeader onMenuClick={() => setMobileNavOpen(true)} menuOpen={mobileNavOpen} section={section} title={title} />
+                    <span className="sr-only" role="status" aria-live="polite">{t("a11y.viewChanged", { view: title })}</span>
+                    <main ref={mainRef} id="main-content" tabIndex={-1} aria-label={title} className="content">
+                        {activeView === "live" ? <LiveMonitorPage /> : analyticsPage}
+                    </main>
+                </div>
+                <BangJoWidget />
             </div>
-            <BangJoWidget />
-        </div></EmissionAnalyticsProvider>
+        </EmissionAnalyticsProvider>
     );
 }
