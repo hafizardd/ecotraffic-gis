@@ -147,16 +147,15 @@ export default function HistoryTable() {
     }
     const closeDrawer = useCallback(() => setDrawerOpen(false), []);
     const applyFilters = useCallback((next: HistoryFilters) => {
-        setFilter({ corridorId: next.corridorId, segmentId: next.segmentId, from: next.from, to: next.to });
+        setFilter({ from: next.from, to: next.to });
         setSourceMode(next.sourceMode);
         setDrawerOpen(false);
     }, [setFilter]);
 
     const appliedFilters: HistoryFilters = {
-        corridorId: filter.corridorId, segmentId: filter.segmentId, sourceMode,
-        from: filter.from, to: filter.to,
+        sourceMode, from: filter.from, to: filter.to,
     };
-    const activeFilterCount = [filter.corridorId, filter.segmentId, sourceMode, filter.from || filter.to].filter(Boolean).length;
+    const activeFilterCount = [sourceMode, filter.from || filter.to].filter(Boolean).length;
 
     function sortHeader(label: string, sortKey: SortKey) {
         const active = sort === sortKey;

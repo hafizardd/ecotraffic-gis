@@ -171,8 +171,6 @@ export interface SegmentEmissionDetail {
     is_static?: boolean;
     is_interpolated?: boolean;
 }
-export interface SpatialFeatureCollection { type: "FeatureCollection"; features: SpatialFeature[]; }
-export interface SpatialFeature { type: "Feature"; geometry: { type: string; coordinates: unknown }; properties: Record<string, string | number | null>; }
 // WS `segment_update` payload uses `pollutant_totals` (= `pollutant_totals_g_h` in REST detail).
 // Map via SegmentPanel liveDetail mapper; do not rename without updating both.
 export interface SegmentUpdateData {
@@ -190,8 +188,6 @@ export type VehicleRates = Record<"car" | "motorcycle" | "bus" | "truck", number
 
 export interface EmissionAnalyticsFilter {
     timeRange: "newest" | "1h" | "3h" | "12h" | "24h";
-    segmentId: string | null;
-    corridorId: string | null;
     from: string | null;
     to: string | null;
 }
@@ -202,11 +198,6 @@ export interface AnalyticsQuery {
 export type EmissionTrendPoint = Record<`${PollutantKey}_kg_h`, number | null> & {
     timestamp: string; segment_count: number; sample_count: number; estimated_sample_count: number;
 };
-export type TopEmissionCorridor = {
-    rank: number; corridor_id: string; corridor_name: string; segment_ids: string[];
-    pollutant: PollutantKey; emission_kg_h: number | null; sample_count: number;
-    estimated_sample_count: number; observed_at: string;
-} & Record<`${PollutantKey}_kg_h`, number | null>;
 export interface PollutantComposition { pollutant: string; key: PollutantKey; kg_h: number | null; }
 export interface RealtimeSegmentEmission {
     id: string; segment_id: string; segment_name: string; corridor_id: string; corridor_name: string;
@@ -262,25 +253,6 @@ export interface LatestSegmentEmissionsResponse {    timestamp: string; segments
         processed_at: string | null; source_mode: "CSV_HISTORY" | "LIVE" | "HISTORICAL";
     };
 }
-// Historical CCTV point value borrowed from the camera's mapped segment fact
-// (display-only; never summed across cameras).
-export interface HistoricalCameraEmission {
-    camera_id: string;
-    segment_id: string;
-    segment_name: string;
-    source_mode: string;
-    observed_at: string;
-    is_interpolated: boolean;
-    quality_status: string;
-    emissions_g_per_min: Partial<PollutantRates>;
-    volume_per_hour: VehicleRates | null;
-}
-export interface HistoricalCameraResponse {
-    timestamp: string;
-    units: { emissions: string; volume_per_hour: string };
-    cameras: HistoricalCameraEmission[];
-}
-export interface AnalyticsSegmentOption { segment_id: string; segment_name: string; corridor_id: string; corridor_name: string; }
 export type VehicleKey = "car" | "motorcycle" | "bus" | "truck";
 export type VehicleTotals = Record<VehicleKey, number | null>;
 export interface VehicleCompositionSlice { key: VehicleKey; vehicles_per_hour: number | null; share: number | null; }
@@ -326,88 +298,6 @@ export interface ChartPoint {
     n2o: number;
 }
 
-export interface ActivityGridProperties {
-    hex_id: number | null;
-    h3_index?: string | null;
-    luas_km2: number;
-    poi_total: number;
-    poi_breakdown: Record<string, number>;
-    penduduk: number;
-    volume_mean: number;
-    norm_volume: number | null;
-    norm_poi: number;
-    norm_penduduk: number;
-    skor_total_ahp: number | null;
-    ranking: number | null;
-    klasifikasi_potensi: string | null;
-    ahp_weight_version: string;
-    source: string;
-    data_status?: "live" | "static" | "no_data" | "fallback";
-    // Live ranking is over the observed hex set, so the denominator can differ
-    // from the static 378.
-    ranking_total?: number | null;
-    // Set on fallback cells: the nearest observed hex whose volume was reused.
-    fallback_from?: number | null;
-    // Provenance: segments that fed this hex, and their active cameras (detail only).
-    source_segments?: string[] | null;
-    source_cameras?: string[] | null;
-    // True when the hour came from REPLAY temporal interpolation.
-    is_interpolated?: boolean;
-    // Why a hex has no live volume (so grey/borrowed cells explain themselves).
-    no_data_reason?: "no_mapped_segment" | "mapped_but_no_volume" | string | null;
-    // Client-only render fields: `potential` is the 0-5 tier driving the fill
-    // expression; coarse LOD sets `aggregated_count` and clears `hex_id`.
-    potential?: number;
-    aggregated_count?: number;
-}
-
-export interface ActivityGridFeature {
-    type: "Feature";
-    geometry: { type: string; coordinates: unknown };
-    properties: ActivityGridProperties;
-}
-
-export interface ActivityGridFeatureCollection {
-    type: "FeatureCollection";
-    features: ActivityGridFeature[];
-    // Viewport-scoped quantile cut points for the choropleth; null when the
-    // visible scores have no spread (fall back to classification tiers).
-    breaks?: number[] | null;
-    lod?: "coarse" | "medium" | "sub" | "fine";
-    resolution?: number | null;
-}
-
-export interface BusStopDetail {
-    source_id: string;
-    title: string;
-    description: string | null;
-    observed_at: string | null;
-    media: { url?: string; type?: string }[];
-    observer_name: string | null;
-    facility_score: number | null;
-    pedestrian_access_score: number | null;
-    environment_score: number | null;
-    user_activity_score: number | null;
-    survey_score: number | null;
-    score_method: string | null;
-    accessibility_score: number | null;
-    intervention_score: number | null;
-    intervention_rank: number | null;
-    intervention_class: string | null;
-    accessibility_score_100: number | null;
-    condition_score_100: number | null;
-    environment_score_100: number | null;
-    ahp_total_score: number | null;
-    ahp_rank: number | null;
-    ahp_classification: string | null;
-    ahp_weight_version: string | null;
-    facility_checklist: Record<string, boolean> | null;
-    damage_indicators: Record<string, boolean> | null;
-    poi_breakdown_survey: Record<string, number> | null;
-    accessibility_breakdown: { category: string; count: number }[];
-    accessibility_buffer_m: number;
-}
-
 export interface BangJoAnswer {
     content: string;
     source?: string;
@@ -424,36 +314,7 @@ export interface BangJoReply {
     message?: string | null;
 }
 
-export type BangJoEntityType = "segment" | "hex" | "stop";
-
-// Activity-potential lens: "replay" addresses the static 24h profile by hour,
-// "live" reads each segment's newest observed fact (no time filter).
-export type ActivityTimeMode = "live" | "replay";
-
-// Active map selection + displayed grid hour, sent so answers match the screen.
+// Active map selection sent so Bang Jo answers match the screen.
 export interface BangJoChatFocus {
     road_segment_id?: string | null;
-    hex_id?: number | null;
-    stop_id?: string | null;
-    hour?: string | null;
-    hour_label?: string | null;
-    time_mode?: ActivityTimeMode | null;
-}
-
-export interface BangJoAutoInsightRequest {
-    road_segment_id?: string;
-    hex_id?: number;
-    stop_id?: string;
-    hour?: string | null;
-    hour_label?: string | null;
-    time_mode?: ActivityTimeMode | null;
-}
-
-export interface BangJoAutoInsightReply {
-    needs_selection: boolean;
-    answer: BangJoAnswer | null;
-    context_label: string | null;
-    entity: { type: BangJoEntityType; id: string | number } | null;
-    cached: boolean;
-    detail?: string;
 }
