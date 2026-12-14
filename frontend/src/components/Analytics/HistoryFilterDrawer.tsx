@@ -3,18 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import Drawer from "@/components/ui/Drawer";
 import Select from "@/components/ui/Select";
-import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
-import { numberDuplicateNames } from "@/utils/emissionAnalytics";
 import { ANALYTICS_BUTTON_CLASS, ANALYTICS_ERROR_CLASS } from "@/styles/tailwind";
 
 export interface HistoryFilters {
-    corridorId: string | null;
-    segmentId: string | null;
     sourceMode: string | null;
     from: string | null;
     to: string | null;
 }
-export const EMPTY_HISTORY_FILTERS: HistoryFilters = { corridorId: null, segmentId: null, sourceMode: null, from: null, to: null };
+export const EMPTY_HISTORY_FILTERS: HistoryFilters = { sourceMode: null, from: null, to: null };
 
 const SOURCE_OPTIONS = [
     { value: "", label: "CCTV aktif · Live" },
@@ -41,7 +37,6 @@ function Category({ title, onReset, children }: { title: string; onReset: () => 
 export default function HistoryFilterDrawer({ open, filters, onClose, onApply }: {
     open: boolean; filters: HistoryFilters; onClose: () => void; onApply: (next: HistoryFilters) => void;
 }) {
-    const { options } = useEmissionAnalytics();
     const [draft, setDraft] = useState<HistoryFilters>(filters);
     const [fromText, setFromText] = useState(toLocalInput(filters.from));
     const [toText, setToText] = useState(toLocalInput(filters.to));
@@ -57,13 +52,6 @@ export default function HistoryFilterDrawer({ open, filters, onClose, onApply }:
         }
         wasOpen.current = open;
     }, [open, filters]);
-
-    const corridorRows = [...new Map(options.map((segment) => [segment.corridor_id, segment])).values()]
-        .sort((a, b) => a.corridor_name.localeCompare(b.corridor_name) || a.corridor_id.localeCompare(b.corridor_id));
-    const corridorLabels = numberDuplicateNames(corridorRows.map((segment) => segment.corridor_name));
-    const corridors = corridorRows.map((segment, index) => ({ value: segment.corridor_id, label: corridorLabels[index] }));
-    const segments = options.filter((segment) => !draft.corridorId || segment.corridor_id === draft.corridorId)
-        .map((segment) => ({ value: segment.segment_id, label: `${segment.segment_name} · ${segment.segment_id}` }));
 
     function clearAll() {
         setDraft(EMPTY_HISTORY_FILTERS);
@@ -97,16 +85,6 @@ export default function HistoryFilterDrawer({ open, filters, onClose, onApply }:
         <button type="button" className={ANALYTICS_BUTTON_CLASS} onClick={onClose}>Batal</button>
         <button type="button" className={`${ANALYTICS_BUTTON_CLASS} border-(--green) bg-[#16a34a] text-[#f0fdf4] hover:border-[#4ade80] hover:bg-[#15803d]`} onClick={apply}>Terapkan</button>
     </>}>
-        <Category title="Koridor" onReset={() => setDraft((current) => ({ ...current, corridorId: null, segmentId: null }))}>
-            <Select ariaLabel="Koridor" searchable searchPlaceholder="Cari koridor…" value={draft.corridorId ?? ""}
-                options={[{ value: "", label: "Semua koridor" }, ...corridors]}
-                onChange={(value) => setDraft((current) => ({ ...current, corridorId: value || null, segmentId: null }))} />
-        </Category>
-        <Category title="Segmen" onReset={() => setDraft((current) => ({ ...current, segmentId: null }))}>
-            <Select ariaLabel="Segmen" searchable searchPlaceholder="Cari segmen…" value={draft.segmentId ?? ""}
-                options={[{ value: "", label: "Semua segmen" }, ...segments]}
-                onChange={(value) => setDraft((current) => ({ ...current, segmentId: value || null }))} />
-        </Category>
         <Category title="Sumber data" onReset={() => setDraft((current) => ({ ...current, sourceMode: null }))}>
             <Select ariaLabel="Sumber data" value={draft.sourceMode ?? ""} options={SOURCE_OPTIONS}
                 onChange={(value) => setDraft((current) => ({ ...current, sourceMode: value || null }))} />

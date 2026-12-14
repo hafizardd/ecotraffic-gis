@@ -4,14 +4,13 @@ import { analyticsQuery, analyticsLiveStatus, clampPage, filterSelectOptions, is
 import { fmtChartTickId } from "../src/utils/format.ts";
 
 const now = "2026-09-10T12:00:00.000Z";
-const filter = { timeRange: "1h", segmentId: "A", corridorId: "C", from: null, to: null };
+const filter = { timeRange: "1h", from: null, to: null };
 
-test("all visual queries preserve the same period and both location filters", () => {
+test("all visual queries preserve the requested period", () => {
     for (const hours of [1, 3, 12, 24]) {
         const query = analyticsQuery({ ...filter, timeRange: `${hours}h` }, now);
         assert.equal(Date.parse(query.to) - Date.parse(query.from), hours * 3600000);
-        assert.equal(query.segment_id, "A");
-        assert.equal(query.corridor_id, "C");
+        assert.equal(query.source_mode, "CSV_AND_LIVE");
     }
 });
 

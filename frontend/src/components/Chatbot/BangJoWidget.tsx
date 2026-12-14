@@ -19,13 +19,7 @@ export default function BangJoWidget() {
     const { messages, isTyping, sendMessage } = useBangJoChat();
     // Prompts follow the selected object so a referential template ("ini") always
     // points at something the user has actually picked.
-    const quickTarget: QuickQuestionTarget = selection?.segmentId
-        ? "segment"
-        : selection?.stopId
-            ? "stop"
-            : selection?.hexId != null
-                ? "hex"
-                : null;
+    const quickTarget: QuickQuestionTarget = selection?.segmentId ? "segment" : null;
 
     useEffect(() => subscribeSelection(setSelectionState), []);
 
@@ -59,7 +53,6 @@ export default function BangJoWidget() {
                     isTyping={isTyping}
                     minimized={minimized}
                     quickTarget={quickTarget}
-                    timeMode={selection?.activityTimeMode ?? "replay"}
                     onSend={sendMessage}
                     onMinimize={() => setMinimized((value) => !value)}
                     onClose={() => {

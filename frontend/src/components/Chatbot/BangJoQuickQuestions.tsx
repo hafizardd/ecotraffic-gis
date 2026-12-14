@@ -1,33 +1,18 @@
 "use client";
 import { ANALYTICS_BUTTON_CLASS } from "@/styles/tailwind";
 
-export type QuickQuestionTarget = "segment" | "hex" | "stop" | null;
+export type QuickQuestionTarget = "segment" | null;
 
 // Prompts match the object the user has selected, so "ini" always has a
 // referent. With nothing selected the prompts stay non-referential.
-const QUESTIONS: Record<"segment" | "hex" | "stop" | "none", string[]> = {
+const QUESTIONS: Record<"segment" | "none", string[]> = {
     segment: [
         "Apa prioritas intervensi untuk koridor ini?",
         "Kenapa skor koridor ini tinggi?",
-        "Apakah cakupan halte sudah cukup?",
-        "Rekomendasi ASI apa yang cocok?",
-    ],
-    hex: [
-        "Apa prioritas intervensi untuk sel ini?",
-        "Kenapa potensi sel ini tinggi?",
-        "Koridor apa yang melintasi sel ini?",
-        "Rekomendasi ASI apa yang cocok?",
-    ],
-    stop: [
-        "Bagaimana kualitas halte ini?",
-        "Apakah halte ini perlu diperbaiki?",
-        "Apakah cakupan halte di sekitar sini cukup?",
         "Rekomendasi ASI apa yang cocok?",
     ],
     none: [
-        "Daerah mana dengan potensi aktivitas tertinggi?",
         "Koridor mana yang paling perlu intervensi?",
-        "Halte mana yang paling buruk?",
         "Bagaimana sebaran emisi koridor?",
     ],
 };

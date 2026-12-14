@@ -3,13 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Route, X } from "lucide-react";
 import { EMISSION_DEFINITIONS } from "@/constants/emissions";
-import { fetchSegmentActivityGrid, fetchSegmentEmission } from "@/services/api";
-import { ActivityGridFeature, EmissionUpdate, SegmentEmissionDetail } from "@/types";
+import { fetchSegmentEmission } from "@/services/api";
+import { EmissionUpdate, SegmentEmissionDetail } from "@/types";
 import { useEmissionsContext } from "@/context/EmissionsContext";
 import Skeleton from "@/components/ui/Skeleton";
 import SectionTitle from "@/components/ui/SectionTitle";
-import ActivityPotentialCard from "@/components/Panel/ActivityPotentialCard";
-import AutoInsightCard from "@/components/Panel/AutoInsightCard";
 import {
     MISSING_LABEL,
     fmtDateTimeId,
@@ -108,12 +106,7 @@ function SegmentDetailPanel({
                     </section>
                 </div>}
                 {error && <div className={`${SEGMENT_STATE_CLASS} [&>strong]:text-[#fca5a5]`} role="alert"><strong>Data segmen tidak tersedia</strong><span>{error.message}</span></div>}
-                {liveDetail && (
-                    <>
-                        <SegmentDetails detail={liveDetail} fallback={fallback} />
-                        <AutoInsightCard entity={{ type: "segment", id: liveDetail.road_segment_id }} label={liveDetail.name} />
-                    </>
-                )}
+                {liveDetail && <SegmentDetails detail={liveDetail} fallback={fallback} />}
             </div>
         </aside>
     );
@@ -190,7 +183,6 @@ function SegmentDetails({ detail, fallback }: { detail: SegmentEmissionDetail; f
                 )}
             </section>
             <PopulationSection context={detail.population_context} />
-            <ActivityPotentialSection segmentId={detail.road_segment_id} />
             <VehicleMetrics title="VOLUME KENDARAAN" subtitle="Agregat per jam" values={detail.volume_per_hour} estimated={detail.volume_status === "estimated"}                     unavailableLabel="Volume belum tersedia dari pemantauan berkala" />
             <VehicleMetrics title="VKT" subtitle="Kendaraan-kilometer per jam" values={detail.vkt_km_h} estimated={detail.volume_status === "estimated"}                     unavailableLabel="VKT belum tersedia dari pemantauan berkala" />
         </>
@@ -232,43 +224,6 @@ function PopulationSection({ context }: { context: SegmentEmissionDetail["popula
                     ))}
                 </details>
             )}
-        </section>
-    );
-}
-
-function ActivityPotentialSection({ segmentId }: { segmentId: string }) {
-    const [feature, setFeature] = useState<ActivityGridFeature | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        let mounted = true;
-        fetchSegmentActivityGrid(segmentId)
-            .then((value) => { if (mounted) { setFeature(value); setLoading(false); } })
-            .catch(() => { if (mounted) setLoading(false); });
-        return () => { mounted = false; };
-    }, [segmentId]);
-
-    if (loading) {
-        return (
-            <section className={SEGMENT_SECTION_CLASS}>
-                <SectionTitle title="Potensi aktivitas" meta="Grid area (skor potensi)" />
-                <Skeleton height={16} width="62%" />
-                <Skeleton height={14} width="28%" />
-            </section>
-        );
-    }
-    if (!feature) {
-        return (
-            <section className={SEGMENT_SECTION_CLASS}>
-                <SectionTitle title="Potensi aktivitas" meta="Grid area (skor potensi)" />
-                <p className={SEGMENT_EMPTY_CLASS}>Segmen ini belum tercakup dalam grid potensi aktivitas</p>
-            </section>
-        );
-    }
-    return (
-        <section className={SEGMENT_SECTION_CLASS}>
-            <SectionTitle title="Potensi aktivitas" meta="Grid area (skor potensi)" />
-            <ActivityPotentialCard properties={feature.properties} />
         </section>
     );
 }

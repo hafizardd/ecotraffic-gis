@@ -13,9 +13,8 @@ async function readJson<T>(response: Response): Promise<T> {
     return response.json() as Promise<T>;
 }
 
-import { ActivityGridFeature, ActivityGridFeatureCollection, ActivityTimeMode, BangJoAutoInsightReply, BangJoAutoInsightRequest, BangJoChatFocus, BangJoReply, BusStopDetail, CameraEmissionsResponse, CameraFeatureCollection, SegmentEmissionDetail, SegmentFeatureCollection, SpatialFeatureCollection } from "@/types";
-import type { GridLod } from "@/utils/activityGrid";
-import type { AnalyticsQuery, AnalyticsResponse, AnalyticsSegmentOption, EmissionHistoryDeleteResponse, EmissionHistoryResponse, EmissionTrendPoint, HistoricalCameraResponse, LatestSegmentEmissionsResponse, PollutantComposition, PollutantKey, TopEmissionCorridor, VehicleAnalyticsResponse } from "@/types";
+import { BangJoChatFocus, BangJoReply, CameraEmissionsResponse, CameraFeatureCollection, SegmentEmissionDetail, SegmentFeatureCollection } from "@/types";
+import type { AnalyticsQuery, AnalyticsResponse, EmissionHistoryDeleteResponse, EmissionHistoryResponse, EmissionTrendPoint, LatestSegmentEmissionsResponse, PollutantComposition, VehicleAnalyticsResponse } from "@/types";
 
 export async function fetchCameras(dataSource?: "LIVE" | "HISTORICAL" | "REPLAY"): Promise<CameraFeatureCollection> {
     const response = await observedFetch(`${API_BASE}/api/cameras${dataSource ? `?data_source=${dataSource}` : ""}`)
@@ -50,69 +49,6 @@ export async function fetchCameraEmissions(
     return readJson<CameraEmissionsResponse>(response);
 }
 
-async function fetchSpatial(path: string): Promise<SpatialFeatureCollection> {
-    const response = await observedFetch(`${API_BASE}${path}`);
-    if (!response.ok) throw new Error(`Failed to fetch spatial layer: ${response.statusText}`);
-    return readJson<SpatialFeatureCollection>(response);
-}
-
-export const fetchSurveyStops = (bbox?: string) => fetchSpatial(`/api/spatial/survey-stops?limit=200${bbox ? `&bbox=${encodeURIComponent(bbox)}` : ""}`);
-
-export async function fetchActivityGrid(bbox?: string, hour?: string | null, lod: GridLod = "fine", signal?: AbortSignal, mode: ActivityTimeMode = "replay"): Promise<ActivityGridFeatureCollection> {
-    const params = new URLSearchParams();
-    // Every LOD is viewport-scoped: the count card and quantile breaks are
-    // recalculated from whatever is on screen.
-    if (bbox) params.set("bbox", bbox);
-    if (mode === "live") params.set("mode", "live");
-    else if (hour) params.set("hour", hour);
-    if (lod !== "fine") params.set("lod", lod);
-    const query = params.toString();
-    const response = await observedFetch(`${API_BASE}/api/spatial/activity-grid${query ? `?${query}` : ""}`,
-        { signal, cache: mode === "live" ? "no-store" : undefined });
-    if (!response.ok) throw new Error(`Failed to fetch activity grid: ${response.statusText}`);
-    return readJson<ActivityGridFeatureCollection>(response);
-}
-
-export interface ActivityGridAvailableHours {
-    hours: string[];
-    earliest: string | null;
-    latest: string | null;
-    // "daily-profile": the same 24h profile is served for any calendar day.
-    mode?: "daily-profile";
-    profile_latest?: string | null;
-}
-
-export async function fetchActivityGridAvailableHours(): Promise<ActivityGridAvailableHours> {
-    const response = await observedFetch(`${API_BASE}/api/spatial/activity-grid/available-hours`);
-    if (!response.ok) throw new Error(`Failed to fetch activity grid hours: ${response.statusText}`);
-    return readJson<ActivityGridAvailableHours>(response);
-}
-
-export async function fetchActivityGridHex(hexId: number, hour?: string | null, mode: ActivityTimeMode = "replay"): Promise<ActivityGridFeature> {
-    const params = new URLSearchParams();
-    if (mode === "live") params.set("mode", "live");
-    else if (hour) params.set("hour", hour);
-    const query = params.toString();
-    const response = await observedFetch(`${API_BASE}/api/spatial/activity-grid/${hexId}${query ? `?${query}` : ""}`,
-        { cache: mode === "live" ? "no-store" : undefined });
-    if (!response.ok) throw new Error(`Failed to fetch activity grid hex: ${response.statusText}`);
-    return readJson<ActivityGridFeature>(response);
-}
-
-// null = segment is outside the imported grid coverage (normal empty state).
-export async function fetchSegmentActivityGrid(segmentId: string): Promise<ActivityGridFeature | null> {
-    const response = await observedFetch(`${API_BASE}/api/spatial/segments/${encodeURIComponent(segmentId)}/activity-grid`);
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`Failed to fetch segment activity grid: ${response.statusText}`);
-    return readJson<ActivityGridFeature>(response);
-}
-
-export async function fetchBusStopDetail(sourceId: string): Promise<BusStopDetail> {
-    const response = await observedFetch(`${API_BASE}/api/spatial/survey-stops/${encodeURIComponent(sourceId)}`);
-    if (!response.ok) throw new Error(`Failed to fetch bus stop: ${response.statusText}`);
-    return readJson<BusStopDetail>(response);
-}
-
 export async function fetchBangJoReply(
     message: string,
     focus: BangJoChatFocus,
@@ -128,19 +64,6 @@ export async function fetchBangJoReply(
         throw new Error(typeof body.detail === "string" ? body.detail : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`);
     }
     return readJson<BangJoReply>(response);
-}
-
-export async function fetchBangJoAutoInsight(entity: BangJoAutoInsightRequest): Promise<BangJoAutoInsightReply> {
-    const response = await observedFetch(`${API_BASE}/api/chat/bangjo/auto-insight`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(entity),
-    });
-    if (!response.ok) {
-        const body: { detail?: unknown } = await response.json().catch(() => ({}));
-        throw new Error(typeof body.detail === "string" ? body.detail : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`);
-    }
-    return readJson<BangJoAutoInsightReply>(response);
 }
 
 function analyticsUrl(path: string, query: Partial<AnalyticsQuery> = {}, extra: Record<string, string> = {}) {
@@ -163,14 +86,10 @@ async function analyticsFetch<T>(path: string, query: Partial<AnalyticsQuery>, s
 
 export const fetchEmissionTrend = (query: AnalyticsQuery, signal?: AbortSignal) =>
     analyticsFetch<AnalyticsResponse<EmissionTrendPoint> & { bucket: string }>("trend", query, signal);
-export const fetchTopEmissionCorridors = (query: AnalyticsQuery, pollutant: PollutantKey = "co2", signal?: AbortSignal) =>
-    analyticsFetch<AnalyticsResponse<TopEmissionCorridor>>("top-corridors", query, signal, { pollutant, limit: "5" });
 export const fetchPollutantComposition = (query: AnalyticsQuery, signal?: AbortSignal) =>
     analyticsFetch<AnalyticsResponse<PollutantComposition> & { sample_count: number }>("composition", query, signal);
 export const fetchLatestSegmentEmissions = (query: Partial<AnalyticsQuery> = {}, signal?: AbortSignal) =>
     analyticsFetch<LatestSegmentEmissionsResponse>("latest", query, signal);
-export const fetchHistoricalCameraEmissions = (signal?: AbortSignal) =>
-    analyticsFetch<HistoricalCameraResponse>("historical-cameras", {}, signal);
 export interface EmissionHistoryOptions {
     page?: number; pageSize?: number; sort?: string; order?: "asc" | "desc"; signal?: AbortSignal;
 }
@@ -200,8 +119,6 @@ export async function deleteEmissionHistory(
     }
     return response.json();
 }
-export const fetchAnalyticsOptions = (signal?: AbortSignal) =>
-    analyticsFetch<{ segments: AnalyticsSegmentOption[] }>("options", {}, signal);
 export const fetchVehicleAnalytics = (query: AnalyticsQuery, signal?: AbortSignal) =>
     analyticsFetch<VehicleAnalyticsResponse>("vehicles", query, signal);
 

@@ -1,16 +1,15 @@
 "use client";
 import { ANALYTICS_BUTTON_CLASS } from "@/styles/tailwind";
 import type { QuickQuestionTarget } from "./BangJoQuickQuestions";
-import { suggestedQuestions, type SuggestedTimeMode } from "@/utils/bangjoSuggestedQuestions";
+import { suggestedQuestions } from "@/utils/bangjoSuggestedQuestions";
 
 // Shown before the first message, unlike BangJoQuickQuestions which are
 // contextual follow-ups shown after an answer.
-export default function BangJoSuggestedQuestions({ target, timeMode, onSelect }: {
+export default function BangJoSuggestedQuestions({ target, onSelect }: {
     target: QuickQuestionTarget;
-    timeMode: SuggestedTimeMode;
     onSelect: (text: string) => void;
 }) {
-    const questions = suggestedQuestions({ target, timeMode });
+    const questions = suggestedQuestions({ target });
     return (
         <div className="flex flex-col gap-2">
             <span className="text-[9px] font-bold tracking-[0.11em] text-(--muted) uppercase">Pertanyaan yang disarankan</span>

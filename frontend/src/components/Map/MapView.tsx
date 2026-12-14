@@ -93,17 +93,12 @@ export default function MapView() {
     useEffect(() => {
         setSelection({
             segmentId: selectedSegmentId,
-            hexId: null,
-            stopId: null,
             cameraId: selectedCamera?.properties.camera_id ?? null,
-            activityHour: null,
-            profileDay: null,
-            activityTimeMode: "live",
         });
     }, [selectedSegmentId, selectedCamera]);
 
     useEffect(() => () => {
-        setSelection({ segmentId: null, hexId: null, stopId: null, cameraId: null, isPanelOpen: false });
+        setSelection({ segmentId: null, cameraId: null, isPanelOpen: false });
     }, []);
 
     const cameraGeoJSON = useMemo(() => ({
@@ -337,7 +332,7 @@ export default function MapView() {
                 </Map>
             </div>
             {selectedCamera
-                ? <SidePanel camera={selectedCamera} historical={null} estimate={null} onClose={() => setSelectedCamera(null)} />
+                ? <SidePanel camera={selectedCamera} onClose={() => setSelectedCamera(null)} />
                 : selectedSegmentId
                     ? <SegmentPanel segmentId={selectedSegmentId} onClose={() => setSelectedSegmentId(null)} />
                     : null}
