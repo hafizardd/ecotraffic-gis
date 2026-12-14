@@ -1,28 +1,21 @@
 "use client";
-import { ANALYTICS_BUTTON_CLASS } from "@/styles/tailwind";
-import type { QuickQuestionTarget } from "./BangJoQuickQuestions";
-import { suggestedQuestions } from "@/utils/bangjoSuggestedQuestions";
 
-// Shown before the first message, unlike BangJoQuickQuestions which are
-// contextual follow-ups shown after an answer.
-export default function BangJoSuggestedQuestions({ target, onSelect }: {
-    target: QuickQuestionTarget;
-    onSelect: (text: string) => void;
-}) {
-    const questions = suggestedQuestions({ target });
+import { useLanguage } from "@/context/LanguageContext";
+import { SUGGESTED_QUESTION_KEYS, questionTexts } from "@/utils/bangjoSuggestedQuestions";
+
+export default function BangJoSuggestedQuestions({ onSelect }: { onSelect: (text: string) => void }) {
+    const { t } = useLanguage();
+    const questions = questionTexts(SUGGESTED_QUESTION_KEYS, t);
     return (
-        <div className="flex flex-col gap-2">
-            <span className="text-[9px] font-bold tracking-[0.11em] text-(--muted) uppercase">Pertanyaan yang disarankan</span>
-            {questions.map((question) => (
-                <button
-                    key={question}
-                    type="button"
-                    className={`${ANALYTICS_BUTTON_CLASS} w-full text-left text-[11px] leading-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--selection)`}
-                    onClick={() => onSelect(question)}
-                >
-                    {question}
-                </button>
-            ))}
+        <div className="suggested-block">
+            <div className="eyebrow">{t("chat.suggested")}</div>
+            <div className="quick-chips">
+                {questions.map((question) => (
+                    <button key={question} type="button" className="quick-chip" onClick={() => onSelect(question)}>
+                        {question}
+                    </button>
+                ))}
+            </div>
         </div>
     );
 }

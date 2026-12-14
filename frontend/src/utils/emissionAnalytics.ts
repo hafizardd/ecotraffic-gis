@@ -1,4 +1,4 @@
-import type { AnalyticsQuery, EmissionAnalyticsFilter, RealtimeSegmentEmission } from "../types";
+import type { AnalyticsQuery, EmissionAnalyticsFilter, EmissionTrendPoint, RealtimeSegmentEmission } from "../types";
 
 export function analyticsQuery(filter: EmissionAnalyticsFilter, now: string): AnalyticsQuery {
     const scope = { source_mode: "CSV_AND_LIVE" };
@@ -70,4 +70,79 @@ export function filterSelectOptions<T extends { label: string }>(options: T[], q
     const needle = query.trim().toLowerCase();
     if (!needle) return options;
     return options.filter((option) => option.label.toLowerCase().includes(needle));
+}
+
+export function bucketMs(bucket: string | null | undefined): number {
+    const match = /^(\d+)([mh])$/i.exec((bucket ?? "").trim());
+    if (!match) return 3600000;
+    const n = Number(match[1]);
+    return match[2].toLowerCase() === "m" ? n * 60000 : n * 3600000;
+}
+
+export interface PeakSummary {
+    peakTimestamp: string;
+    peakValue: number;
+    meanValue: number;
+    deltaPercent: number | null;
+    windowStart: string;
+    windowEnd: string;
+    bars: { timestamp: string; value: number; isPeak: boolean }[];
+}
+
+export function buildPeakSummary(
+    points: Pick<EmissionTrendPoint, "timestamp" | "co2_kg_h">[],
+    bucket: string | null | undefined,
+): PeakSummary | null {
+    const valid = points.flatMap((point) => {
+        const time = Date.parse(point.timestamp);
+        const value = point.co2_kg_h;
+        return typeof value === "number" && Number.isFinite(value) && Number.isFinite(time)
+            ? [{ timestamp: point.timestamp, time, value }]
+            : [];
+    });
+    if (!valid.length) return null;
+    let peakIndex = 0;
+    for (let index = 1; index < valid.length; index += 1) {
+        if (valid[index].value > valid[peakIndex].value) peakIndex = index;
+    }
+    const peak = valid[peakIndex];
+    const meanValue = valid.reduce((sum, point) => sum + point.value, 0) / valid.length;
+    const span = bucketMs(bucket);
+    const maxBars = 24;
+    let picked = valid;
+    if (valid.length > maxBars) {
+        const indexes = new Set<number>([peakIndex]);
+        for (let index = 0; index < maxBars; index += 1) {
+            indexes.add(Math.round((index * (valid.length - 1)) / (maxBars - 1)));
+        }
+        picked = [...indexes].sort((a, b) => a - b).map((index) => valid[index]);
+    }
+    return {
+        peakTimestamp: peak.timestamp,
+        peakValue: peak.value,
+        meanValue,
+        deltaPercent: meanValue > 0 ? (peak.value / meanValue - 1) * 100 : null,
+        windowStart: peak.timestamp,
+        windowEnd: new Date(peak.time + span).toISOString(),
+        bars: picked.map((point) => ({ timestamp: point.timestamp, value: point.value, isPeak: point === peak })),
+    };
+}
+
+export function needsLogScale(values: (number | null | undefined)[]): boolean {
+    const positive = values.filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
+    if (positive.length < 2) return false;
+    return Math.max(...positive) / Math.min(...positive) > 30;
+}
+
+export type HistoryPeriod = "today" | "7d" | "30d" | "custom";
+
+export function historyWindow(period: Exclude<HistoryPeriod, "custom">, nowMs: number): { from: string; to: string } {
+    if (period === "today") {
+        const WIB_OFFSET_MS = 7 * 3600000;
+        const wib = new Date(nowMs + WIB_OFFSET_MS);
+        const startWib = Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate());
+        return { from: new Date(startWib - WIB_OFFSET_MS).toISOString(), to: new Date(nowMs).toISOString() };
+    }
+    const days = period === "7d" ? 7 : 30;
+    return { from: new Date(nowMs - days * 86400000).toISOString(), to: new Date(nowMs).toISOString() };
 }
