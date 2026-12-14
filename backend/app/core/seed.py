@@ -54,14 +54,7 @@ async def seed_cameras(session: AsyncSession) -> None:
                 "referer":    cam["referer"],
                 "location":   point_wkt,
                 "is_active":  cam["is_active"],
-                "data_source": (
-                    "LIVE"
-                    if cam["stream_url"].endswith((
-                        "ATCS_jlagran.stream/playlist.m3u8",
-                        "ATCS_Simpang_Balaikota_View_Utara.stream/playlist.m3u8",
-                    ))
-                    else "HISTORICAL"
-                ),
+                "data_source": "LIVE",
             }
         )
 

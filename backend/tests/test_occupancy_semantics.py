@@ -34,8 +34,8 @@ def test_parse_result_for_camera_filters_outside_roi():
     outside = SimpleNamespace(boxes=[_box(0, [80, 0, 100, 10])])
     inside = SimpleNamespace(boxes=[_box(0, [40, 80, 60, 100])])
 
-    assert detector.parse_result_for_camera(frame, outside, "atcs_jlagran")["car"] == 0
-    assert detector.parse_result_for_camera(frame, inside, "atcs_jlagran")["car"] == 1
+    assert detector.parse_result_for_camera(frame, outside, "atcs_balaikota_timur")["car"] == 0
+    assert detector.parse_result_for_camera(frame, inside, "atcs_balaikota_timur")["car"] == 1
 
 
 def test_snapshot_occupancy_is_estimated_as_hourly_volume():

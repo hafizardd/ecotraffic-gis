@@ -8,13 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import (
-    activity_grid,
     analytics_emissions,
     bangjo,
     cameras,
     emissions,
     segment_emissions,
-    spatial_layers,
 )
 from app.api.routes.websocket import manager, redis_subscriber, router as websocket_router
 from app.core.config import settings
@@ -92,8 +90,6 @@ app.include_router(cameras.router)
 app.include_router(emissions.router)
 app.include_router(analytics_emissions.router)
 app.include_router(segment_emissions.router)
-app.include_router(spatial_layers.router)
-app.include_router(activity_grid.router)
 app.include_router(bangjo.router)
 app.include_router(websocket_router)
 

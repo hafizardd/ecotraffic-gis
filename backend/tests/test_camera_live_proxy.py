@@ -21,21 +21,21 @@ def test_rewrite_playlist_points_segments_at_proxy():
         "chunklist.m3u8\n"
         "#EXT-X-KEY:METHOD=AES-128,URI=\"key.key\"\n"
     )
-    body = cameras._rewrite_playlist(upstream, "atcs_jlagran")
-    assert "/api/cameras/atcs_jlagran/live/chunklist.m3u8" in body
-    assert 'URI="/api/cameras/atcs_jlagran/live/key.key"' in body
-    assert "chunklist.m3u8\n" not in body.replace("/api/cameras/atcs_jlagran/live/chunklist.m3u8", "")
+    body = cameras._rewrite_playlist(upstream, "atcs_balaikota_timur")
+    assert "/api/cameras/atcs_balaikota_timur/live/chunklist.m3u8" in body
+    assert 'URI="/api/cameras/atcs_balaikota_timur/live/key.key"' in body
+    assert "chunklist.m3u8\n" not in body.replace("/api/cameras/atcs_balaikota_timur/live/chunklist.m3u8", "")
 
 
 def test_rewrite_playlist_rewrites_media_segments():
     body = cameras._rewrite_playlist(
         "#EXTM3U\n#EXTINF:10,\nmedia_w1_123.ts\n",
-        "atcs_jlagran",
+        "atcs_balaikota_timur",
     )
-    assert body.endswith("/api/cameras/atcs_jlagran/live/media_w1_123.ts\n")
+    assert body.endswith("/api/cameras/atcs_balaikota_timur/live/media_w1_123.ts\n")
 
 
 def test_live_allowlist_matches_track_cams(monkeypatch):
-    monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_jlagran,atcs_balaikota_timur")
-    assert cameras._is_live_cam("atcs_jlagran") is True
+    monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
+    assert cameras._is_live_cam("atcs_balaikota_timur") is True
     assert cameras._is_live_cam("atcs_mirota") is False

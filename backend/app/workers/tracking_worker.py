@@ -1,4 +1,4 @@
-"""Continuous ByteTrack worker for ROI verification (2 LIVE cameras only).
+"""Continuous ByteTrack worker for ROI verification (single LIVE camera).
 
 Runs outside the snapshot inference path: one thread per camera holds its own
 YOLO tracker state (persist=True) so IDs survive across frames. Publishes
@@ -51,7 +51,7 @@ SNAPSHOT_KEY_PREFIX = "tracks:snapshot:"
 
 
 def _track_cams() -> list[str]:
-    return [c.strip() for c in settings.TRACK_CAMS.split(",") if c.strip()]
+    return settings.track_cams_list
 
 
 _segment_mappings_cache: tuple[float, list[CameraSegmentMapping]] | None = None

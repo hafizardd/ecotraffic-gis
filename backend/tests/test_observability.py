@@ -112,11 +112,11 @@ async def test_mjpeg_error_and_cleanup(monkeypatch):
             return SimpleNamespace(scalar_one_or_none=lambda: SimpleNamespace(is_active=True))
     class Redis:
         calls, closed = 0, False
-        def get(self, key):
+        def mget(self, keys):
             self.calls += 1
             if self.calls == 1:
                 raise RuntimeError('unavailable')
-            return b'jpeg'
+            return [b'jpeg', b'1000.25']
         def close(self):
             self.closed = True
     redis = Redis()

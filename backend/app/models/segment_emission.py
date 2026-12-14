@@ -11,11 +11,8 @@ from app.core.database import Base
 class SegmentEmission(Base):
     """One calculated segment window.
 
-    ``raw_criteria`` / ``normalized_criteria`` / ``decision_score`` /
-    ``priority`` / ``spatial_criteria_status`` are DEPRECATED (the segment-level
-    AHP decision score was retired in favour of the hex activity grid). New rows
-    write sentinels only; the columns are kept until historical rows can be
-    dropped. ``ahp_metadata`` is retained as the operational metadata bag.
+    ``ahp_metadata`` is the operational metadata bag (source mode, calculation
+    metadata, ...) consumed by analytics and the worker.
     """
 
     __tablename__ = "segment_emissions"
@@ -43,9 +40,4 @@ class SegmentEmission(Base):
     vkt_km_h: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     pollutant_totals_g_h: Mapped[dict] = mapped_column(JSONB, nullable=False)
     category_pollutant_breakdown_g_h: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    raw_criteria: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    normalized_criteria: Mapped[dict] = mapped_column(JSONB, nullable=True)
-    decision_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    spatial_criteria_status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
     ahp_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False)

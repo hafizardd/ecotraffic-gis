@@ -27,14 +27,6 @@ def _values(segment_database_id: uuid.UUID, result: dict) -> dict:
         "vkt_km_h": result["vkt_km_h"],
         "pollutant_totals_g_h": result["emissions"]["totals_g_h"],
         "category_pollutant_breakdown_g_h": result["emissions"].get("by_category_g_h", result["emissions"].get("by_category", {})),
-        # Decision-score columns are deprecated: new rows carry sentinels only.
-        # ahp_metadata stays as the operational metadata bag (source_mode,
-        # calculation_metadata, ...) consumed by analytics and the worker.
-        "raw_criteria": {},
-        "normalized_criteria": None,
-        "decision_score": None,
-        "priority": None,
-        "spatial_criteria_status": "deprecated",
         "ahp_metadata": {
             "data_source": result.get("data_source"),
             "source_mode": result.get("source_mode", result.get("data_source")),

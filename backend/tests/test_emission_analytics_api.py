@@ -54,7 +54,7 @@ async def api():
                 vehicle_count_semantics="interval_count", raw_counts={c: 1 for c in VEHICLE_CATEGORIES},
                 volume_per_hour={c: 60 for c in VEHICLE_CATEGORIES}, vkt_km_h={c: 30 for c in VEHICLE_CATEGORIES},
                 pollutant_totals_g_h={p: kg * 1000 for p in POLLUTANTS}, category_pollutant_breakdown_g_h={},
-                raw_criteria={}, ahp_metadata={"source_mode": source, "calculation_mode": "flow_based_segment"},
+                ahp_metadata={"source_mode": source, "calculation_mode": "flow_based_segment"},
             ))
     app = FastAPI()
     app.include_router(router)
@@ -202,7 +202,7 @@ async def _insert_snapshot_row(engine, minute=5):
             vehicle_count_semantics="snapshot_occupancy", raw_counts={c: 1 for c in VEHICLE_CATEGORIES},
             volume_per_hour={c: 60 for c in VEHICLE_CATEGORIES}, vkt_km_h={c: 30 for c in VEHICLE_CATEGORIES},
             pollutant_totals_g_h={p: 1000 for p in POLLUTANTS}, category_pollutant_breakdown_g_h={},
-            raw_criteria={}, ahp_metadata={"source_mode": "LIVE", "calculation_mode": "live_occupancy_estimate"},
+            ahp_metadata={"source_mode": "LIVE", "calculation_mode": "live_occupancy_estimate"},
         ))
 
 
@@ -252,7 +252,7 @@ async def test_replay_rows_are_included_and_flagged(api):
             vehicle_count_semantics="snapshot_occupancy", raw_counts={c: 1 for c in VEHICLE_CATEGORIES},
             volume_per_hour={c: 60 for c in VEHICLE_CATEGORIES}, vkt_km_h={c: 30 for c in VEHICLE_CATEGORIES},
             pollutant_totals_g_h={p: 1000 for p in POLLUTANTS}, category_pollutant_breakdown_g_h={},
-            raw_criteria={}, ahp_metadata={
+            ahp_metadata={
                 "source_mode": "REPLAY", "calculation_mode": "replay_hourly_mean",
                 "calculation_metadata": {"is_interpolated": True, "interpolation_method": "linear"},
             },

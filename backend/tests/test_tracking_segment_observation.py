@@ -10,7 +10,7 @@ from app.workers import tracking_worker
 
 
 CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=timezone.utc)
-MAPPING = CameraSegmentMapping("atcs_jlagran", "SEG-0022", "main")
+MAPPING = CameraSegmentMapping("atcs_balaikota_timur", "SEG-0137", "main")
 OCCUPANCY = {"car": 2, "motorcycle": 5, "bus": 0, "truck": 1}
 
 
@@ -49,13 +49,13 @@ def test_persist_writes_flow_observation_with_measured_duration(monkeypatch):
     _patch(monkeypatch, session)
 
     status = tracking_worker._persist_segment_flow(
-        "atcs_jlagran", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60.5
+        "atcs_balaikota_timur", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60.5
     )
 
     assert status == "observation_stored"
     assert len(session.added) == 1
     row = session.added[0]
-    assert row.camera_identifier == "atcs_jlagran"
+    assert row.camera_identifier == "atcs_balaikota_timur"
     assert row.lane_or_stream_id == "main"
     assert row.road_segment_id == segment_id
     assert row.vehicle_count_semantics == "interval_count"
@@ -68,7 +68,7 @@ def test_persist_zero_flow_still_writes(monkeypatch):
     _patch(monkeypatch, session)
 
     status = tracking_worker._persist_segment_flow(
-        "atcs_jlagran", str(uuid.uuid4()),
+        "atcs_balaikota_timur", str(uuid.uuid4()),
         {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}, CAPTURED_AT, 60,
     )
 
@@ -94,7 +94,7 @@ def test_persist_db_failure_returns_failed(monkeypatch):
     _patch(monkeypatch, session)
 
     status = tracking_worker._persist_segment_flow(
-        "atcs_jlagran", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60
+        "atcs_balaikota_timur", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60
     )
 
     assert status == "failed"
