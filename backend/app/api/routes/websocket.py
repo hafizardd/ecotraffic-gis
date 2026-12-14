@@ -73,16 +73,18 @@ manager = ConnectionManager()
 
 async def send_initial_state(websocket: WebSocket) -> None:
     """
-    On new client connect, immediately send cached latest state for each active
-    camera (and road segments via a single Redis MGET). In Lite Mode (no Redis),
-    falls back cleanly to a single Postgres DISTINCT ON query.
+    On new client connect, immediately send cached latest state for the monitored
+    camera (and its road segments via a single Redis MGET). In Lite Mode (no
+    Redis), falls back cleanly to a single Postgres DISTINCT ON query.
     """
     try:
         factory = get_session_factory()
         async with factory() as db:
-            cam_query = select(Camera).where(Camera.is_active == True)  # noqa: E712
-            if settings.LIVE_ONLY_MODE and settings.track_cams_list:
-                cam_query = cam_query.where(Camera.camera_id.in_(settings.track_cams_list))
+            cam_query = (
+                select(Camera)
+                .where(Camera.is_active == True)  # noqa: E712
+                .where(Camera.camera_id.in_(settings.track_cams_list))
+            )
             cam_result = await db.execute(cam_query)
             cameras = cam_result.scalars().all()
             camera_ids = [camera.camera_id for camera in cameras]

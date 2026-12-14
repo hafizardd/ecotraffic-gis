@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import httpx
 import redis
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -122,17 +122,16 @@ async def _get_live_source(camera_id: str, db: AsyncSession) -> tuple[str, str |
 
 
 @router.get("", response_model=CameraFeatureCollection)
-async def get_cameras(data_source: str | None = Query(default=None), db: AsyncSession = Depends(get_db)):
+async def get_cameras(db: AsyncSession = Depends(get_db)):
+    """The single monitored CCTV camera, served directly."""
     query = (
         select(
             Camera,
             text("ST_AsGeoJSON(cameras.location)::json as geojson")
         )
         .where(Camera.is_active == True)
-        .where(Camera.data_source == data_source if data_source else True)
+        .where(Camera.camera_id.in_(_live_cam_ids()))
     )
-    if settings.LIVE_ONLY_MODE and _live_cam_ids():
-        query = query.where(Camera.camera_id.in_(_live_cam_ids()))
     result = await db.execute(query.order_by(Camera.created_at))
     rows = result.all()
     now = datetime.now(timezone.utc)

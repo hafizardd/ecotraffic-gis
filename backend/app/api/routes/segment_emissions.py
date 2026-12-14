@@ -28,15 +28,14 @@ def _iso(value):
 
 
 def _live_segments_filter(query):
-    if settings.LIVE_ONLY_MODE and settings.track_cams_list:
-        live_segment_ids = (
-            select(CameraRoadSegment.road_segment_id)
-            .join(Camera, Camera.id == CameraRoadSegment.camera_id)
-            .where(CameraRoadSegment.is_active.is_(True))
-            .where(Camera.camera_id.in_(settings.track_cams_list))
-        )
-        return query.where(RoadSegment.id.in_(live_segment_ids))
-    return query
+    """Scope segment reads to the road segment(s) mapped to the monitored camera."""
+    live_segment_ids = (
+        select(CameraRoadSegment.road_segment_id)
+        .join(Camera, Camera.id == CameraRoadSegment.camera_id)
+        .where(CameraRoadSegment.is_active.is_(True))
+        .where(Camera.camera_id.in_(settings.track_cams_list))
+    )
+    return query.where(RoadSegment.id.in_(live_segment_ids))
 
 
 @router.get("/api/segments/geojson")

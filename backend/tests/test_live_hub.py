@@ -39,7 +39,6 @@ def test_settings_defaults_for_single_live_camera_and_hf_spaces(monkeypatch):
     monkeypatch.setenv("SPACE_ID", "hafizardd/ecotraffic-gis")
     cfg = Settings(_env_file=None)
     assert cfg.track_cams_list == ["atcs_balaikota_timur"]
-    assert cfg.LIVE_ONLY_MODE is True
     assert cfg.should_run_embedded_tracker is True
 
     monkeypatch.setenv("VERCEL", "1")

@@ -15,15 +15,13 @@ from starlette.background import BackgroundTask
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.camera import Camera
-from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from app.services.emission_analytics import (
-    AnalyticsFilter, EXPORT_FIELDS, HISTORY_SORTS, POLLUTANTS, UNITS, VEHICLE_KEYS, composition_query,
-    corridor_columns, export_row, fact_query, history_id_query, history_query, serialize_fact,
-    serialize_history, top_query, trend_query, vehicle_composition, vehicle_ranking_query,
-    vehicle_series_query, vehicle_totals_query, source_scope,
+    AnalyticsFilter, EXPORT_FIELDS, HISTORY_SORTS, POLLUTANTS, SEGMENT_ID, UNITS, VEHICLE_KEYS,
+    composition_query, export_row, fact_query, history_id_query, history_query, serialize_fact,
+    serialize_history, trend_query, vehicle_composition, vehicle_series_query, vehicle_totals_query,
+    source_scope,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,60 +40,38 @@ async def analytics_db():
         raise HTTPException(503, "Emission analytics database unavailable") from exc
 
 
-async def _live_segment_ids(db) -> list[str]:
-    if not (settings.LIVE_ONLY_MODE and settings.track_cams_list):
-        return []
-    rows = (await db.execute(
-        select(RoadSegment.road_segment_id)
-        .join(CameraRoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
-        .join(Camera, Camera.id == CameraRoadSegment.camera_id)
-        .where(CameraRoadSegment.is_active.is_(True))
-        .where(Camera.camera_id.in_(settings.track_cams_list))
-        .distinct()
-    )).scalars().all()
-    return [sid for sid in rows if sid]
-
-
 async def get_filters(
     request: Request,
     from_: datetime | None = Query(None, alias="from"), to: datetime | None = Query(None),
-    segment_id: str | None = Query(None, max_length=100), corridor_id: str | None = Query(None, max_length=255),
-    search: str | None = Query(None, max_length=100),
     quality_status: Literal["observed", "estimated"] | None = Query(None),
     source_mode: str | None = Query(None, max_length=40),
     newest: bool = Query(True),
     db=Depends(analytics_db),
 ):
-    if segment_id is None and corridor_id is None and settings.LIVE_ONLY_MODE:
-        live_segments = await _live_segment_ids(db)
-        if len(live_segments) == 1:
-            segment_id = live_segments[0]
+    """Shared filters for the single monitored segment; no segment/corridor selection."""
     if request.url.path.endswith(("/history", "/export")):
         source_mode = "ACTIVE_LIVE"
-    elif source_mode is None and not request.url.path.endswith("/historical-cameras"):
+    elif source_mode is None:
         source_mode = "CSV_AND_LIVE"
     automatic = newest and from_ is None and to is None
     if automatic:
-        bounds = select(func.min(SegmentEmission.period_start), func.max(SegmentEmission.period_end)).join(RoadSegment)
+        bounds = (
+            select(func.min(SegmentEmission.period_start), func.max(SegmentEmission.period_end))
+            .join(RoadSegment)
+            .where(RoadSegment.road_segment_id == SEGMENT_ID)
+        )
         if source_mode:
             bounds = bounds.where(source_scope(source_mode))
-        if segment_id:
-            bounds = bounds.where(RoadSegment.road_segment_id == segment_id)
-        if corridor_id:
-            bounds = bounds.where(corridor_columns()[0] == corridor_id)
         first, last = (await db.execute(bounds)).one()
         from_, to = first, last
     end = to or datetime.now(timezone.utc)
     try:
-        filters = AnalyticsFilter(from_ or end - timedelta(hours=24), end, segment_id, corridor_id,
-            search, quality_status, source_mode, newest=automatic)
+        return AnalyticsFilter(
+            from_ or end - timedelta(hours=24), end, SEGMENT_ID, quality_status, source_mode,
+            newest=automatic,
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    if segment_id and not (await db.execute(select(RoadSegment.id).where(RoadSegment.road_segment_id == segment_id).limit(1))).first():
-        raise HTTPException(404, "Segment not found")
-    if corridor_id and not (await db.execute(select(RoadSegment.id).where(corridor_columns()[0] == corridor_id).limit(1))).first():
-        raise HTTPException(404, "Corridor not found")
-    return filters
 
 
 async def get_history_filters(filters: AnalyticsFilter = Depends(get_filters)):
@@ -105,29 +81,11 @@ async def get_history_filters(filters: AnalyticsFilter = Depends(get_filters)):
 
 def envelope(filters: AnalyticsFilter):
     return {"from": filters.start, "to": filters.end, "segment_id": filters.segment_id,
-        "corridor_id": filters.corridor_id, "search": filters.search,
+        "corridor_id": None, "search": None,
         "quality_status": filters.quality_status, "source_mode": filters.source_mode, "units": UNITS,
         "aggregation": "mean_per_segment_then_sum_independent_segments",
         # SNAPSHOT_REAL and the precomputed REPLAY dataset are real/derived data.
         "excluded_source_modes": ["SYNTHETIC"]}
-
-
-@router.get("/options")
-async def options(db=Depends(analytics_db)):
-    corridor_id, corridor_name = corridor_columns()
-    query = select(RoadSegment.road_segment_id.label("segment_id"),
-        RoadSegment.name.label("segment_name"), corridor_id.label("corridor_id"),
-        corridor_name.label("corridor_name"))
-    if settings.LIVE_ONLY_MODE and settings.track_cams_list:
-        query = (
-            query.join(CameraRoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
-            .join(Camera, Camera.id == CameraRoadSegment.camera_id)
-            .where(CameraRoadSegment.is_active.is_(True))
-            .where(Camera.camera_id.in_(settings.track_cams_list))
-            .distinct()
-        )
-    rows = (await db.execute(query.order_by(RoadSegment.name))).mappings().all()
-    return {"segments": [dict(row) for row in rows]}
 
 
 @router.get("/latest")
@@ -152,48 +110,6 @@ async def latest(filters: AnalyticsFilter = Depends(get_filters), db=Depends(ana
         }}
 
 
-@router.get("/historical-cameras")
-async def historical_cameras(filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
-    """Latest non-LIVE fact per mapped camera, for coloring historical CCTV points.
-
-    A camera is attributed through its active road-segment mapping; the segment's
-    latest ``REPLAY``/``SNAPSHOT_REAL`` fact is shown at each mapped camera as a
-    display-only borrow (never summed). Live cameras are served by the tracking
-    path, so ``LIVE`` facts are excluded here.
-    """
-    now = datetime.now(timezone.utc)
-    facts = fact_query(filters, latest=True, exclude_live=True).cte("latest_facts")
-    rows = (await db.execute(select(facts))).mappings().all()
-    cases = [serialize_fact(row, now) for row in rows if row["source_mode"] != "LIVE"]
-    segment_ids = [case["segment_id"] for case in cases]
-    camera_rows = (await db.execute(
-        select(RoadSegment.road_segment_id, Camera.camera_id)
-        .join(CameraRoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
-        .join(Camera, Camera.id == CameraRoadSegment.camera_id)
-        .where(RoadSegment.road_segment_id.in_(segment_ids), CameraRoadSegment.is_active.is_(True))
-        .distinct()
-    )).all() if segment_ids else []
-    cameras_by_segment: dict[str, list[str]] = {}
-    for segment_id, camera_id in camera_rows:
-        cameras_by_segment.setdefault(segment_id, []).append(camera_id)
-
-    cameras = []
-    for case in cases:
-        emissions_kg_h = case["emissions_kg_h"]
-        emissions_g_per_min = {
-            pollutant: (value * 1000 / 60 if value is not None else None)
-            for pollutant, value in emissions_kg_h.items()
-        }
-        for camera_id in cameras_by_segment.get(case["segment_id"], []):
-            cameras.append({
-                "camera_id": camera_id, "segment_id": case["segment_id"], "segment_name": case["segment_name"],
-                "source_mode": case["source_mode"], "observed_at": case["observed_at"],
-                "is_interpolated": case["is_interpolated"], "quality_status": case["quality_status"],
-                "emissions_g_per_min": emissions_g_per_min, "volume_per_hour": case["volume_per_hour"],
-            })
-    return {"timestamp": now, "units": {"emissions": "g/min", "volume_per_hour": "vehicles/hour"}, "cameras": cameras}
-
-
 @router.get("/trend")
 async def trend(bucket: str | None = Query(None), filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
     try:
@@ -202,15 +118,6 @@ async def trend(bucket: str | None = Query(None), filters: AnalyticsFilter = Dep
         raise HTTPException(422, str(exc)) from exc
     rows = (await db.execute(trend_query(filters, seconds))).mappings().all()
     return {**envelope(filters), "bucket": name, "data": [dict(row) for row in rows]}
-
-
-@router.get("/top-corridors")
-async def top_corridors(limit: int = Query(5, ge=1, le=50),
-    pollutant: Literal["tsp", "co", "nox", "so2", "hc", "co2", "ch4", "n2o"] = "co2",
-    filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
-    rows = (await db.execute(top_query(filters, limit, pollutant))).mappings().all()
-    return {**envelope(filters), "pollutant": pollutant, "data": [
-        {"rank": rank, **dict(row), "pollutant": pollutant} for rank, row in enumerate(rows, 1)]}
 
 
 @router.get("/composition")
@@ -222,27 +129,39 @@ async def composition(filters: AnalyticsFilter = Depends(get_filters), db=Depend
 
 
 @router.get("/vehicles")
-async def vehicles(ranking_limit: int = Query(8, ge=1, le=50), bucket: str | None = Query(None),
+async def vehicles(bucket: str | None = Query(None),
     filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
     try:
         name, seconds = filters.bucket(bucket)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     totals = (await db.execute(vehicle_totals_query(filters))).mappings().one()
-    ranking = (await db.execute(vehicle_ranking_query(filters, ranking_limit))).mappings().all()
     series = (await db.execute(vehicle_series_query(filters, seconds))).mappings().all()
     volume = {key: totals[f"{key}_veh_h"] for key in VEHICLE_KEYS}
     vkt = {key: totals[f"{key}_vkt"] for key in VEHICLE_KEYS}
     present = any(value is not None for value in volume.values())
     vkt_present = any(value is not None for value in vkt.values())
+    total_vehicles = sum(value for value in volume.values() if value is not None) if present else None
+    # One monitored segment: `ranking` stays for the current client but is a single row.
+    ranking: list[dict] = []
+    if totals["sample_count"]:
+        segment_name = (await db.execute(
+            select(RoadSegment.name).where(RoadSegment.road_segment_id == SEGMENT_ID).limit(1)
+        )).scalar_one_or_none() or SEGMENT_ID
+        ranking.append({
+            "rank": 1, "segment_id": SEGMENT_ID, "segment_name": segment_name,
+            "corridor_name": segment_name, **volume, "total_veh_h": total_vehicles,
+            "sample_count": totals["sample_count"],
+            "estimated_sample_count": totals["estimated_sample_count"] or 0,
+        })
     return {**envelope(filters), "bucket": name,
         "units": {"volume_per_hour": "vehicles/hour", "vkt_km_h": "km/hour"},
         "totals": volume,
-        "total_vehicles_per_hour": sum(value for value in volume.values() if value is not None) if present else None,
+        "total_vehicles_per_hour": total_vehicles,
         "vkt": vkt,
         "total_vkt_km_h": sum(value for value in vkt.values() if value is not None) if vkt_present else None,
         "composition": vehicle_composition(volume),
-        "ranking": [{"rank": rank, **dict(row)} for rank, row in enumerate(ranking, 1)],
+        "ranking": ranking,
         "series": [dict(row) for row in series],
         "sample_count": totals["sample_count"] or 0,
         "estimated_sample_count": totals["estimated_sample_count"] or 0}

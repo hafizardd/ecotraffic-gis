@@ -1,22 +1,21 @@
 """Analytics over versioned SegmentEmission facts; all rate aggregation is SQL.
 
-Temporal samples are averaged per segment, then independent segment rates for
-the SAME pollutant are summed. No camera estimates or synthetic backfills are
-silently mixed into observed segment analytics.
+The system monitors one camera and one road segment, so every query is scoped to
+that segment. Temporal samples are averaged per segment; no camera estimates or
+synthetic backfills are silently mixed into observed segment analytics.
 """
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from functools import reduce
-from operator import add
 
-from sqlalchemy import Float, cast, func, or_, select
+from sqlalchemy import Float, cast, func, select
 
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from cv.proposal_emission_factors import POLLUTANTS, VEHICLE_CATEGORIES
 
 
+SEGMENT_ID = "SEG-0137"
 BUCKETS = {"1m": 60, "5m": 300, "10m": 600, "15m": 900, "30m": 1800, "1h": 3600}
 UNITS = {"emissions": "kg/hour", "volume_per_hour": "vehicles/hour", "vkt_km_h": "km/hour"}
 
@@ -32,8 +31,6 @@ class AnalyticsFilter:
     start: datetime
     end: datetime
     segment_id: str | None = None
-    corridor_id: str | None = None
-    search: str | None = None
     quality_status: str | None = None
     source_mode: str | None = None
     newest: bool = False
@@ -58,13 +55,6 @@ class AnalyticsFilter:
         if (self.end - self.start).total_seconds() / BUCKETS[name] > 2000:
             raise ValueError("Too many time buckets; choose a larger bucket")
         return name, BUCKETS[name]
-
-
-def corridor_columns():
-    return (
-        func.coalesce(RoadSegment.spatial_metadata["corridor_id"].astext, RoadSegment.road_segment_id),
-        func.coalesce(RoadSegment.spatial_metadata["corridor_name"].astext, RoadSegment.name),
-    )
 
 
 def source_mode_expression():
@@ -95,33 +85,25 @@ def source_scope(mode):
     return source_mode_expression() == mode
 
 
-def fact_query(filters: AnalyticsFilter, *, latest: bool = False, exclude_live: bool = False):
-    corridor_id, corridor_name = corridor_columns()
+def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
     stmt = select(
         SegmentEmission,
         RoadSegment.road_segment_id.label("segment_id"),
         RoadSegment.name.label("segment_name"),
-        corridor_id.label("corridor_id"), corridor_name.label("corridor_name"),
+        # The single segment is its own location label; clients still read these keys.
+        RoadSegment.road_segment_id.label("corridor_id"),
+        RoadSegment.name.label("corridor_name"),
         source_mode_expression().label("source_mode"),
     ).join(RoadSegment, SegmentEmission.road_segment_id == RoadSegment.id)
     stmt = stmt.where(source_mode_expression().notin_(["SYNTHETIC"]))
     if filters.segment_id:
         stmt = stmt.where(RoadSegment.road_segment_id == filters.segment_id)
-    if filters.corridor_id:
-        stmt = stmt.where(corridor_id == filters.corridor_id)
-    if filters.search:
-        pattern = f"%{filters.search}%"
-        stmt = stmt.where(or_(RoadSegment.name.ilike(pattern), corridor_name.ilike(pattern)))
     if filters.quality_status in ("observed", "estimated"):
         # Mirrors serialize_fact: a null semantics value is "observed", not excluded.
         estimated = func.coalesce(SegmentEmission.vehicle_count_semantics, "") == "snapshot_occupancy"
         stmt = stmt.where(estimated if filters.quality_status == "estimated" else ~estimated)
     if filters.source_mode:
         stmt = stmt.where(source_scope(filters.source_mode))
-    if exclude_live:
-        # Runs before the latest-per-segment DISTINCT so a segment whose newest
-        # fact is LIVE still resolves to its newest static/REPLAY fact.
-        stmt = stmt.where(source_mode_expression() != "LIVE")
     if latest:
         from app.models.camera_road_segment import CameraRoadSegment
         from app.models.camera import Camera
@@ -145,7 +127,7 @@ def rate(column, pollutant: str):
 
 def segment_means(filters: AnalyticsFilter, bucket_seconds: int | None = None):
     facts = fact_query(filters).cte("facts")
-    keys = [facts.c.segment_id, facts.c.segment_name, facts.c.corridor_id, facts.c.corridor_name]
+    keys = [facts.c.segment_id, facts.c.segment_name]
     if bucket_seconds:
         keys.insert(0, func.to_timestamp(func.floor(func.extract("epoch", facts.c.period_start) / bucket_seconds) * bucket_seconds).label("timestamp"))
     return select(*keys,
@@ -165,20 +147,6 @@ def trend_query(filters: AnalyticsFilter, seconds: int):
     ).group_by(means.c.timestamp).order_by(means.c.timestamp)
 
 
-def top_query(filters: AnalyticsFilter, limit: int, pollutant: str = "co2"):
-    means = segment_means(filters)
-    value = func.sum(means.c[f"{pollutant}_kg_h"]).label("emission_kg_h")
-    # Per-pollutant columns let the client render one bar series per selected
-    # pollutant without re-aggregating anything itself.
-    return select(means.c.corridor_id, means.c.corridor_name, value,
-        *[func.sum(means.c[f"{p.lower()}_kg_h"]).label(f"{p.lower()}_kg_h") for p in POLLUTANTS],
-        func.array_agg(means.c.segment_id).label("segment_ids"),
-        func.sum(means.c.sample_count).label("sample_count"),
-        func.sum(means.c.estimated_sample_count).label("estimated_sample_count"),
-        func.max(means.c.observed_at).label("observed_at"),
-    ).group_by(means.c.corridor_id, means.c.corridor_name).order_by(value.desc().nullslast(), means.c.corridor_id).limit(limit)
-
-
 def composition_query(filters: AnalyticsFilter):
     means = segment_means(filters)
     return select(*[func.sum(means.c[f"{p.lower()}_kg_h"]).label(p) for p in POLLUTANTS],
@@ -192,7 +160,7 @@ VEHICLE_KEYS = tuple(VEHICLE_CATEGORIES)
 def vehicle_segment_means(filters: AnalyticsFilter, bucket_seconds: int | None = None):
     """Per-segment mean volume/VKT per vehicle type, optionally bucketed in time."""
     facts = fact_query(filters).cte("facts")
-    keys = [facts.c.segment_id, facts.c.segment_name, facts.c.corridor_id, facts.c.corridor_name]
+    keys = [facts.c.segment_id, facts.c.segment_name]
     if bucket_seconds:
         keys.insert(0, func.to_timestamp(func.floor(func.extract("epoch", facts.c.period_start) / bucket_seconds) * bucket_seconds).label("timestamp"))
     return select(*keys,
@@ -201,10 +169,6 @@ def vehicle_segment_means(filters: AnalyticsFilter, bucket_seconds: int | None =
         func.count().label("sample_count"),
         func.count().filter(facts.c.vehicle_count_semantics == "snapshot_occupancy").label("estimated_sample_count"),
     ).group_by(*keys).cte("vehicle_means")
-
-
-def _vehicle_total(means, suffix: str):
-    return reduce(add, [means.c[f"{key}_{suffix}"] for key in VEHICLE_KEYS])
 
 
 def vehicle_totals_query(filters: AnalyticsFilter):
@@ -222,15 +186,6 @@ def vehicle_series_query(filters: AnalyticsFilter, seconds: int):
         *[func.sum(means.c[f"{key}_veh_h"]).label(f"{key}_veh_h") for key in VEHICLE_KEYS],
         func.count().label("segment_count"),
     ).group_by(means.c.timestamp).order_by(means.c.timestamp)
-
-
-def vehicle_ranking_query(filters: AnalyticsFilter, limit: int):
-    means = vehicle_segment_means(filters)
-    total = _vehicle_total(means, "veh_h").label("total_veh_h")
-    return select(means.c.segment_id, means.c.segment_name, means.c.corridor_name,
-        *[means.c[f"{key}_veh_h"] for key in VEHICLE_KEYS], total,
-        means.c.sample_count, means.c.estimated_sample_count,
-    ).order_by(total.desc().nullslast(), means.c.segment_id).limit(limit)
 
 
 def vehicle_composition(totals: dict) -> list[dict]:
