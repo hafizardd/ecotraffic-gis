@@ -38,10 +38,9 @@ continuity, database write capacity, and dashboard update load.
 
 ## Rate aggregation
 
-Samples for one segment are averaged inside each time bucket. Rates for
-independent segments are then added for the same pollutant. The service never
-sums repeated kg/hour samples over time and never combines different pollutants
-into an unlabeled total.
+The system monitors one segment, so samples are averaged inside each time
+bucket and the same pollutant is never summed across time as if it were a total.
+The service never combines different pollutants into an unlabeled total.
 
 Default time buckets are:
 
@@ -53,26 +52,27 @@ Default time buckets are:
 | up to 24 hours | 1 hour |
 
 Recalculations are versioned. For an identical segment and period, queries use
-the highest calculation version and newest processing time. Rows marked
-`SYNTHETIC` or `REPLAY` are excluded from live analytical results and exports.
+the highest calculation version and newest processing time. Only live/observed
+segment facts are read; synthetic fallback and replay rows are not part of this
+single-CCTV deployment.
 
 ## API and realtime contract
 
 The router at `/api/analytics/emissions` exposes:
 
-- `GET /options` for segment and corridor filters.
 - `GET /latest` for the current eight-pollutant segment rates.
 - `GET /trend` for database-bucketed rates.
-- `GET /top-corridors` for a selected pollutant, ranked by average rate.
 - `GET /composition` for the eight-pollutant distribution.
-- `GET /history` for paginated analytical facts.
+- `GET /vehicles` for flow, VKT, class composition and the hourly series.
+- `GET /history` for the paginated analytical ledger.
 - `GET /export?format=csv|json` for the same filtered facts used by history.
 
-The time range is limited to 31 days, export to 100,000 facts, and history to
-200 rows per page. Invalid ranges and missing segment/corridor filters return
-explicit 4xx responses. Database failures return 503. Export includes units in
-the column names or metadata and protects CSV cells that spreadsheet programs
-could otherwise interpret as formulas.
+All endpoints auto-scope to the one monitored segment; there are no segment or
+corridor filter parameters. The time range is limited to 31 days, export to
+100,000 facts, and history to 200 rows per page. Invalid ranges return explicit
+4xx responses. Database failures return 503. Export includes units in the column
+names or metadata and protects CSV cells that spreadsheet programs could
+otherwise interpret as formulas.
 
 Every `segment_update` includes the eight kg/hour values, category vehicle
 volume, category VKT, `observed_at`, `processed_at`, freshness, provenance,
@@ -84,11 +84,10 @@ same ordering check before updating its segment map.
 
 Emission factors come from `cv/proposal_emission_factors.py`; the factor set and
 road/control assumptions are copied into each fact's calculation metadata.
-Road segment length is required for VKT. A corridor is read from
-`RoadSegment.spatial_metadata.corridor_id` and `corridor_name`; when those fields
-are absent, the segment ID and name form a one-segment corridor. This fallback
-keeps existing road-segment records queryable without adding a parallel history
-schema.
+Road segment length is required for VKT. The analytics envelope keeps
+`corridor_id`/`corridor_name` only as compatibility fields; the current product
+presents the single road segment as **Jalan Kenari**, without a corridor picker
+or multi-segment ranking.
 
 `observed_at` represents when the source interval ended, while `processed_at`
 records calculation time. The dashboard labels a value stale after the larger

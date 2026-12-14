@@ -18,7 +18,7 @@ export default function useBangJoChat() {
 
     function formatAnswer(reply: Awaited<ReturnType<typeof fetchBangJoReply>>): string {
         if (reply.blocked) return reply.message ?? t("chat.error.blocked");
-        if (reply.answer?.content) return reply.answer.content;
+        if (reply.answer?.content) return stripInternalIds(reply.answer.content);
         if (reply.detail) return stripInternalIds(reply.detail);
         if (reply.candidates?.length) {
             const seen = new Set<string>();

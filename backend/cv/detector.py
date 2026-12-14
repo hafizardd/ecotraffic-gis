@@ -33,6 +33,20 @@ DEFAULT_MODEL_PATH = os.path.abspath(
 )
 
 
+def resolve_model_path(model_path: str) -> str:
+    """Keep a stale env path from blocking startup after weight cleanup."""
+    if os.path.exists(model_path):
+        return model_path
+    fallback = os.path.join(os.path.dirname(model_path), "best30.pt")
+    if os.path.exists(fallback):
+        logger.warning(
+            "yolo_model_path_missing_using_fallback",
+            extra={"model_path": model_path, "fallback": fallback},
+        )
+        return fallback
+    return model_path
+
+
 def _load_yolo_model(model_path: str) -> Any:
     """Import the heavy runtime only in the process that owns the model."""
     try:
@@ -60,7 +74,7 @@ class VehicleDetector:
             model_factory: Callable[[str], Any] = _load_yolo_model,
             camera_id: str | None = None,
     ):
-        self.model_path = model_path
+        self.model_path = resolve_model_path(str(model_path))
         self.confidence_threshold = float(confidence_threshold)
         normalized_device = "" if device is None else str(device).strip()
         self.device = (

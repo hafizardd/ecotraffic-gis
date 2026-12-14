@@ -16,8 +16,8 @@ async function readJson<T>(response: Response): Promise<T> {
 import { BangJoChatFocus, BangJoReply, CameraEmissionsResponse, CameraFeatureCollection, SegmentEmissionDetail, SegmentFeatureCollection } from "@/types";
 import type { AnalyticsQuery, AnalyticsResponse, EmissionHistoryDeleteResponse, EmissionHistoryResponse, EmissionTrendPoint, LatestSegmentEmissionsResponse, PollutantComposition, VehicleAnalyticsResponse } from "@/types";
 
-export async function fetchCameras(dataSource?: "LIVE" | "HISTORICAL" | "REPLAY"): Promise<CameraFeatureCollection> {
-    const response = await observedFetch(`${API_BASE}/api/cameras${dataSource ? `?data_source=${dataSource}` : ""}`)
+export async function fetchCameras(): Promise<CameraFeatureCollection> {
+    const response = await observedFetch(`${API_BASE}/api/cameras`)
 
     if(!response.ok) {
         throw new Error(`Failed to fetch cameras: ${response.statusText}`)

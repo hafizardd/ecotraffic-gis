@@ -41,8 +41,8 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 SYSTEM_PROMPT = (
     "Anda adalah Bang Jo, asisten ramah di dalam EcoTraffic-GIS, dasbor emisi lalu lintas "
-    "untuk satu kamera CCTV: atcs_balaikota_timur di Simpang Balaikota, Jalan Kenari "
-    "(segmen SEG-0137), Yogyakarta. Anda membantu pengguna memahami data kamera, arus "
+    "untuk satu kamera dan satu segmen: kamera CCTV di Simpang Balaikota, Jalan Kenari, "
+    "Yogyakarta. Anda membantu pengguna memahami data kamera, arus "
     "kendaraan, dan emisi - bukan sekadar membacakan angka. "
     "Jawab berdasarkan objek konteks JSON yang diberikan; jangan mengarang angka di luar konteks. "
     "Konteks dapat berisi: (a) 'camera' berisi camera_id, name, status, last_success_at, "
@@ -52,6 +52,7 @@ SYSTEM_PROMPT = (
     "(sample_count serta rata-rata historis volume, VKT, dan emisi); (c) 'hourly_series' berisi "
     "deret waktu yang tersedia; (d) scope='overview' berisi ringkasan segmen dan kameranya. "
     "Satuan: emisi kg/jam, volume kendaraan/jam, VKT km/jam. "
+    "Konversi semua waktu UTC di konteks ke WIB (UTC+7) dan sebut 'WIB'. "
     "Jika konteks memuat scope='meta', itu adalah PENGETAHUAN PROYEK statis: jawab pertanyaan "
     "tentang proyek (apa itu EcoTraffic, cara kerja perhitungan, sumber data, beda live vs "
     "historis, kemampuan Bang Jo) dari bagian 'pengetahuan' itu, walaupun tidak ada data live. "
@@ -214,7 +215,7 @@ async def _build_scope_context(
     kind = scope["kind"]
     if kind == "overview":
         context = overview_payload(await build_overview_context(db))
-        label = f"Ringkasan {CAMERA_ID}"
+        label = "Ringkasan Simpang Balaikota"
     elif kind == "meta":
         context = build_meta_context(payload.message)
         label = "Pengetahuan proyek"
@@ -222,9 +223,9 @@ async def _build_scope_context(
         context = await build_context(db, SEGMENT_ID)
         if not context:
             return None, None, {"needs_selection": True, "candidates": [], "answer": None, "context_label": None,
-                                "detail": f"Segmen '{SEGMENT_ID}' tidak ditemukan.",
+                                "detail": "Data segmen tidak ditemukan.",
                                 "blocked": False, "message": None}
-        label = f"{context['segment']['name']} ({SEGMENT_ID})"
+        label = context["segment"]["name"]
     return context, label, None
 
 

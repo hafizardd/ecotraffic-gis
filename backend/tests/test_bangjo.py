@@ -354,8 +354,10 @@ def test_chat_cache_key_varies_with_scope_and_language():
 def test_system_prompt_describes_the_single_cctv():
     prompt = bangjo._system_prompt("general")
 
-    assert "SEG-0137" in prompt
-    assert "atcs_balaikota_timur" in prompt
+    assert "Jalan Kenari" in prompt
+    assert "Simpang Balaikota" in prompt
+    assert "SEG-0137" not in prompt
+    assert "atcs_balaikota_timur" not in prompt
     assert "satu kamera dan satu segmen" in prompt
     assert "halte" not in prompt.lower()
     assert "hex" not in prompt.lower()
@@ -528,6 +530,17 @@ def test_screen_query_accepts_in_scope_and_greetings():
     assert guardrails.screen_query("berapa emisi kamera ini?")["blocked"] is False
     assert guardrails.screen_query("halo")["blocked"] is False
     assert guardrails.screen_query("berapa VKT Jalan Kenari hari ini?")["blocked"] is False
+    for question in (
+        "Jam berapa paling padat hari ini?",
+        "Berapa banyak motor lewat hari ini?",
+        "Kenapa emisi naik pagi ini?",
+        "Bagaimana tren CO₂ 24 jam terakhir?",
+        "When is the busiest hour today?",
+        "How many motorcycles passed today?",
+        "Why did emissions rise this morning?",
+        "How has CO₂ trended over the last 24 hours?",
+    ):
+        assert guardrails.screen_query(question)["blocked"] is False, question
 
 
 def test_screen_query_blocks_injection_and_overlong():
@@ -637,7 +650,7 @@ def _route_context():
 @pytest.mark.asyncio
 async def test_bangjo_chat_maps_llm_failure_to_502(monkeypatch):
     async def fake_build(db, scope, payload):
-        return _route_context(), "Jalan Kenari (SEG-0137)", None
+        return _route_context(), "Jalan Kenari", None
 
     async def failing_ask_llm(*args, **kwargs):
         raise BangJoLLMError("http_error")
@@ -681,7 +694,7 @@ async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
 
     async def fake_build(db, scope, payload):
         captured["scope"] = scope
-        return _route_context(), "Jalan Kenari (SEG-0137)", None
+        return _route_context(), "Jalan Kenari", None
 
     async def fake_ask(message, context, history, *args, **kwargs):
         captured["language"] = kwargs.get("language")
@@ -707,7 +720,7 @@ async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
     assert captured["language"] == "en"
     assert captured["context"]["segment"]["road_segment_id"] == "SEG-0137"
     assert response["needs_selection"] is False
-    assert response["context_label"] == "Jalan Kenari (SEG-0137)"
+    assert response["context_label"] == "Jalan Kenari"
     assert response["blocked"] is False
 
 
