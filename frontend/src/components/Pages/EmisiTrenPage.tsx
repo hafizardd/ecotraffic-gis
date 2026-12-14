@@ -1,93 +1,378 @@
 "use client";
-import { useCallback, useState } from "react";
-import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Sector, Tooltip, XAxis, YAxis } from "recharts";
-import type { PieSectorDataItem } from "recharts";
+import { useCallback, useState, type CSSProperties } from "react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EMISSION_DEFINITIONS } from "@/constants/emissions";
 import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
+import { useLanguage } from "@/context/LanguageContext";
 import useAnalyticsResource from "@/hooks/useAnalyticsResource";
 import { fetchEmissionTrend, fetchPollutantComposition } from "@/services/api";
-import type { PollutantKey } from "@/types";
-import { fmtChartTickId, fmtDateTimeId, fmtFloatId } from "@/utils/format";
+import type { EmissionTrendPoint, PollutantKey } from "@/types";
+import { buildPeakSummary, needsLogScale } from "@/utils/emissionAnalytics";
+import {
+    EMPTY_VALUE, formatBucketLabel, formatChartTick, formatDateWib, formatDateTimeWib, formatG, formatKg,
+    formatLocalizedNumber, formatSharePercent, formatSignedPercent, formatTimeWib, formatWindowRangeWib,
+} from "@/i18n/format";
 import AnalyticsFilters from "../Analytics/AnalyticsFilters";
 import RealtimePollutants from "../Analytics/RealtimePollutants";
 import AnalyticsMeasureBand from "@/components/Analytics/AnalyticsMeasureBand";
 import SeriesToggles from "@/components/Analytics/SeriesToggles";
-import SectionTitle from "@/components/ui/SectionTitle";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
-import { CHART_AXIS, CHART_GRID_STROKE, CHART_TOOLTIP_CURSOR, CHART_TOOLTIP_LABEL_STYLE, CHART_TOOLTIP_STYLE, entranceProps, useChartEntrance } from "@/components/charts/theme";
-import { ANALYTICS_BUTTON_CLASS, ANIMATE_IN_CLASS, CHART_CLASS, CHART_INTERACTIVE_CLASS, CHART_SMALL_CLASS, PAGE_CARD_CLASS, PAGE_CONTAINER_CLASS, UNAVAILABLE_STATE_CLASS } from "@/styles/tailwind";
+import { CHART_GRID_STROKE, CHART_TOOLTIP_CURSOR, CHART_TOOLTIP_LABEL_STYLE, CHART_TOOLTIP_STYLE, entranceProps, useChartEntrance } from "@/components/charts/theme";
 
 const ALL_KEYS = EMISSION_DEFINITIONS.map((p) => p.key);
-const DEFAULT_SELECTED = ALL_KEYS.filter((key) => key !== "co2");
-const formatRate = (value: number) => fmtFloatId(value, Math.abs(value) < 0.01 ? 6 : Math.abs(value) < 1 ? 4 : 2);
-const numericTooltip = (value: unknown) => typeof value === "number" ? `${formatRate(value)} kg/hour` : "Tidak tersedia";
-const updateOverlay = (loading: boolean, hasData: boolean) => loading && hasData
-    ? <div className="absolute top-1 right-1.5 inline-flex items-center gap-(--space-2) rounded-full border border-(--border) bg-[rgba(7,20,34,0.82)] px-2.25 py-1 text-[11px] text-(--secondary)"><span className="h-3 w-3 animate-[spin_0.8s_linear_infinite] rounded-full border-[1.5px] border-[rgba(148,163,184,0.22)] border-t-(--green)" />Memperbarui…</div> : null;
-const renderActiveSector = ({ cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill }: PieSectorDataItem) => (
-    <Sector cx={cx} cy={cy} innerRadius={innerRadius} outerRadius={(outerRadius ?? 0) + 6} startAngle={startAngle} endAngle={endAngle} fill={fill} />
+const PRESETS: Record<string, PollutantKey[]> = {
+    main: ["co", "nox", "tsp", "hc"],
+    ghg: ["co2", "ch4", "n2o"],
+    all: [...ALL_KEYS],
+};
+const COMPOSITION_ORDER: PollutantKey[] = ["co2", "co", "nox", "tsp", "so2", "hc", "ch4", "n2o"];
+const ORDERED_POLLUTANTS = [...EMISSION_DEFINITIONS].sort(
+    (a, b) => COMPOSITION_ORDER.indexOf(a.key) - COMPOSITION_ORDER.indexOf(b.key),
 );
 
+function trendValue(point: EmissionTrendPoint | undefined, key: PollutantKey): number | null {
+    if (!point) return null;
+    return point[`${key}_kg_h`];
+}
+
 export default function EmisiTrenPage() {
-    const { query } = useEmissionAnalytics();
-    const [selected, setSelected] = useState<PollutantKey[]>(DEFAULT_SELECTED);
+    const { filter, query } = useEmissionAnalytics();
+    const { t, lang } = useLanguage();
+    const [selected, setSelected] = useState<PollutantKey[]>([...PRESETS.main]);
+    const [reload, setReload] = useState(0);
     const load = useCallback(async (signal: AbortSignal) => {
         const [trend, composition] = await Promise.all([
             fetchEmissionTrend(query, signal), fetchPollutantComposition(query, signal),
         ]);
         return { trend, composition };
     }, [query]);
-    const { data, loading, error } = useAnalyticsResource(JSON.stringify(query), load);
-    const composition = data?.composition.data.filter((p) => selected.includes(p.key) && p.kg_h !== null && p.kg_h > 0) ?? [];
-    const hasTrend = !!data?.trend.data.length, hasComposition = !!data?.composition.sample_count;
+    const { data, loading, error } = useAnalyticsResource(`${JSON.stringify(query)}:${reload}`, load);
     const resolving = loading && !data;
-    const status = error ?? "Tidak ada pengamatan segmen pada filter ini.";
-    const trendEntrance = useChartEntrance(hasTrend);
-    const pieEntrance = useChartEntrance(hasComposition);
-    const emptyState = (message: string, alert = false) => <div className={UNAVAILABLE_STATE_CLASS} role={alert ? "alert" : "status"}>{message}</div>;
-    function toggle(key: PollutantKey) { setSelected((values) => values.includes(key) ? values.filter((v) => v !== key) : [...values, key]); }
-    const series = EMISSION_DEFINITIONS.filter((p) => selected.includes(p.key));
+    const trendData = data?.trend.data ?? [];
+    const hasTrend = trendData.length > 0;
+    const compositionData = data?.composition.data ?? [];
+    const compositionByKey = new Map(compositionData.map((item) => [item.key, item.kg_h]));
+    const totalMass = COMPOSITION_ORDER.reduce((sum, key) => {
+        const value = compositionByKey.get(key);
+        return typeof value === "number" && Number.isFinite(value) && value > 0 ? sum + value : sum;
+    }, 0);
+    const hasComposition = totalMass > 0;
+    const summary = buildPeakSummary(trendData, data?.trend.bucket);
+    const latestPoint = trendData.at(-1);
+    const series = EMISSION_DEFINITIONS.filter((item) => selected.includes(item.key));
     const selectedSet = new Set<string>(selected);
-    const latestTrend = data?.trend.data.at(-1);
-    return <div className={`${PAGE_CONTAINER_CLASS} [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-3 [&_:focus-visible]:outline-[#22c55e]`}>
-        <SectionTitle page eyebrow="Analisis emisi" title="Emisi & Tren" meta="Laju delapan polutan dari pengamatan kendaraan pada segmen jalan." />
-        <AnalyticsFilters />
-        <RealtimePollutants />
-        <section className={`${PAGE_CARD_CLASS} ${ANIMATE_IN_CLASS}`} aria-busy={loading} aria-label="Tren emisi">
-            <SectionTitle title="Tren emisi · kg/hour" meta="Rata-rata per segmen, dijumlahkan antarsegmen untuk polutan yang sama."
-                aside={data?.trend.bucket ? `Per ${data.trend.bucket}` : undefined} />
-            <AnalyticsMeasureBand items={[
-                { label: "Resolusi", value: data?.trend.bucket ?? "Menunggu data" },
-                { label: "Titik seri", value: data?.trend.data.length ?? "–" },
-                { label: "Segmen terbaru", value: latestTrend?.segment_count ?? "–" },
-                { label: "Sampel terbaru", value: latestTrend?.sample_count ?? "–" },
-                { label: "Estimasi", value: latestTrend?.estimated_sample_count ?? "–", tone: latestTrend?.estimated_sample_count ? "estimated" : "default" },
-            ]} />
-            <div className="mb-3.5 flex flex-wrap items-center gap-2 border-b border-(--border) pb-3 text-xs">
-                <SeriesToggles items={EMISSION_DEFINITIONS.map((p) => ({ key: p.key, label: p.label, color: p.color }))} active={selectedSet} onToggle={(key) => toggle(key as PollutantKey)} label="Polutan yang ditampilkan" compact />
-                <button className={ANALYTICS_BUTTON_CLASS} onClick={() => setSelected(ALL_KEYS)}>Semua</button>
-                <button className={ANALYTICS_BUTTON_CLASS} onClick={() => setSelected(DEFAULT_SELECTED)}>Semua kecuali CO₂</button></div>
-            <div className="relative">
-                {resolving ? <ChartSkeleton height={320} />
-                    : hasTrend && selected.length
-                        ? <div className={`${CHART_CLASS} ${CHART_INTERACTIVE_CLASS}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 800, height: 320 }}><LineChart data={data?.trend.data ?? []} margin={{ top: 20, right: 20, bottom: 12, left: 8 }} accessibilityLayer>
-                            <CartesianGrid strokeDasharray="2 5" stroke={CHART_GRID_STROKE} vertical={false} /><XAxis dataKey="timestamp" tickFormatter={(v: string) => fmtChartTickId(v, query.from, query.to)} minTickGap={45} {...CHART_AXIS} /><YAxis width={68} {...CHART_AXIS} tickFormatter={(v: number) => formatRate(v)} />
-                            <Tooltip cursor={CHART_TOOLTIP_CURSOR} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_LABEL_STYLE} formatter={numericTooltip} labelFormatter={(v) => fmtDateTimeId(String(v))} />
-                            {series.map((p, index) => <Line key={p.key} dataKey={`${p.key}_kg_h`} name={p.label} stroke={p.color} strokeWidth={2} dot={false} connectNulls={false} {...entranceProps(trendEntrance.active, index)} />)}
-                        </LineChart></ResponsiveContainer></div>
-                        : emptyState(resolving ? "Memuat analitik…" : hasTrend && !selected.length ? "Pilih polutan untuk ditampilkan." : status, !!error && !loading)}
-                {updateOverlay(loading, hasTrend && !!selected.length)}
+    const useLog = needsLogScale(series.map((item) => trendValue(latestPoint, item.key)));
+    const rangeFrom = query.from ?? data?.trend.from ?? null;
+    const rangeTo = query.to ?? data?.trend.to ?? null;
+    const windowLabel = filter.from && filter.to
+        ? formatWindowRangeWib(filter.from, filter.to, lang)
+        : t(`range.window.${filter.timeRange}`);
+    const sampleTotal = trendData.reduce((sum, point) => sum + (Number.isFinite(point.sample_count) ? point.sample_count : 0), 0);
+    const estimatedTotal = trendData.reduce((sum, point) => sum + (Number.isFinite(point.estimated_sample_count) ? point.estimated_sample_count : 0), 0);
+    const chartData = useLog
+        ? trendData.map((point) => {
+            const next: Record<string, string | number | null> = { timestamp: point.timestamp };
+            for (const item of series) {
+                const field = `${item.key}_kg_h`;
+                const value = trendValue(point, item.key);
+                next[field] = value != null && value > 0 ? value : null;
+            }
+            return next;
+        })
+        : trendData;
+    const positiveValues = useLog
+        ? trendData.flatMap((point) => series.map((item) => trendValue(point, item.key)))
+            .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0)
+        : [];
+    const logDomain: [number, number] = positiveValues.length
+        ? [10 ** Math.floor(Math.log10(Math.min(...positiveValues))), 10 ** Math.max(1, Math.ceil(Math.log10(Math.max(...positiveValues))))]
+        : [0.01, 10000];
+    const logTicks = useLog
+        ? (() => {
+            const low = Math.log10(logDomain[0]);
+            const high = Math.log10(logDomain[1]);
+            const step = Math.max(1, Math.ceil((high - low) / 4));
+            const ticks: number[] = [];
+            for (let exp = low; exp <= high; exp += step) ticks.push(10 ** exp);
+            return ticks;
+        })()
+        : undefined;
+    const entrance = useChartEntrance(hasTrend && series.length > 0);
+    const peakMax = summary ? Math.max(...summary.bars.map((bar) => bar.value), 0) : 0;
+    const peakBarLabel = (timestamp: string): string => {
+        if (!summary) return EMPTY_VALUE;
+        const firstDate = formatDateWib(summary.bars[0].timestamp, lang, false);
+        const lastDate = formatDateWib(summary.bars.at(-1)?.timestamp, lang, false);
+        const time = formatTimeWib(timestamp, lang) ?? EMPTY_VALUE;
+        return firstDate === lastDate ? time : `${formatDateWib(timestamp, lang, false)} ${time}`;
+    };
+    const co2Value = compositionByKey.get("co2");
+    const co2Share = hasComposition && typeof co2Value === "number" && co2Value > 0 ? co2Value / totalMass : null;
+
+    function toggle(key: PollutantKey) {
+        setSelected((values) => values.includes(key) ? values.filter((value) => value !== key) : [...values, key]);
+    }
+    function selectPreset(name: keyof typeof PRESETS) { setSelected([...PRESETS[name]]); }
+    function presetActive(name: keyof typeof PRESETS) {
+        const preset = PRESETS[name];
+        return preset.length === selected.length && preset.every((key) => selected.includes(key));
+    }
+    const retry = () => setReload((value) => value + 1);
+
+    return (
+        <div className="analytics-scroll">
+            <div className="page-intro">
+                <div className="title-block">
+                    <span className="eyebrow">{t("view.emisi.eyebrow")}</span>
+                    <h1>{t("view.emisi.title")}</h1>
+                    <p className="page-meta">{t("emisi.meta")}</p>
+                </div>
             </div>
-        </section>
-        <section className={`${PAGE_CARD_CLASS} ${ANIMATE_IN_CLASS}`} aria-label="Komposisi polutan" aria-busy={loading}>
-            <SectionTitle title="Komposisi laju massa" meta="Proporsi polutan terpilih pada periode ini." aside="kg/hour" />
-            <div className="relative">
-                {resolving ? <ChartSkeleton bars={6} height={250} />
-                    : hasComposition ? <>
-                        {composition.length ? <div className={`${CHART_CLASS} ${CHART_SMALL_CLASS} ${CHART_INTERACTIVE_CLASS}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 480, height: 250 }}><PieChart accessibilityLayer><Pie data={composition} dataKey="kg_h" nameKey="pollutant" innerRadius="54%" outerRadius="80%" paddingAngle={1} stroke="var(--surface)" strokeWidth={1} activeShape={renderActiveSector} {...entranceProps(pieEntrance.active)}>{composition.map((p) => <Cell key={p.key} fill={EMISSION_DEFINITIONS.find((d) => d.key === p.key)?.color} />)}</Pie><Tooltip contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_LABEL_STYLE} formatter={numericTooltip} /></PieChart></ResponsiveContainer></div> : <div className={UNAVAILABLE_STATE_CLASS}>Tidak ada polutan terpilih yang bernilai.</div>}
-                        <div className="grid grid-cols-2 gap-x-5 gap-y-1.75 border-t border-(--border) pt-3 max-[600px]:grid-cols-1">{data?.composition.data.map((p) => <div className="flex justify-between gap-2 text-xs" key={p.key}><button type="button" className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[5px] border-0 bg-transparent px-1 py-1.25 text-xs text-inherit hover:bg-(--surface-raised) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--selection) aria-pressed:opacity-100 aria-[pressed=false]:opacity-45 [&_i]:mr-1.75 [&_i]:inline-block [&_i]:h-0.75 [&_i]:w-3" aria-pressed={selected.includes(p.key)} onClick={() => toggle(p.key)}><span><i style={{ background: EMISSION_DEFINITIONS.find((d) => d.key === p.key)?.color }} />{p.pollutant}</span><strong className="font-(family-name:--font-data) tabular-nums">{p.kg_h == null ? "-" : formatRate(p.kg_h)}</strong></button></div>)}</div>
-                    </> : emptyState(resolving ? "Memuat analitik…" : status, !!error && !loading)}
-                {updateOverlay(loading, hasComposition)}
+            <AnalyticsFilters ariaLabelKey="range.aria" />
+            <div className="section-stack">
+                <RealtimePollutants />
+
+                <section className="card" aria-label={t("emisi.trend.aria")} aria-busy={loading}>
+                    <div className="card-head">
+                        <div className="card-head-main">
+                            <span className="card-title">{t("emisi.trend.title")}</span>
+                            <span className="card-meta">{t("emisi.trend.meta")}</span>
+                        </div>
+                        <div className="card-aside">
+                            {useLog && <span className="meta-plain">{t("emisi.trend.log")}</span>}
+                            <span className="meta-plain">{windowLabel}</span>
+                        </div>
+                    </div>
+                    <div className="chart-toolbar-row">
+                        <div className="seg" role="group" aria-label={t("emisi.trend.presets.aria")}>
+                            {(Object.keys(PRESETS) as (keyof typeof PRESETS)[]).map((name) => (
+                                <button key={name} type="button" aria-pressed={presetActive(name)} onClick={() => selectPreset(name)}>
+                                    {t(`emisi.preset.${name}`)}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="toolbar-spacer" />
+                        <SeriesToggles
+                            items={ORDERED_POLLUTANTS.map((p) => ({ key: p.key, label: p.label, color: `var(--c-${p.key})` }))}
+                            active={selectedSet}
+                            onToggle={(key) => toggle(key as PollutantKey)}
+                            label={t("emisi.series.aria")}
+                        />
+                    </div>
+                    <div className="chart-body">
+                        {resolving ? (
+                            <ChartSkeleton bars={10} height={316} />
+                        ) : !data && error ? (
+                            <div className="state-panel state-panel--inline state-panel--error" role="alert">
+                                <strong className="state-title">{t("emisi.trend.errorTitle")}</strong>
+                                <p className="state-meta">{error}</p>
+                                <div className="state-actions"><button type="button" className="btn" onClick={retry}>{t("action.retry")}</button></div>
+                            </div>
+                        ) : !hasTrend ? (
+                            <div className="state-panel state-panel--inline" role="status">
+                                <strong className="state-title">{t("emisi.trend.emptyTitle")}</strong>
+                                <p className="state-meta">{t("emisi.trend.emptyMeta")}</p>
+                            </div>
+                        ) : !series.length ? (
+                            <div className="chart-empty-note">{t("emisi.trend.none")}</div>
+                        ) : (
+                            <div
+                                className="analytics-chart analytics-chart--tall"
+                                role="img"
+                                aria-label={t("emisi.trend.ariaChart", { list: series.map((item) => item.label).join(", ") })}
+                            >
+                                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 800, height: 340 }}>
+                                    <LineChart data={chartData} margin={{ top: 20, right: 20, bottom: 12, left: 8 }} accessibilityLayer>
+                                        <CartesianGrid strokeDasharray="2 5" stroke={CHART_GRID_STROKE} vertical={false} />
+                                        <XAxis
+                                            dataKey="timestamp"
+                                            tickFormatter={(value: string) => formatChartTick(value, lang, rangeFrom, rangeTo)}
+                                            minTickGap={45}
+                                            axisLine={false}
+                                            tickLine={false}
+                                            tick={{ fill: "var(--muted)", fontFamily: "var(--font-data)", fontSize: 9 }}
+                                        />
+                                        <YAxis
+                                            width={64}
+                                            axisLine={false}
+                                            tickLine={false}
+                                            tick={{ fill: "var(--muted)", fontFamily: "var(--font-data)", fontSize: 9 }}
+                                            scale={useLog ? "log" : "linear"}
+                                            domain={useLog ? logDomain : [0, "auto"]}
+                                            allowDataOverflow={useLog}
+                                            ticks={logTicks}
+                                            tickFormatter={(value: number) => useLog ? formatLocalizedNumber(value, lang, value < 1 ? 2 : 0) : formatG(value, lang)}
+                                        />
+                                        <Tooltip
+                                            cursor={CHART_TOOLTIP_CURSOR}
+                                            contentStyle={CHART_TOOLTIP_STYLE}
+                                            labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                                            labelFormatter={(value) => formatDateTimeWib(String(value), lang)}
+                                            formatter={(value, name) => [
+                                                typeof value === "number" ? `${formatKg(value, lang)} ${t("unit.kgH")}` : EMPTY_VALUE,
+                                                String(name),
+                                            ]}
+                                        />
+                                        {series.map((item, index) => (
+                                            <Line
+                                                key={item.key}
+                                                dataKey={`${item.key}_kg_h`}
+                                                name={item.label}
+                                                stroke={`var(--c-${item.key})`}
+                                                strokeWidth={2}
+                                                dot={false}
+                                                activeDot={{ r: 3 }}
+                                                connectNulls={false}
+                                                {...entranceProps(entrance.active, index)}
+                                            />
+                                        ))}
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+                        )}
+                    </div>
+                    <AnalyticsMeasureBand
+                        label={t("emisi.trend.title")}
+                        items={[
+                            { label: t("measure.resolution"), value: data?.trend.bucket ? formatBucketLabel(data.trend.bucket, lang) : EMPTY_VALUE },
+                            { label: t("measure.points"), value: data ? formatLocalizedNumber(trendData.length, lang, 0) : EMPTY_VALUE },
+                            { label: t("measure.samples"), value: data ? formatLocalizedNumber(sampleTotal, lang, 0) : EMPTY_VALUE },
+                            { label: t("measure.estimated"), value: data ? formatLocalizedNumber(estimatedTotal, lang, 0) : EMPTY_VALUE },
+                        ]}
+                    />
+                </section>
+
+                <div className="two-col">
+                    <section className="card" aria-label={t("emisi.comp.title")} aria-busy={loading}>
+                        <div className="card-head">
+                            <div className="card-head-main">
+                                <span className="card-title">{t("emisi.comp.title")}</span>
+                                <span className="card-meta">{t("emisi.comp.meta")}</span>
+                            </div>
+                            <div className="card-aside"><span className="meta-plain">{t("unit.kgH")}</span></div>
+                        </div>
+                        <div className="card-body">
+                            {resolving ? (
+                                <div className="grid gap-2.5" aria-hidden="true">
+                                    <ChartSkeleton bars={6} height={14} />
+                                    <ChartSkeleton bars={6} height={110} />
+                                </div>
+                            ) : !data && error ? (
+                                <div className="state-panel state-panel--inline state-panel--error" role="alert">
+                                    <strong className="state-title">{t("emisi.comp.errorTitle")}</strong>
+                                    <p className="state-meta">{error}</p>
+                                    <div className="state-actions"><button type="button" className="btn" onClick={retry}>{t("action.retry")}</button></div>
+                                </div>
+                            ) : !hasComposition ? (
+                                <div className="state-panel state-panel--inline" role="status">
+                                    <strong className="state-title">{t("emisi.comp.emptyTitle")}</strong>
+                                    <p className="state-meta">{t("emisi.comp.emptyMeta")}</p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="composition-bar" role="img" aria-label={t("emisi.comp.barAria")}>
+                                        {COMPOSITION_ORDER.map((key) => {
+                                            const value = compositionByKey.get(key);
+                                            if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
+                                            const def = EMISSION_DEFINITIONS.find((item) => item.key === key);
+                                            return (
+                                                <i
+                                                    key={key}
+                                                    style={{ width: `${(value / totalMass) * 100}%`, background: `var(--c-${key})` }}
+                                                    title={`${def?.label ?? key} · ${formatKg(value, lang)} ${t("unit.kgH")}`}
+                                                />
+                                            );
+                                        })}
+                                    </div>
+                                    <div className="comp-list">
+                                        {COMPOSITION_ORDER.map((key) => {
+                                            const def = EMISSION_DEFINITIONS.find((item) => item.key === key);
+                                            const value = compositionByKey.get(key);
+                                            const numeric = typeof value === "number" && Number.isFinite(value) ? value : null;
+                                            return (
+                                                <div className="comp-row" key={key}>
+                                                    <span className="p-dot" style={{ "--pc": `var(--c-${key})` } as CSSProperties} aria-hidden="true" />
+                                                    <span className="comp-name">{def?.label ?? key}</span>
+                                                    <span className="comp-kg">{numeric == null ? EMPTY_VALUE : formatKg(numeric, lang)}</span>
+                                                    <span className="comp-share">{numeric == null || numeric <= 0 ? EMPTY_VALUE : formatSharePercent(numeric / totalMass, lang)}</span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                    <p className="comp-note">
+                                        {co2Share == null ? t("emisi.comp.note") : t("emisi.comp.noteCo2", { share: formatSharePercent(co2Share, lang) })}
+                                    </p>
+                                </>
+                            )}
+                        </div>
+                    </section>
+
+                    <section className="card" aria-label={t("emisi.peak.title")} aria-busy={loading}>
+                        <div className="card-head">
+                            <div className="card-head-main">
+                                <span className="card-title">{t("emisi.peak.title")}</span>
+                                <span className="card-meta">{t("emisi.peak.meta")}</span>
+                            </div>
+                        </div>
+                        <div className="card-body">
+                            {resolving ? (
+                                <ChartSkeleton bars={8} height={150} />
+                            ) : !data && error ? (
+                                <div className="state-panel state-panel--inline state-panel--error" role="alert">
+                                    <strong className="state-title">{t("emisi.trend.errorTitle")}</strong>
+                                    <p className="state-meta">{error}</p>
+                                    <div className="state-actions"><button type="button" className="btn" onClick={retry}>{t("action.retry")}</button></div>
+                                </div>
+                            ) : !summary ? (
+                                <div className="state-panel state-panel--inline" role="status">
+                                    <strong className="state-title">{t("emisi.peak.emptyTitle")}</strong>
+                                    <p className="state-meta">{t("emisi.peak.emptyMeta")}</p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="peak-hero">
+                                        <div className="peak-window">
+                                            <small>{t("emisi.peak.windowLabel")}</small>
+                                            <span>{formatWindowRangeWib(summary.windowStart, summary.windowEnd, lang)}</span>
+                                        </div>
+                                        <div className="peak-value">
+                                            <span className="num">{formatKg(summary.peakValue, lang)}</span>
+                                            <small>{t("emisi.peak.unit")}</small>
+                                            {summary.deltaPercent != null && (
+                                                <span className="peak-delta">{t("emisi.peak.delta", { v: formatSignedPercent(summary.deltaPercent, lang) })}</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {summary.bars.length >= 2 && (
+                                        <>
+                                            <div
+                                                className="peak-bars"
+                                                role="img"
+                                                aria-label={t("emisi.peak.barsAria", { t: formatDateTimeWib(summary.peakTimestamp, lang) })}
+                                            >
+                                                {summary.bars.map((bar) => (
+                                                    <i
+                                                        key={bar.timestamp}
+                                                        className={bar.isPeak ? "is-peak" : undefined}
+                                                        style={{ height: `${Math.max(8, peakMax > 0 ? (bar.value / peakMax) * 42 : 8)}px` }}
+                                                        title={`${formatDateTimeWib(bar.timestamp, lang)} · ${formatKg(bar.value, lang)} ${t("unit.kgH")}`}
+                                                    />
+                                                ))}
+                                            </div>
+                                            <div className="peak-axis" aria-hidden="true">
+                                                <span>{peakBarLabel(summary.bars[0].timestamp)}</span>
+                                                {summary.bars.length >= 3 && <span>{peakBarLabel(summary.bars[Math.floor(summary.bars.length / 2)].timestamp)}</span>}
+                                                <span>{peakBarLabel(summary.bars.at(-1)?.timestamp ?? summary.bars[summary.bars.length - 1].timestamp)}</span>
+                                            </div>
+                                        </>
+                                    )}
+                                    <div className="peak-foot">{t("emisi.peak.caption")}</div>
+                                </>
+                            )}
+                        </div>
+                    </section>
+                </div>
             </div>
-        </section>
-    </div>;
+        </div>
+    );
 }

@@ -1,24 +1,34 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Maximize2, X } from "lucide-react"
+import { Maximize2, Pause, Play, TriangleAlert, X } from "lucide-react"
 import { API_BASE } from "@/services/api"
 import { readMjpeg } from "@/services/mjpeg"
 import { reportTelemetry } from "@/services/telemetry"
+import { useLanguage } from "@/context/LanguageContext"
+import { formatTimeWib } from "@/i18n/format"
+import { LOCATION_LINE } from "@/constants/location"
 
 export type StreamStatus = "loading" | "streaming" | "delayed" | "error";
 
-export default function VideoFeed({ cameraId, onStatusChange }: {
-    cameraId: string; onStatusChange?: (status: StreamStatus) => void;
+export default function VideoFeed({ cameraId, unavailable = false, onStatusChange }: {
+    cameraId: string | null;
+    unavailable?: boolean;
+    onStatusChange?: (status: StreamStatus) => void;
 }) {
+    const { t, lang } = useLanguage();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const dialogRef = useRef<HTMLDialogElement>(null);
     const expandRef = useRef<HTMLButtonElement>(null);
     const [expanded, setExpanded] = useState(false);
+    const [paused, setPaused] = useState(false);
     const [status, setStatus] = useState<StreamStatus>('loading');
     const [gap, setGap] = useState(0);
     const [hasFrame, setHasFrame] = useState(false);
-    useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
+    const [frameAt, setFrameAt] = useState<number | null>(null);
+    const effectiveStatus: StreamStatus = unavailable ? "error" : status;
+
+    useEffect(() => { onStatusChange?.(effectiveStatus); }, [effectiveStatus, onStatusChange]);
 
     // Promote the same canvas to the top layer; keep one connection and decoder.
     useEffect(() => {
@@ -34,7 +44,24 @@ export default function VideoFeed({ cameraId, onStatusChange }: {
         dialog.show();
     }, [expanded]);
 
+    // Reset the retained image only when the camera changes; pausing keeps it.
     useEffect(() => {
+        if (!cameraId) return;
+        let disposed = false;
+        queueMicrotask(() => {
+            if (disposed) return;
+            setHasFrame(false);
+            setFrameAt(null);
+            setGap(0);
+            setStatus('loading');
+        });
+        const canvas = canvasRef.current;
+        canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+        return () => { disposed = true; };
+    }, [cameraId]);
+
+    useEffect(() => {
+        if (!cameraId || paused || unavailable) return;
         let disposed = false;
         let controller: AbortController | undefined;
         let retry: ReturnType<typeof setTimeout> | undefined;
@@ -44,8 +71,6 @@ export default function VideoFeed({ cameraId, onStatusChange }: {
         let received = false;
         let lastId: string | undefined;
         let attemptStarted = lastFrame;
-        queueMicrotask(() => { if (!disposed) setHasFrame(false); });
-        canvasRef.current?.getContext('2d')?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
         let failed = false;
         let timeoutReported = false;
         const connect = async () => {
@@ -75,6 +100,7 @@ export default function VideoFeed({ cameraId, onStatusChange }: {
                         received = true; lastFrame = performance.now() - metadata.ageMs;
                         if (metadata.ageMs < 3000) backoff = 1000;
                         setGap(Math.floor(metadata.ageMs / 1000));
+                        setFrameAt(Date.now() - metadata.ageMs);
                         setHasFrame(true); setStatus(metadata.ageMs >= 3000 ? 'delayed' : 'streaming');
                     } finally { bitmap.close(); }
                 });
@@ -102,22 +128,83 @@ export default function VideoFeed({ cameraId, onStatusChange }: {
         document.addEventListener('visibilitychange', visibility);
         void connect();
         return () => { disposed = true; controller?.abort(); clearTimeout(retry); clearInterval(timer); document.removeEventListener('visibilitychange', visibility); };
-    }, [cameraId]);
+    }, [cameraId, paused, unavailable]);
 
     const close = () => { setExpanded(false); requestAnimationFrame(() => expandRef.current?.focus()); };
-    return <div className="relative aspect-video">
-        <dialog ref={dialogRef} aria-label={`Video CCTV ${cameraId}`} onCancel={event => { event.preventDefault(); close(); }}
+    const frameTime = frameAt != null ? formatTimeWib(frameAt, lang, true) : null;
+    const tone = paused ? "paused" : effectiveStatus === "streaming" ? "live" : effectiveStatus === "error" ? "offline" : effectiveStatus === "delayed" ? "delayed" : "connecting";
+    const badgeLabel = paused
+        ? t("feed.status.paused")
+        : effectiveStatus === "streaming"
+            ? t("feed.status.live")
+            : effectiveStatus === "error"
+                ? t("feed.status.offline")
+                : effectiveStatus === "delayed"
+                    ? (gap > 0 ? t("status.delayedWithGap", { n: gap }) : t("feed.status.delayed"))
+                    : t("feed.status.connecting");
+    const showOffline = !paused && effectiveStatus === "error";
+    const showLoading = !paused && !unavailable && !hasFrame && effectiveStatus !== "error";
+
+    return <div className="feed-dialog-wrap">
+        <dialog ref={dialogRef} aria-label={t("feed.aria")} onCancel={event => { event.preventDefault(); close(); }}
             onClick={event => { if (expanded && event.target === event.currentTarget) close(); }}
-            className={expanded ? 'fixed inset-0 m-auto h-fit max-h-[90dvh] w-[min(1100px,94vw)] max-w-none overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/80' : 'relative inset-auto m-0 block w-full max-w-none border-0 bg-transparent p-0 text-white'}>
-            <div className="relative overflow-hidden rounded-md border border-(--contour-strong) bg-black">
-                <canvas ref={canvasRef} aria-label={`CCTV beranotasi ${cameraId}`} role="img" className={`${expanded ? 'max-h-[85dvh]' : ''} aspect-video w-full object-contain`} />
-                {!hasFrame && <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-(--canvas) px-6 text-center text-sm text-(--secondary)">Menunggu frame beranotasi…</div>}
-                {status !== 'streaming' && <div role="status" className="absolute top-3 left-3 right-14 rounded-md bg-black/80 p-3 text-xs text-amber-200">
-                    {status === 'loading' ? 'Menghubungkan CCTV…' : status === 'error' ? 'Menyambungkan ulang video…' : `Video tertunda · ${gap} detik tanpa frame baru`}
-                    {status === 'delayed' && <span className="mt-1 block text-white/80">Menunggu frame dan anotasi yang sesuai.{hasFrame ? ' Gambar terakhir tetap ditampilkan.' : ''}</span>}
-                </div>}
-                {expanded ? <button type="button" autoFocus onClick={close} aria-label="Tutup video besar" className="absolute top-3 right-3 rounded-md bg-black/80 p-2 focus-visible:outline-2 focus-visible:outline-white"><X size={20} /></button>
-                    : <button ref={expandRef} type="button" onClick={() => setExpanded(true)} aria-label="Perbesar video CCTV" className="absolute right-3 bottom-3 rounded-md bg-black/80 p-2 hover:bg-black focus-visible:outline-2 focus-visible:outline-white"><Maximize2 size={20} /></button>}
+            className={expanded ? 'feed-dialog feed-dialog--expanded' : 'feed-dialog'}>
+            <div className="feed-frame" data-paused={paused} data-status={tone}>
+                <canvas ref={canvasRef} aria-label={t("feed.alt")} role="img" className="feed-canvas" />
+                <div className="feed-shade" aria-hidden="true" />
+                {hasFrame && !paused && !showOffline && (
+                    <span className="feed-area-tag"><span className="dot" aria-hidden="true" />{t("feed.roiTag")}</span>
+                )}
+                <div className="feed-topbar">
+                    <span className="feed-live" data-label={tone} role="status" aria-live="polite">
+                        <span className="dot" aria-hidden="true" />
+                        <span>{badgeLabel}</span>
+                    </span>
+                    <div className="feed-tools">
+                        <button
+                            type="button"
+                            className="feed-tool"
+                            aria-pressed={paused}
+                            aria-label={paused ? t("feed.play") : t("feed.pause")}
+                            title={paused ? t("feed.play") : t("feed.pause")}
+                            onClick={() => setPaused((value) => !value)}
+                        >
+                            {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                        </button>
+                        {expanded ? (
+                            <button type="button" autoFocus className="feed-tool" onClick={close} aria-label={t("feed.exitFullscreen")} title={t("feed.exitFullscreen")}>
+                                <X aria-hidden="true" />
+                            </button>
+                        ) : (
+                            <button ref={expandRef} type="button" className="feed-tool" onClick={() => setExpanded(true)} aria-label={t("feed.fullscreen")} title={t("feed.fullscreen")}>
+                                <Maximize2 aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+                <div className="f-media">
+                    <div className="f-left"><b>{frameTime ? t("feed.imageTime", { t: frameTime }) : ""}</b></div>
+                    <span>{LOCATION_LINE}</span>
+                </div>
+                {showLoading && (
+                    <div className="stream-layer stream-loading" role="status">
+                        <span className="stream-spinner" aria-hidden="true" />
+                        <strong>{t("stream.loading")}</strong>
+                        <span>{t("stream.loadingMeta")}</span>
+                    </div>
+                )}
+                {showOffline && (
+                    <div className="stream-layer stream-offline" role="alert">
+                        <TriangleAlert className="stream-icon" aria-hidden="true" />
+                        <strong>{t("stream.offline")}</strong>
+                        <span>{unavailable ? t("stream.unavailableMeta") : t("stream.offlineMeta")}</span>
+                    </div>
+                )}
+                {paused && (
+                    <div className="stream-layer stream-paused" role="status">
+                        <strong>{t("feed.status.paused")}</strong>
+                    </div>
+                )}
             </div>
         </dialog>
     </div>

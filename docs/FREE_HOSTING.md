@@ -56,10 +56,8 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `DATABASE_URL_SYNC` = your Supabase `postgresql+psycopg2://...` URL
      - `SECRET_KEY` = any random 32+ char string
      - `GROQ_API_KEY` = your Groq API key (for BangJo AI)
-     - `OPENROUTER_API_KEY` *(optional)*
    - **Variables:**
      - `CORS_ORIGINS` = `https://<your-frontend>.workers.dev`
-     - `LIVE_ONLY_MODE` = `true`
      - `EMBEDDED_TRACKER` = `true`
      - `TRACK_CAMS` = `atcs_balaikota_timur`
      - `TRACK_FPS` = `3.0`
@@ -69,7 +67,7 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
    - `https://<your-hf-user>-<your-space>.hf.space/health`
    - Expected response:
      ```json
-     {"status":"ok","mode":"full","live_only":true,"embedded_tracker":true,"track_cams":["atcs_balaikota_timur"]}
+     {"status":"ok","mode":"full","embedded_tracker":true,"track_cams":["atcs_balaikota_timur"]}
      ```
    - Live annotated MJPEG stream:
      `https://<your-hf-user>-<your-space>.hf.space/api/cameras/atcs_balaikota_timur/tracked.mjpg`

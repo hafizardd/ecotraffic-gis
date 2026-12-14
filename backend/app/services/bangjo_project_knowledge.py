@@ -12,9 +12,8 @@ from datetime import datetime, timezone
 PROJECT_KNOWLEDGE: dict[str, str] = {
     "tentang": (
         "EcoTraffic-GIS adalah dasbor WebGIS pemantauan emisi lalu lintas untuk satu kamera "
-        "CCTV ATCS Balaikota Timur di Simpang Balaikota, Jalan Kenari (segmen SEG-0137), "
-        "Yogyakarta. Dasbor menampilkan arus kendaraan, VKT, dan emisi delapan polutan dari "
-        "kamera tersebut."
+        "CCTV di Simpang Balaikota, Jalan Kenari, Yogyakarta. Dasbor menampilkan arus kendaraan, "
+        "VKT, dan emisi delapan polutan dari kamera tersebut."
     ),
     "live_histori": (
         "Data live adalah pembacaan terbaru dari pelacakan kendaraan pada frame CCTV terkini. "
@@ -30,10 +29,10 @@ PROJECT_KNOWLEDGE: dict[str, str] = {
     "kendaraan": (
         "Volume kendaraan dinyatakan sebagai arus kendaraan per jam. VKT (vehicle kilometres "
         "travelled) menggabungkan arus itu dengan panjang segmen Jalan Kenari dan dinyatakan "
-        "dalam km per jam. Keduanya dihitung dari lintasan kendaraan yang melewati ROI kamera."
+        "dalam km per jam. Keduanya dihitung dari lintasan kendaraan yang melewati area pantau kamera."
     ),
     "sumber_data": (
-        "Data berasal dari satu kamera CCTV ATCS Balaikota Timur yang diproses dengan YOLO dan "
+        "Data berasal dari satu kamera CCTV Simpang Balaikota yang diproses dengan YOLO dan "
         "pelacakan ByteTrack. Hasilnya disimpan sebagai fakta segmen ber-versi di PostgreSQL "
         "dan status live terbaru di Redis. Kesegaran data ditandai segar/menua/basi; nilai "
         "perkiraan selalu ditandai sebagai perkiraan, bukan pengukuran."

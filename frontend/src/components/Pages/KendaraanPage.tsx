@@ -1,134 +1,321 @@
 "use client";
-import { useCallback, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Sector, Tooltip, XAxis, YAxis } from "recharts";
-import type { PieSectorDataItem } from "recharts";
+import { useCallback, useState, type CSSProperties } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bike, Bus, Car, Truck } from "lucide-react";
 import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
+import { useLanguage } from "@/context/LanguageContext";
 import useAnalyticsResource from "@/hooks/useAnalyticsResource";
 import { fetchVehicleAnalytics } from "@/services/api";
-import { fmtChartTickId, fmtDateTimeId, fmtFloatId, fmtIntId } from "@/utils/format";
-import AnalyticsFilters from "../Analytics/AnalyticsFilters";
-import AnalyticsMeasureBand from "@/components/Analytics/AnalyticsMeasureBand";
-import AnalyticsMetricLedger from "@/components/Analytics/AnalyticsMetricLedger";
-import SeriesToggles from "@/components/Analytics/SeriesToggles";
-import SectionTitle from "@/components/ui/SectionTitle";
-import Skeleton, { ChartSkeleton, SkeletonRows } from "@/components/ui/Skeleton";
-import { CHART_AXIS, CHART_GRID_STROKE, CHART_TOOLTIP_CURSOR, CHART_TOOLTIP_LABEL_STYLE, CHART_TOOLTIP_STYLE, entranceProps, useChartEntrance } from "@/components/charts/theme";
 import type { VehicleKey } from "@/types";
-import { ANALYTICS_CHART_GRID_CLASS, ANALYTICS_ERROR_CLASS, ANALYTICS_NOTE_CLASS, ANIMATE_IN_CLASS, CHART_CLASS, CHART_INTERACTIVE_CLASS, CHART_SMALL_CLASS, PAGE_CARD_CLASS, PAGE_CONTAINER_CLASS, PRIORITY_TABLE_CLASS, TABLE_WRAP_CLASS, UNAVAILABLE_STATE_CLASS } from "@/styles/tailwind";
+import { formatBucketLabel, formatChartTick, formatDateTimeWib, formatLocalizedNumber, formatSharePercent } from "@/i18n/format";
+import SeriesToggles from "@/components/Analytics/SeriesToggles";
+import Skeleton, { ChartSkeleton } from "@/components/ui/Skeleton";
+import { CHART_GRID_STROKE, CHART_TOOLTIP_LABEL_STYLE, CHART_TOOLTIP_STYLE, entranceProps, useChartEntrance } from "@/components/charts/theme";
+import AnalyticsFilters from "../Analytics/AnalyticsFilters";
 
-const VEHICLES: { key: VehicleKey; rateKey: `${VehicleKey}_veh_h`; label: string; color: string }[] = [
-    { key: "car", rateKey: "car_veh_h", label: "Mobil", color: "#38bdf8" },
-    { key: "motorcycle", rateKey: "motorcycle_veh_h", label: "Motor", color: "#22c55e" },
-    { key: "bus", rateKey: "bus_veh_h", label: "Bus", color: "#f5a524" },
-    { key: "truck", rateKey: "truck_veh_h", label: "Truk", color: "#f05252" },
+const VEHICLES: { key: VehicleKey; rateKey: `${VehicleKey}_veh_h`; labelKey: string; Icon: typeof Car; color: string; soft: string }[] = [
+    { key: "car", rateKey: "car_veh_h", labelKey: "veh.car", Icon: Car, color: "var(--v-car)", soft: "var(--v-car-soft)" },
+    { key: "motorcycle", rateKey: "motorcycle_veh_h", labelKey: "veh.motorcycle", Icon: Bike, color: "var(--v-motorcycle)", soft: "var(--v-motorcycle-soft)" },
+    { key: "bus", rateKey: "bus_veh_h", labelKey: "veh.bus", Icon: Bus, color: "var(--v-bus)", soft: "var(--v-bus-soft)" },
+    { key: "truck", rateKey: "truck_veh_h", labelKey: "veh.truck", Icon: Truck, color: "var(--v-truck)", soft: "var(--v-truck-soft)" },
 ];
 
-const vehicleTooltip = (value: unknown) => typeof value === "number" ? `${fmtIntId(value)} kend/jam` : "Tidak tersedia";
-const num = (value: number | null | undefined) => (typeof value === "number" ? value : 0);
-const renderActiveSector = ({ cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill }: PieSectorDataItem) => (
-    <Sector cx={cx} cy={cy} innerRadius={innerRadius} outerRadius={(outerRadius ?? 0) + 6} startAngle={startAngle} endAngle={endAngle} fill={fill} />
-);
+const finite = (value: number | null | undefined): number | null =>
+    typeof value === "number" && Number.isFinite(value) ? value : null;
 
 export default function KendaraanPage() {
     const { query } = useEmissionAnalytics();
+    const { t, lang } = useLanguage();
+    const [reload, setReload] = useState(0);
     const [hidden, setHidden] = useState<Set<VehicleKey>>(() => new Set());
     const load = useCallback((signal: AbortSignal) => fetchVehicleAnalytics(query, signal), [query]);
-    const { data, loading, error } = useAnalyticsResource(JSON.stringify(query), load);
+    const { data, loading, error } = useAnalyticsResource(`${JSON.stringify(query)}:${reload}`, load);
     const resolving = loading && !data;
-    const total = data?.total_vehicles_per_hour ?? null;
-    const hasData = total != null && total > 0;
+    const total = finite(data?.total_vehicles_per_hour);
+    const totalVkt = finite(data?.total_vkt_km_h);
+    const hasData = Boolean(data && (total != null || totalVkt != null || data.series.length > 0 || data.sample_count > 0));
+    const hasFlow = total != null && total > 0;
+    const rangeFrom = query.from ?? data?.from ?? null;
+    const rangeTo = query.to ?? data?.to ?? null;
     const visible = VEHICLES.filter((vehicle) => !hidden.has(vehicle.key));
-    const entrance = useChartEntrance(hasData);
-    const compositionData = (data?.composition ?? [])
-        .filter((slice) => !hidden.has(slice.key) && num(slice.vehicles_per_hour) > 0)
-        .map((slice) => ({ name: VEHICLES.find((vehicle) => vehicle.key === slice.key)?.label ?? slice.key,
-            value: num(slice.vehicles_per_hour), share: slice.share,
-            fill: VEHICLES.find((vehicle) => vehicle.key === slice.key)?.color }));
-    function toggle(key: VehicleKey) { setHidden((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; }); }
-    const activeVehicles = new Set<string>(visible.map((vehicle) => vehicle.key));
-    const flowMetrics = [
-        { key: "total", label: "Total arus", value: fmtIntId(total), unit: "kendaraan/jam", color: "var(--selection)", primary: true },
-        ...VEHICLES.map((vehicle) => ({ key: vehicle.key, label: vehicle.label, value: fmtIntId(data?.totals[vehicle.key]), unit: "kendaraan/jam", color: vehicle.color })),
-    ];
-    const vktMetrics = [
-        { key: "total-vkt", label: "Total VKT", value: fmtFloatId(data?.total_vkt_km_h, 1), unit: "km/jam", color: "var(--selection)", primary: true },
-        ...VEHICLES.map((vehicle) => ({ key: `vkt-${vehicle.key}`, label: vehicle.label, value: fmtFloatId(data?.vkt[vehicle.key], 1), unit: "km/jam", color: vehicle.color })),
-    ];
-    const maxRankingTotal = Math.max(0, ...(data?.ranking ?? []).map((row) => row.total_veh_h ?? 0));
+    const entrance = useChartEntrance(Boolean(data?.series.length && visible.length));
 
-    return <div className={`${PAGE_CONTAINER_CLASS} [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-3 [&_:focus-visible]:outline-[#22c55e]`}>
-        <SectionTitle page eyebrow="Analisis lalu lintas" title="Kendaraan" meta="Komposisi, peringkat segmen, VKT, dan tren volume kendaraan per jam." />
-        <AnalyticsFilters />
-        {error && !data ? <p role="alert" className={ANALYTICS_ERROR_CLASS}>{error}</p> : resolving ? <>
-            <AnalyticsMetricLedger label="Ringkasan volume kendaraan" loading items={flowMetrics} />
-            <div className={ANALYTICS_CHART_GRID_CLASS}>
-                <section className={PAGE_CARD_CLASS}><Skeleton height={16} width="34%" /><div className="mt-3"><ChartSkeleton bars={6} height={220} /></div></section>
-                <section className={PAGE_CARD_CLASS}><Skeleton height={16} width="45%" /><div className="mt-3"><ChartSkeleton bars={6} height={220} /></div></section>
+    const compositionByKey = new Map((data?.composition ?? []).map((slice) => [slice.key, slice]));
+    const classes = VEHICLES.map((vehicle) => {
+        const flow = finite(data?.totals[vehicle.key]) ?? finite(compositionByKey.get(vehicle.key)?.vehicles_per_hour);
+        const vkt = finite(data?.vkt[vehicle.key]);
+        const share = hasFlow && flow != null ? flow / (total as number) : finite(compositionByKey.get(vehicle.key)?.share);
+        return { ...vehicle, flow, vkt, share };
+    });
+    const donutSlices = hasFlow
+        ? classes.filter((item): item is typeof item & { flow: number } => item.flow != null && item.flow > 0)
+        : [];
+    const donutTotal = donutSlices.reduce((sum, item) => sum + item.flow, 0);
+    const circumference = 2 * Math.PI * 56;
+    const donutSegments = donutSlices.map((item, index) => {
+        const length = donutTotal > 0 ? (item.flow / donutTotal) * circumference : 0;
+        const offset = donutSlices.slice(0, index).reduce((sum, previous) => (
+            sum + (donutTotal > 0 ? (previous.flow / donutTotal) * circumference : 0)
+        ), 0);
+        return { key: item.key, color: item.color, length, offset };
+    });
+
+    function toggle(key: VehicleKey) {
+        setHidden((current) => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key); else next.add(key);
+            return next;
+        });
+    }
+    const retry = () => setReload((value) => value + 1);
+
+    return (
+        <div className="analytics-scroll">
+            <div className="page-intro">
+                <div className="title-block">
+                    <span className="eyebrow">{t("view.kendaraan.eyebrow")}</span>
+                    <h1>{t("view.kendaraan.title")}</h1>
+                    <p className="page-meta">{t("veh.meta")}</p>
+                </div>
             </div>
-            <section className={PAGE_CARD_CLASS}><Skeleton height={16} width="30%" /><div className="mt-3"><SkeletonRows rows={6} /></div></section>
-        </> : !hasData ? <div className={UNAVAILABLE_STATE_CLASS} role="status">Belum ada volume kendaraan teragregasi pada filter ini.</div> : <>
-            <AnalyticsMeasureBand items={[
-                { label: "Resolusi", value: data?.bucket ?? "–" },
-                { label: "Sampel", value: data?.sample_count ?? 0 },
-                { label: "Sampel estimasi", value: data?.estimated_sample_count ?? 0, tone: data?.estimated_sample_count ? "estimated" : "default" },
-                { label: "Segmen terurut", value: data?.ranking.length ?? 0 },
-                { label: "Titik seri", value: data?.series.length ?? 0 },
-            ]} />
-            <AnalyticsMetricLedger label="Ringkasan volume kendaraan" items={flowMetrics} />
-            <div className="mb-3.5 flex flex-wrap items-center gap-x-3 border-y border-(--border) bg-(--surface-sunken) px-3 py-1.5">
-                <span className="text-[9px] font-bold tracking-widest text-(--muted) uppercase">Seri ditampilkan</span>
-                <SeriesToggles items={VEHICLES} active={activeVehicles} onToggle={(key) => toggle(key as VehicleKey)} label="Jenis kendaraan yang ditampilkan" compact />
-            </div>
-            <div className={ANALYTICS_CHART_GRID_CLASS}>
-                <section className={`${PAGE_CARD_CLASS} ${ANIMATE_IN_CLASS}`} aria-label="Komposisi kendaraan" aria-busy={loading}>
-                    <SectionTitle title="Komposisi kendaraan" meta="Jenis aktif dibandingkan pada satu total arus." aside="kend/jam" />
-                    {visible.length ? <div className={`${CHART_CLASS} ${CHART_SMALL_CLASS} ${CHART_INTERACTIVE_CLASS}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 560, height: 250 }}>
-                        <BarChart data={[{ name: "Total", ...Object.fromEntries(VEHICLES.map((vehicle) => [vehicle.rateKey, num(data?.totals[vehicle.key])])) }]}
-                            layout="vertical" margin={{ top: 8, right: 20, bottom: 8, left: 8 }} accessibilityLayer>
-                            <CartesianGrid strokeDasharray="2 5" stroke={CHART_GRID_STROKE} vertical={false} /><XAxis type="number" {...CHART_AXIS} tickFormatter={(value) => fmtIntId(Number(value))} /><YAxis type="category" dataKey="name" hide />
-                            <Tooltip cursor={{ fill: "var(--selection-soft)" }} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_LABEL_STYLE} formatter={vehicleTooltip} />
-                            {visible.map((vehicle, index) => <Bar key={vehicle.key} dataKey={vehicle.rateKey} name={vehicle.label} stackId="composition" fill={vehicle.color} activeBar={{ stroke: "#f8fafc", strokeWidth: 1.5 }} {...entranceProps(entrance.active, index)} />)}
-                        </BarChart>
-                    </ResponsiveContainer></div> : <div className={UNAVAILABLE_STATE_CLASS}>Aktifkan sedikitnya satu jenis kendaraan.</div>}
-                </section>
-                <section className={`${PAGE_CARD_CLASS} ${ANIMATE_IN_CLASS} [animation-delay:0.06s]`} aria-label="Pangsa kendaraan" aria-busy={loading}>
-                    <SectionTitle title="Pangsa kendaraan" meta="Proporsi tiap jenis terhadap total volume." aside="%" />
-                    {compositionData.length ? <div className={`${CHART_CLASS} ${CHART_SMALL_CLASS} ${CHART_INTERACTIVE_CLASS}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 480, height: 250 }}>
-                        <PieChart accessibilityLayer><Pie data={compositionData} dataKey="value" nameKey="name" innerRadius="52%" outerRadius="80%" paddingAngle={1} activeShape={renderActiveSector} {...entranceProps(entrance.active)}>
-                            {compositionData.map((slice) => <Cell key={slice.name} fill={slice.fill} />)}
-                        </Pie><Tooltip contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_LABEL_STYLE} formatter={(value, name) => {
-                            const slice = compositionData.find((item) => item.name === name);
-                            return [`${fmtIntId(Number(value))} kend/jam${slice?.share == null ? "" : ` · ${fmtFloatId(slice.share * 100, 1)}%`}`, name];
-                        }} /></PieChart>
-                    </ResponsiveContainer></div> : <div className={UNAVAILABLE_STATE_CLASS}>Tidak ada jenis kendaraan yang ditampilkan.</div>}
-                </section>
-            </div>
-            <section className={`${PAGE_CARD_CLASS} ${ANIMATE_IN_CLASS}`} aria-label="Peringkat segmen" aria-busy={loading}>
-                <SectionTitle title="Peringkat segmen" meta="Peringkat volume kendaraan pada periode terpilih." aside={`${data?.ranking.length ?? 0} segmen`} />
-                <div className={TABLE_WRAP_CLASS}><table className={PRIORITY_TABLE_CLASS}><thead><tr>
-                    <th className="w-11.5 text-right text-(--secondary) tabular-nums">#</th><th>Segmen</th>
-                    {VEHICLES.map((vehicle) => <th key={vehicle.key} className="text-right tabular-nums">{vehicle.label}</th>)}
-                    <th className="text-right tabular-nums">Total</th>
-                </tr></thead><tbody>{(data?.ranking ?? []).map((row) => <tr key={row.segment_id}>
-                    <td className="w-11.5 text-right text-(--secondary) tabular-nums">{row.rank}</td>
-                    <td><strong>{row.segment_name}</strong><br /><small>{row.corridor_name}</small></td>
-                    {VEHICLES.map((vehicle) => <td key={vehicle.key} className="text-right tabular-nums">{fmtIntId(row[vehicle.rateKey])}</td>)}
-                    <td className="text-right tabular-nums"><div className="relative min-w-26 overflow-hidden rounded-(--radius-badge) bg-(--surface-sunken) px-2 py-1"><span className="absolute inset-y-0 left-0 bg-(--selection) opacity-[0.18]" style={{ width: `${maxRankingTotal > 0 ? ((row.total_veh_h ?? 0) / maxRankingTotal) * 100 : 0}%` }} aria-hidden="true" /><strong className="relative">{fmtIntId(row.total_veh_h)}</strong></div></td>
-                </tr>)}</tbody></table></div>
-            </section>
-            <section className={`${PAGE_CARD_CLASS} ${ANIMATE_IN_CLASS}`} aria-label="Tren volume kendaraan" aria-busy={loading}>
-                <SectionTitle title="Tren volume kendaraan" meta="Rata-rata per segmen, dijumlahkan antarsegmen." aside={data?.bucket ? `Per ${data.bucket}` : undefined} />
-                {data?.series.length && visible.length ? <div className={`${CHART_CLASS} ${CHART_INTERACTIVE_CLASS}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 800, height: 320 }}>
-                    <LineChart data={data.series} margin={{ top: 20, right: 20, bottom: 12, left: 8 }} accessibilityLayer>
-                        <CartesianGrid strokeDasharray="2 5" stroke={CHART_GRID_STROKE} vertical={false} /><XAxis dataKey="timestamp" tickFormatter={(value: string) => fmtChartTickId(value, query.from, query.to)} minTickGap={45} {...CHART_AXIS} /><YAxis width={68} {...CHART_AXIS} tickFormatter={(value) => fmtIntId(Number(value))} />
-                        <Tooltip cursor={CHART_TOOLTIP_CURSOR} contentStyle={CHART_TOOLTIP_STYLE} labelStyle={CHART_TOOLTIP_LABEL_STYLE} formatter={vehicleTooltip} labelFormatter={(value) => fmtDateTimeId(String(value))} />
-                        {visible.map((vehicle, index) => <Line key={vehicle.key} dataKey={vehicle.rateKey} name={vehicle.label} stroke={vehicle.color} strokeWidth={2} dot={false} {...entranceProps(entrance.active, index)} />)}
-                    </LineChart>
-                </ResponsiveContainer></div> : <div className={UNAVAILABLE_STATE_CLASS}>{visible.length ? "Belum ada tren pada periode ini." : "Aktifkan sedikitnya satu jenis kendaraan."}</div>}
-            </section>
-            <SectionTitle title="Vehicle kilometres travelled" meta="Jarak tempuh kendaraan per jam pada cakupan terpilih." aside="VKT" />
-            <AnalyticsMetricLedger label="Vehicle kilometres travelled" items={vktMetrics} />
-            <p className={ANALYTICS_NOTE_CLASS}>Total VKT: {fmtFloatId(data?.total_vkt_km_h, 1)} km/jam{data?.estimated_sample_count ? ` · ${data.estimated_sample_count} sampel estimasi occupancy` : ""}.</p>
-        </>}
-    </div>;
+            <AnalyticsFilters ariaLabelKey="range.ariaVeh" />
+
+            {resolving ? (
+                <div className="section-stack" aria-busy="true" aria-label={t("veh.loading")}>
+                    <div className="kpi-band">
+                        {[0, 1].map((index) => <div className="kpi-hero" key={index}><Skeleton height={12} width="34%" /><div className="mt-3"><Skeleton height={32} width="48%" /></div></div>)}
+                    </div>
+                    <div className="veh-kpi-grid">
+                        {VEHICLES.map((vehicle) => <div className="veh-kpi" key={vehicle.key}><Skeleton height={24} width={24} radius={4} /><div className="mt-3"><Skeleton height={21} width="56%" /></div></div>)}
+                    </div>
+                    <div className="two-col">
+                        {[0, 1].map((index) => <div className="card" key={index}><div className="card-body"><ChartSkeleton bars={6} height={180} /></div></div>)}
+                    </div>
+                </div>
+            ) : error && !data ? (
+                <div className="state-panel state-panel--error" role="alert">
+                    <strong className="state-title">{t("veh.errorTitle")}</strong>
+                    <p className="state-meta">{t("veh.errorMeta")}</p>
+                    <div className="state-actions"><button type="button" className="btn" onClick={retry}>{t("action.retry")}</button></div>
+                </div>
+            ) : !hasData ? (
+                <div className="state-panel" role="status">
+                    <strong className="state-title">{t("veh.emptyTitle")}</strong>
+                    <p className="state-meta">{t("veh.emptyMeta")}</p>
+                </div>
+            ) : (
+                <div className="section-stack">
+                    <div className="kpi-band" role="group" aria-label={t("veh.kpi.aria")}>
+                        <div className="kpi-hero">
+                            <div className="kpi-top"><span className="kpi-label">{t("veh.totalFlow")}</span></div>
+                            <div className="kpi-value num">
+                                <span>{total == null ? "—" : formatLocalizedNumber(total, lang, 1)}</span>
+                                <small>{t("unit.vehH")}</small>
+                            </div>
+                        </div>
+                        <div className="kpi-hero">
+                            <div className="kpi-top"><span className="kpi-label">{t("veh.totalVkt")}</span></div>
+                            <div className="kpi-value num">
+                                <span>{totalVkt == null ? "—" : formatLocalizedNumber(totalVkt, lang, 1)}</span>
+                                <small>{t("unit.kmH")}</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="veh-kpi-grid">
+                        {classes.map((item) => (
+                            <article key={item.key} className="veh-kpi" style={{ "--vcolor": item.color, "--vsoft": item.soft } as CSSProperties}>
+                                <div className="vk-top">
+                                    <span className="v-icon"><item.Icon aria-hidden="true" /></span>
+                                    <span className="vk-name">{t(item.labelKey)}</span>
+                                    <span className="vk-share">{formatSharePercent(item.share, lang)}</span>
+                                </div>
+                                <div className="vk-flow num">
+                                    {item.flow == null ? "—" : formatLocalizedNumber(item.flow, lang, 1)}
+                                    <small>{t("unit.vehH")}</small>
+                                </div>
+                                <div className="vk-vkt">
+                                    <span>{t("veh.vkt")}</span>
+                                    <strong>{item.vkt == null ? "—" : `${formatLocalizedNumber(item.vkt, lang, 1)} ${t("unit.kmH")}`}</strong>
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+
+                    <div className="two-col">
+                        <section className="card" aria-label={t("veh.compTitle")} aria-busy={loading}>
+                            <div className="card-head">
+                                <div className="card-head-main">
+                                    <span className="card-title">{t("veh.compTitle")}</span>
+                                    <span className="card-meta">{t("veh.compMeta")}</span>
+                                </div>
+                                <div className="card-aside"><span className="meta-plain">{t("unit.vehH")}</span></div>
+                            </div>
+                            <div className="card-body">
+                                {!hasFlow || !classes.some((item) => item.flow != null && item.flow > 0) ? (
+                                    <div className="inline-empty" role="status"><span>{t("veh.emptyTitle")}</span></div>
+                                ) : (
+                                    <>
+                                        <div className="veh-legend" aria-hidden="true">
+                                            {VEHICLES.map((vehicle) => (
+                                                <span key={vehicle.key} style={{ "--vcolor": vehicle.color } as CSSProperties}>
+                                                    <i aria-hidden="true" />{t(vehicle.labelKey)}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        <div className="composition-bar" role="img" aria-label={t("veh.compBarAria")}>
+                                            {classes.map((item) => item.flow != null && item.flow > 0 ? (
+                                                <i
+                                                    key={item.key}
+                                                    style={{ width: `${(item.flow / (total as number)) * 100}%`, background: item.color }}
+                                                    title={`${t(item.labelKey)} · ${formatLocalizedNumber(item.flow, lang, 1)} ${t("unit.vehH")}`}
+                                                />
+                                            ) : null)}
+                                        </div>
+                                        <div className="comp-list">
+                                            {classes.map((item) => (
+                                                <div className="comp-row" key={item.key}>
+                                                    <span className="p-dot" style={{ "--pc": item.color } as CSSProperties} aria-hidden="true" />
+                                                    <span className="comp-name">{t(item.labelKey)}</span>
+                                                    <span className="comp-kg">{item.flow == null ? "—" : formatLocalizedNumber(item.flow, lang, 1)}</span>
+                                                    <span className="comp-share">{formatSharePercent(item.share, lang)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        </section>
+
+                        <section className="card" aria-label={t("veh.shareTitle")} aria-busy={loading}>
+                            <div className="card-head">
+                                <div className="card-head-main">
+                                    <span className="card-title">{t("veh.shareTitle")}</span>
+                                    <span className="card-meta">{t("veh.shareMeta")}</span>
+                                </div>
+                            </div>
+                            <div className="card-body">
+                                {!hasFlow || !donutSlices.length ? (
+                                    <div className="inline-empty" role="status"><span>{t("veh.emptyTitle")}</span></div>
+                                ) : (
+                                    <div className="donut-wrap">
+                                        <svg className="donut-svg" viewBox="0 0 168 168" role="img" aria-label={t("veh.shareAria")}>
+                                            <circle cx="84" cy="84" r="56" fill="none" stroke="var(--surface-sunken)" strokeWidth="15" />
+                                            <g transform="rotate(-90 84 84)">
+                                                {donutSegments.map((segment) => (
+                                                    <circle
+                                                        key={segment.key}
+                                                        cx="84"
+                                                        cy="84"
+                                                        r="56"
+                                                        fill="none"
+                                                        stroke={segment.color}
+                                                        strokeWidth="15"
+                                                        strokeDasharray={`${Math.max(segment.length - 2, 0)} ${circumference}`}
+                                                        strokeDashoffset={-segment.offset}
+                                                    />
+                                                ))}
+                                            </g>
+                                            <text x="84" y="82" textAnchor="middle" className="donut-center">{total == null ? "—" : formatLocalizedNumber(total, lang, 0)}</text>
+                                            <text x="84" y="95" textAnchor="middle" className="donut-center-sub">{t("unit.vehH")}</text>
+                                        </svg>
+                                        <div className="donut-legend">
+                                            {classes.map((item) => (
+                                                <div className="donut-row" key={item.key}>
+                                                    <span className="d-dot" style={{ "--pc": item.color } as CSSProperties} aria-hidden="true" />
+                                                    <span className="d-name">{t(item.labelKey)}</span>
+                                                    <span className="d-share">{formatSharePercent(item.share, lang)}</span>
+                                                    <span className="d-flow">{item.flow == null ? "—" : formatLocalizedNumber(item.flow, lang, 0)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </section>
+                    </div>
+
+                    <section className="card" aria-label={t("veh.hourlyTitle")} aria-busy={loading}>
+                        <div className="card-head">
+                            <div className="card-head-main">
+                                <span className="card-title">{t("veh.hourlyTitle")}</span>
+                                <span className="card-meta">{t("veh.hourlyMeta")}</span>
+                            </div>
+                            <div className="card-aside"><span className="meta-plain">{data?.bucket ? formatBucketLabel(data.bucket, lang) : ""}</span></div>
+                        </div>
+                        <div className="chart-toolbar-row">
+                            <SeriesToggles
+                                items={VEHICLES.map((vehicle) => ({ key: vehicle.key, label: t(vehicle.labelKey), color: vehicle.color }))}
+                                active={new Set(visible.map((vehicle) => vehicle.key))}
+                                onToggle={(key) => toggle(key as VehicleKey)}
+                                label={t("veh.legend")}
+                            />
+                        </div>
+                        <div className="chart-body">
+                            {!data?.series.length ? (
+                                <div className="state-panel state-panel--inline" role="status">
+                                    <strong className="state-title">{t("veh.hourlyEmptyTitle")}</strong>
+                                    <p className="state-meta">{t("veh.hourlyEmptyMeta")}</p>
+                                </div>
+                            ) : !visible.length ? (
+                                <div className="chart-empty-note">{t("veh.hourlyNone")}</div>
+                            ) : (
+                                <div
+                                    className="analytics-chart"
+                                    role="img"
+                                    aria-label={t("veh.hourlyAria", { list: visible.map((vehicle) => t(vehicle.labelKey)).join(", ") })}
+                                >
+                                    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 800, height: 316 }}>
+                                        <BarChart data={data.series} margin={{ top: 20, right: 20, bottom: 12, left: 8 }} accessibilityLayer>
+                                            <CartesianGrid strokeDasharray="2 5" stroke={CHART_GRID_STROKE} vertical={false} />
+                                            <XAxis
+                                                dataKey="timestamp"
+                                                tickFormatter={(value: string) => formatChartTick(value, lang, rangeFrom, rangeTo)}
+                                                minTickGap={45}
+                                                axisLine={false}
+                                                tickLine={false}
+                                                tick={{ fill: "var(--muted)", fontFamily: "var(--font-data)", fontSize: 9 }}
+                                            />
+                                            <YAxis
+                                                width={56}
+                                                axisLine={false}
+                                                tickLine={false}
+                                                tick={{ fill: "var(--muted)", fontFamily: "var(--font-data)", fontSize: 9 }}
+                                                tickFormatter={(value: number) => formatLocalizedNumber(value, lang, 0)}
+                                            />
+                                            <Tooltip
+                                                cursor={{ fill: "var(--selection-soft)" }}
+                                                contentStyle={CHART_TOOLTIP_STYLE}
+                                                labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                                                labelFormatter={(value) => formatDateTimeWib(String(value), lang)}
+                                                formatter={(value, name) => [
+                                                    typeof value === "number" ? `${formatLocalizedNumber(value, lang, 1)} ${t("unit.vehH")}` : "—",
+                                                    String(name),
+                                                ]}
+                                            />
+                                            {visible.map((vehicle, index) => (
+                                                <Bar
+                                                    key={vehicle.key}
+                                                    dataKey={vehicle.rateKey}
+                                                    name={t(vehicle.labelKey)}
+                                                    stackId="classes"
+                                                    fill={vehicle.color}
+                                                    stroke="var(--surface)"
+                                                    strokeWidth={1}
+                                                    {...entranceProps(entrance.active, index)}
+                                                />
+                                            ))}
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </div>
+                        <div className="card-body" style={{ paddingTop: 0 }}>
+                            <p className="method-note">{t("veh.method")}</p>
+                        </div>
+                    </section>
+                </div>
+            )}
+        </div>
+    );
 }

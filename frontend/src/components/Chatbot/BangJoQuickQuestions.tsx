@@ -1,40 +1,21 @@
 "use client";
-import { ANALYTICS_BUTTON_CLASS } from "@/styles/tailwind";
 
-export type QuickQuestionTarget = "segment" | null;
+import { useLanguage } from "@/context/LanguageContext";
+import { QUICK_QUESTION_KEYS, questionTexts } from "@/utils/bangjoSuggestedQuestions";
 
-// Prompts match the object the user has selected, so "ini" always has a
-// referent. With nothing selected the prompts stay non-referential.
-const QUESTIONS: Record<"segment" | "none", string[]> = {
-    segment: [
-        "Apa prioritas intervensi untuk koridor ini?",
-        "Kenapa skor koridor ini tinggi?",
-        "Rekomendasi ASI apa yang cocok?",
-    ],
-    none: [
-        "Koridor mana yang paling perlu intervensi?",
-        "Bagaimana sebaran emisi koridor?",
-    ],
-};
-
-export default function BangJoQuickQuestions({ target, onSelect }: {
-    target: QuickQuestionTarget;
-    onSelect: (text: string) => void;
-}) {
-    const questions = QUESTIONS[target ?? "none"];
+export default function BangJoQuickQuestions({ onSelect }: { onSelect: (text: string) => void }) {
+    const { t } = useLanguage();
+    const questions = questionTexts(QUICK_QUESTION_KEYS, t);
     return (
-        <div className="flex flex-col gap-2">
-            <span className="text-[9px] font-bold tracking-[0.11em] text-(--muted) uppercase">Pertanyaan cepat</span>
-            {questions.map((question) => (
-                <button
-                    key={question}
-                    type="button"
-                    className={`${ANALYTICS_BUTTON_CLASS} w-full text-left text-[11px] leading-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--selection)`}
-                    onClick={() => onSelect(question)}
-                >
-                    {question}
-                </button>
-            ))}
+        <div className="chat-quick">
+            <div className="eyebrow">{t("chat.quick")}</div>
+            <div className="quick-chips">
+                {questions.map((question) => (
+                    <button key={question} type="button" className="quick-chip" onClick={() => onSelect(question)}>
+                        {question}
+                    </button>
+                ))}
+            </div>
         </div>
     );
 }

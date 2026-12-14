@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export interface SeriesToggleItem {
     key: string;
     label: string;
@@ -9,7 +11,6 @@ export default function SeriesToggles({
     active,
     onToggle,
     label,
-    compact = false,
 }: {
     items: SeriesToggleItem[];
     active: ReadonlySet<string>;
@@ -18,22 +19,20 @@ export default function SeriesToggles({
     compact?: boolean;
 }) {
     return (
-        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? "py-1" : "py-2"}`} role="group" aria-label={label}>
-            {items.map((item) => {
-                const selected = active.has(item.key);
-                return (
-                    <button
-                        key={item.key}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => onToggle(item.key)}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-(--radius-badge) border px-2.5 font-semibold transition-[border-color,background,color,opacity] duration-150 ${compact ? "min-h-7 text-[10px]" : "min-h-8 text-[11px]"} ${selected ? "border-(--contour-strong) bg-(--surface-raised) text-(--text)" : "border-transparent bg-(--surface-sunken) text-(--muted) opacity-55 hover:opacity-85"}`}
-                    >
-                        <span className={`h-0.75 w-3 ${selected ? "opacity-100" : "opacity-45"}`} style={{ backgroundColor: item.color }} aria-hidden="true" />
-                        {item.label}
-                    </button>
-                );
-            })}
+        <div className="poll-legend" role="group" aria-label={label}>
+            {items.map((item) => (
+                <button
+                    key={item.key}
+                    type="button"
+                    className="series-chip"
+                    aria-pressed={active.has(item.key)}
+                    style={{ "--pc": item.color } as CSSProperties}
+                    onClick={() => onToggle(item.key)}
+                >
+                    <i aria-hidden="true" />
+                    {item.label}
+                </button>
+            ))}
         </div>
     );
 }

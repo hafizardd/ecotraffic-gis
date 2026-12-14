@@ -1,6 +1,6 @@
-# Default `docker compose up` starts the lightweight local dev stack
-# (postgres + redis + backend + frontend — Replay Mode, H3 Grid, Analytics & BangJo).
-# To also run live YOLO ByteTrack + Celery workers, use:
+# Default `docker compose up` starts the single-CCTV dev stack
+# (postgres + redis + backend + frontend — live monitor, analytics, history, Bang Jo).
+# To also run the live YOLO ByteTrack tracker + Celery segment worker, use:
 #   docker compose --profile live-cv up
 
 services:

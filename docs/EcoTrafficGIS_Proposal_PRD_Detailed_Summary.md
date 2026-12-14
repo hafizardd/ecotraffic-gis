@@ -1,5 +1,7 @@
 # EcoTraffic GIS — Detailed Proposal & PRD Summary
 
+> **Historical document:** This summary describes the original multi-corridor proposal. The current implementation is the single-CCTV scope: Simpang Balaikota / Jalan Kenari, live annotated feed, eight pollutants, flow/VKT analytics, history, and Bang Jo.
+
 > **Project:** EcoTraffic GIS  
 > **Team:** BANG JO  
 > **Competition:** MAPID WebGIS Competition #2 — 2026, *Maps That Think! – Mass Transportation Edition*  

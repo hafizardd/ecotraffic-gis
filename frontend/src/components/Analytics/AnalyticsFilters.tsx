@@ -1,51 +1,106 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { RefreshCw } from "lucide-react";
 import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { formatWindowRangeWib } from "@/i18n/format";
 import type { EmissionAnalyticsFilter } from "@/types";
-import { fmtDateTimeId } from "@/utils/format";
-import Select from "@/components/ui/Select";
-import { RefreshCw, SlidersHorizontal } from "lucide-react";
-import { ANALYTICS_BUTTON_CLASS, ANALYTICS_ERROR_CLASS, ANALYTICS_NOTE_CLASS } from "@/styles/tailwind";
 
-const FILTERS_CLASS = "flex flex-wrap items-end gap-3.5 [&>label]:flex [&>label]:flex-[1_1_160px] [&>label]:flex-col [&>label]:gap-1.75 [&>label]:text-xs [&>label]:text-(--secondary) [&>label>div]:max-w-85";
-const DATE_INPUT_CLASS = "min-h-(--control-height) w-full max-w-85 rounded-sm border border-[#334155] bg-[#102238] p-(--space-2) text-[#edf5ff] [color-scheme:dark]";
+const RANGES: { value: EmissionAnalyticsFilter["timeRange"]; key: string }[] = [
+    { value: "newest", key: "range.newest" },
+    { value: "1h", key: "range.1h" },
+    { value: "3h", key: "range.3h" },
+    { value: "12h", key: "range.12h" },
+    { value: "24h", key: "range.24h" },
+];
 
-export default function AnalyticsFilters() {
-    const { filter, query, setFilter, refresh } = useEmissionAnalytics();
+function toLocalInput(value: string | null): string {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(+date) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+export default function AnalyticsFilters({ ariaLabelKey = "range.aria" }: { ariaLabelKey?: string }) {
+    const { filter, setFilter, refresh } = useEmissionAnalytics();
+    const { t, lang } = useLanguage();
+    const [customOpen, setCustomOpen] = useState(false);
+    const [fromText, setFromText] = useState("");
+    const [toText, setToText] = useState("");
     const [rangeError, setRangeError] = useState<string | null>(null);
-    const periodOptions = [
-        { value: "newest", label: "Terbaru · semua data" },
-        ...(filter.from ? [{ value: "custom", label: "Rentang khusus", disabled: true }] : []),
-        ...["1h", "3h", "12h", "24h"].map((value) => ({ value, label: value.replace("h", " jam") })),
-    ];
-    function applyDates(form: FormData) {
-        const start = new Date(String(form.get("from")));
-        const end = new Date(String(form.get("to")));
-        if (!Number.isFinite(+start) || !Number.isFinite(+end) || start >= end || +end - +start > 31 * 86400000) {
-            setRangeError("Pilih rentang waktu yang valid, maksimal 31 hari."); return;
+    const customApplied = Boolean(filter.from && filter.to);
+    const active = customApplied ? "custom" : filter.timeRange;
+
+    function selectPreset(value: EmissionAnalyticsFilter["timeRange"]) {
+        setCustomOpen(false);
+        setRangeError(null);
+        setFilter({ timeRange: value, from: null, to: null });
+    }
+
+    function toggleCustom() {
+        if (!customOpen) {
+            setFromText(filter.from ? toLocalInput(filter.from) : "");
+            setToText(filter.to ? toLocalInput(filter.to) : "");
         }
         setRangeError(null);
+        setCustomOpen((value) => !value);
+    }
+
+    function applyCustom(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const start = new Date(fromText);
+        const end = new Date(toText);
+        if (!fromText || !toText || !Number.isFinite(+start) || !Number.isFinite(+end) || start >= end || +end - +start > 31 * 86400000) {
+            setRangeError(t("range.error"));
+            return;
+        }
+        setRangeError(null);
+        setCustomOpen(false);
         setFilter({ from: start.toISOString(), to: end.toISOString() });
     }
-    return <section className="mb-3.5 rounded-md border border-(--border) bg-(--surface-sunken)">
-        <div className="flex min-h-9 items-center gap-2 border-b border-(--border) px-3 text-[9px] font-bold tracking-[0.12em] text-(--secondary) uppercase">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-(--selection)" aria-hidden="true" />
-            Lensa analisis
-        </div>
-        <div className="p-3">
-        <div className={FILTERS_CLASS}>
-            <label>Periode<Select ariaLabel="Periode analitik" value={filter.from ? "custom" : filter.timeRange} options={periodOptions}
-                onChange={(value) => setFilter({ timeRange: value as EmissionAnalyticsFilter["timeRange"], from: null, to: null })} /></label>
-            <button type="button" className={`${ANALYTICS_BUTTON_CLASS} inline-flex items-center justify-center gap-2`} onClick={refresh}><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />Perbarui</button>
-        </div>
-        <details className="mt-3 border-t border-(--border) pt-2 text-xs text-(--secondary)"><summary className="cursor-pointer py-1.75 font-semibold">Gunakan rentang tanggal & waktu</summary><form action={applyDates} className={`${FILTERS_CLASS} pt-2`}>
-            <label>Dari (waktu lokal)<input className={DATE_INPUT_CLASS} required type="datetime-local" name="from" /></label>
-            <label>Sampai (waktu lokal)<input className={DATE_INPUT_CLASS} required type="datetime-local" name="to" /></label>
-            <button className={ANALYTICS_BUTTON_CLASS} type="submit">Terapkan</button>
-        </form></details>
-        <p className={ANALYTICS_NOTE_CLASS}>{query.newest ? "Semua data tersedia · historis CSV dan CCTV aktif" : `Periode: ${fmtDateTimeId(query.from)} – ${fmtDateTimeId(query.to)}`}</p>
-        {rangeError && <p role="alert" className={ANALYTICS_ERROR_CLASS}>{rangeError}</p>}
-        </div>
-    </section>;
+
+    return (
+        <>
+            <div className="toolbar" role="group" aria-label={t(ariaLabelKey)}>
+                <span className="toolbar-label">{t("range.label")}</span>
+                <div className="seg" role="group" aria-label={t(ariaLabelKey)}>
+                    {RANGES.map((range) => (
+                        <button
+                            key={range.value}
+                            type="button"
+                            aria-pressed={active === range.value}
+                            onClick={() => selectPreset(range.value)}
+                        >
+                            {t(range.key)}
+                        </button>
+                    ))}
+                    <button type="button" aria-pressed={active === "custom" || customOpen} onClick={toggleCustom}>
+                        {t("range.custom")}
+                    </button>
+                </div>
+                {customApplied && <span className="range-echo">{formatWindowRangeWib(filter.from, filter.to, lang)}</span>}
+                <span className="toolbar-note">{t("range.zone")}</span>
+                <div className="toolbar-actions">
+                    <button type="button" className="btn" onClick={refresh}>
+                        <RefreshCw size={15} aria-hidden="true" />
+                        {t("action.refresh")}
+                    </button>
+                </div>
+            </div>
+            {customOpen && (
+                <form className="range-panel" onSubmit={applyCustom}>
+                    <label className="range-field">
+                        {t("range.from")}
+                        <input type="datetime-local" name="from" required value={fromText} onChange={(event) => setFromText(event.target.value)} />
+                    </label>
+                    <label className="range-field">
+                        {t("range.to")}
+                        <input type="datetime-local" name="to" required value={toText} onChange={(event) => setToText(event.target.value)} />
+                    </label>
+                    <button type="submit" className="btn btn-primary">{t("range.apply")}</button>
+                    {rangeError && <p className="form-error" role="alert">{rangeError}</p>}
+                </form>
+            )}
+        </>
+    );
 }

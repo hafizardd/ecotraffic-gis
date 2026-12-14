@@ -1,119 +1,92 @@
 # Notes
 
-## How to Restart Database or Clear Database
+## Local stack
 
-Everything runs in Docker — do not start a local venv/uvicorn while using these
-commands, or `docker compose exec backend` will talk to a different process.
+The app runs as a single-CCTV system against PostgreSQL/PostGIS and Redis. The active model is `backend/yolo/best30.pt`.
 
-1. Remove container
+## How to reset the database
+
+Everything below assumes Docker Compose. Stop any local uvicorn process first so `docker compose exec backend` talks to the container, not a local process.
+
+1. Remove the containers and volume:
+
 ```bash
 docker compose down -v
 ```
 
-2. Re-up postgres, redis, and backend (Terminal 1)
+2. Start Postgres, Redis, and the backend:
+
 ```bash
 docker compose up -d postgres redis backend
 ```
 
-3. Create extensions in postgres (Terminal 2)
+3. Create the PostGIS extension:
+
 ```bash
 docker compose exec postgres psql -U postgres -d ecotraffic -c "CREATE EXTENSION IF NOT EXISTS postgis;"
 ```
 
-4. Run migrations (Terminal 2)
+4. Run migrations and seed the camera/segment:
+
 ```bash
 docker compose exec backend alembic upgrade head
-```
-
-5. Seed Camera (Terminal 2)
-```bash
 docker compose exec backend python -m app.core.seed
 ```
 
-6. Import spatial source layers + backfill (idempotent — safe to re-run)
+5. For live data, start the live profile and let the tracker and segment worker run:
+
 ```bash
-docker compose exec backend python -m scripts.import_pois
-docker compose exec backend python -m scripts.import_population
-docker compose exec backend python -m scripts.import_survey_activities
-docker compose exec backend python -m scripts.import_survey_ahp_scores
-docker compose exec backend python -m scripts.import_activity_grid --verify
-docker compose exec backend python -m scripts.score_bus_stops
-docker compose exec backend python -m scripts.backfill_spatial_context
+docker compose --profile live-cv up -d tracker segment-worker
 ```
 
-`import_survey_ahp_scores` needs `survey_stop_observations` from
-`import_survey_activities`, so keep it after that line.
+History starts empty by design. The tracker writes camera aggregates and segment observations; the segment worker turns closed observation windows into the ledger rows used by the analytics pages and Riwayat.
 
-7. Generate historical fallback (NOT idempotent — only on empty segment emissions)
+To run the segment reconciliation manually after local observations exist:
+
 ```bash
-docker compose exec backend python -m scripts.generate_historical_segment_data
+docker compose exec backend python -c "from app.workers.segment_calculation_worker import recalculate_segment_emissions; recalculate_segment_emissions()"
 ```
 
-8. Optional data scripts
-```bash
-docker compose exec backend python -m scripts.seed_snapshot_schedule             # M4 snapshot sampler schedule
-docker compose exec backend python -m scripts.build_replay_dataset               # REPLAY profile (needs snapshot facts)
-docker compose exec backend python -m scripts.report_spatial_coverage            # coverage report (after build_replay_dataset)
-docker compose exec backend python -m scripts.backfill_segment_name_embeddings   # Bang Jo RAG — needs OPENROUTER_API_KEY
-```
+## Updating after a git pull
 
-## Updating After a Git Pull
-
-Pull brings new migrations, seed data, and scripts. On an existing database you
-do NOT need to reset — just upgrade and re-run the idempotent seed/imports:
+New migrations and seed data may arrive with a pull. On an existing database you do not need to reset it:
 
 ```bash
-git pull origin <branch>        # e.g. dev
+git pull origin <branch>
 docker compose up -d postgres redis backend
-docker compose exec backend alembic heads          # expect a single head
-docker compose exec backend alembic upgrade head   # → 9d2c6f1a4b8e
+docker compose exec backend alembic heads          # expect one head
+docker compose exec backend alembic upgrade head
 docker compose exec backend python -m app.core.seed
-docker compose exec backend python -m scripts.import_pois
-docker compose exec backend python -m scripts.import_population
-docker compose exec backend python -m scripts.import_survey_activities
-docker compose exec backend python -m scripts.import_survey_ahp_scores
-docker compose exec backend python -m scripts.import_activity_grid --verify
-docker compose exec backend python -m scripts.score_bus_stops
-docker compose exec backend python -m scripts.backfill_spatial_context
-# only if historical fallback missing/stale (appends, not idempotent):
-docker compose exec backend python -m scripts.generate_historical_segment_data
 docker compose up --build
 ```
 
-Migration `f7a2b9c4d1e8` (applied by `alembic upgrade head`) automatically
-flips the LIVE source from `kotabaru_wardhani` to `atcs_balaikota_timur` and
-remaps it to `SEG-0137` — no re-seed needed for that part. If realtime
-segment state looks stale, clear Redis keys matching `emission:segment:*`.
+If the live camera state looks stale, clear Redis keys matching `emission:segment:*` and restart the tracker/segment worker. The camera/segment registry and single-camera mapping are seeded idempotently.
 
-## Segment Pipeline Reset and Backfill
+## Clearing only segment-derived data
 
-The seed command is idempotent and loads road geometry plus nearest camera mappings. After reseeding an empty database, run the imports + backfill above (keep `import_survey_ahp_scores` after `import_survey_activities`), then generate historical fallback emissions with:
-
-```bash
-docker compose exec backend python -m scripts.generate_historical_segment_data
-```
-
-The historical fallback generator is not idempotent. Do not run it on every
-restart or update; only run it when the segment-emissions table is empty or a
-deliberate local backfill is required.
-
-To clear only segment-derived data while retaining cameras, run this against PostgreSQL:
+Keep cameras and the road segment, but remove live history:
 
 ```sql
-TRUNCATE segment_emissions, segment_traffic_observations, camera_road_segments, road_segments,
-       survey_stop_observations, points_of_interest, population_zones CASCADE;
+TRUNCATE segment_emissions, segment_traffic_observations, emission_aggregates, emissions CASCADE;
 ```
 
-Redis segment latest state uses keys matching `emission:segment:*`; remove those keys when testing a clean realtime state.
+Redis live state uses keys matching `emission:segment:*` and `emission:camera:*`; remove those keys when testing a clean realtime state.
 
-## How to Migrations After Modifying Tables
-1. Change Model in `backend\app\models\*`
-2. Generate Migrations
+## Migrations
+
+1. Change the model in `backend/app/models/*`.
+2. Generate a migration:
+
 ```bash
 docker compose --env-file backend/.env run --rm backend alembic revision --autogenerate -m "migration message"
 ```
 
-3. Apply Migrations
+3. Apply it:
+
 ```bash
 docker compose exec backend alembic upgrade head
 ```
+
+## Model path
+
+`YOLO_MODEL_PATH` should point to `yolo/best30.pt`. A stale path to a removed weight falls back to `best30.pt` at startup with a warning. Keep `TRACK_CAMS` at the single monitored camera and do not add city-wide datasets or replay imports; the backend and database cleanup intentionally removed them.

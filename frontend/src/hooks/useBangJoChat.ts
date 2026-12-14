@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
+import { stripInternalIds } from "@/i18n/format";
 import { fetchBangJoReply } from "@/services/api";
 import { getSelection } from "@/utils/selectionStore";
 import { BangJoMessage } from "@/types";
@@ -7,33 +9,30 @@ function newId() {
     return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function formatAnswer(reply: Awaited<ReturnType<typeof fetchBangJoReply>>): string {
-    if (reply.blocked) {
-        return reply.message ?? "Maaf, pertanyaan ini di luar cakupan yang bisa saya bantu.";
-    }
-    if (reply.answer?.content) {
-        return reply.answer.content;
-    }
-    if (reply.detail) return reply.detail;
-    if (reply.candidates?.length) {
-        const seen = new Set<string>();
-        const names = reply.candidates
-            .map((item) => item.name)
-            .filter((name) => {
-                if (seen.has(name)) return false;
-                seen.add(name);
-                return true;
-            });
-        return `Sebutkan nama koridor yang dimaksud, misalnya: ${names.slice(0, 3).join(", ")}.`;
-    }
-    return "Saya belum bisa menentukan koridor. Pilih segmen di peta lalu tanya lagi.";
-}
-
 export default function useBangJoChat() {
+    const { lang, t } = useLanguage();
     const [messages, setMessages] = useState<BangJoMessage[]>([]);
     const [isTyping, setIsTyping] = useState(false);
     const messagesRef = useRef<BangJoMessage[]>([]);
     messagesRef.current = messages;
+
+    function formatAnswer(reply: Awaited<ReturnType<typeof fetchBangJoReply>>): string {
+        if (reply.blocked) return reply.message ?? t("chat.error.blocked");
+        if (reply.answer?.content) return stripInternalIds(reply.answer.content);
+        if (reply.detail) return stripInternalIds(reply.detail);
+        if (reply.candidates?.length) {
+            const seen = new Set<string>();
+            const names = reply.candidates
+                .map((item) => item.name)
+                .filter((name) => {
+                    if (seen.has(name)) return false;
+                    seen.add(name);
+                    return true;
+                });
+            if (names.length) return t("chat.error.candidates", { names: names.slice(0, 3).join(", ") });
+        }
+        return t("chat.error.noScope");
+    }
 
     const sendMessage = async (text: string) => {
         const content = text.trim();
@@ -45,18 +44,21 @@ export default function useBangJoChat() {
         const selection = getSelection();
         try {
             const reply = await fetchBangJoReply(content, {
-                road_segment_id: selection.segmentId,
-            }, history);
+                road_segment_id: selection.segmentId ?? null,
+            }, history, lang);
+            const contextLabel = reply.context_label ? stripInternalIds(reply.context_label) : "";
             setMessages((prev) => [...prev, {
                 id: newId(), role: "assistant", content: formatAnswer(reply),
                 citations: reply.answer?.citations,
-                contextLabel: reply.context_label ?? undefined,
+                contextLabel: contextLabel || undefined,
                 timestamp: new Date().toISOString(),
             }]);
         } catch (error) {
             setMessages((prev) => [...prev, {
                 id: newId(), role: "assistant",
-                content: error instanceof Error ? `Bang Jo tidak dapat memuat jawaban: ${error.message}` : "Layanan Bang Jo sedang tidak tersedia.",
+                content: error instanceof Error
+                    ? t("chat.error.request", { detail: error.message })
+                    : t("chat.error.unavailable"),
                 timestamp: new Date().toISOString(),
             }]);
         } finally {

@@ -1,21 +1,18 @@
-// Initial "suggested questions" for an empty Bang Jo conversation. Pure logic so
-// it can be unit-tested without rendering: one meta question plus one tied to
-// the current map selection (falling back to a general question when nothing is
-// selected).
+// Single-CCTV question keys for Bang Jo. Text lives in i18n/chat.ts so the
+// question sent to the backend follows the selected language.
 
-export type SuggestedTarget = "segment" | null;
+export const QUICK_QUESTION_KEYS = [
+    "chat.questions.peakHour",
+    "chat.questions.motorcycles",
+    "chat.questions.morningEmissions",
+] as const;
 
-export interface SuggestedContext {
-    target: SuggestedTarget;
-}
+export const SUGGESTED_QUESTION_KEYS = [
+    "chat.questions.co2Trend",
+    "chat.questions.about",
+    "chat.questions.currentTraffic",
+] as const;
 
-const META_QUESTION = "Apa itu EcoTraffic dan bagaimana cara membacanya?";
-
-const SELECTION_QUESTION: Record<"segment" | "none", string> = {
-    segment: "Apa prioritas intervensi untuk koridor ini?",
-    none: "Koridor mana yang emisinya paling tinggi?",
-};
-
-export function suggestedQuestions({ target }: SuggestedContext): string[] {
-    return [META_QUESTION, SELECTION_QUESTION[target ?? "none"]];
+export function questionTexts(keys: readonly string[], t: (key: string) => string): string[] {
+    return keys.map((key) => t(key));
 }

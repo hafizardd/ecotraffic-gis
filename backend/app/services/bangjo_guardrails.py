@@ -43,6 +43,10 @@ _TOPIC = re.compile(
     r"kepadatan|kapasitas|waktu\s*tempuh|transportasi|parkir|rute|angkutan|moda|pejalan|"
     r"sepeda|mobil|motor|bus|truk|truck|vehicle|"
     r"co2|co\b|nox|so2|sox|pm|pm10|pm2\.?5|hc|ch4|n2o|tsp|"
+    r"emissions?|motorcycles?|cars?|trucks?|buses|hours?|"
+    r"padat|busiest|busy|puncak|peak|jam|hour|tren|trend|grafik|chart|naik|rise|turun|fall|"
+    r"tertinggi|highest|terendah|lowest|kapan|when|pagi|morning|siang|sore|malam|night|"
+    r"hari|today|kemarin|yesterday|minggu|week|bulan|month|tanggal|date|sekarang|now|terakhir|last|"
     r"balaikota|kenari|simpang|jalan|jl|gang|gg|peta|wilayah|ruas)\b",
     re.IGNORECASE,
 )

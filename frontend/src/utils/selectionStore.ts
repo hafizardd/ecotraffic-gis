@@ -43,3 +43,17 @@ export function subscribeBangJoQuestion(listener: (question: string) => void) {
         questionListeners.delete(listener);
     };
 }
+
+// Open request bus: the header button asks the Bang Jo panel to open.
+const bangJoOpenListeners = new Set<() => void>();
+
+export function requestBangJoOpen() {
+    bangJoOpenListeners.forEach((listener) => listener());
+}
+
+export function subscribeBangJoOpen(listener: () => void) {
+    bangJoOpenListeners.add(listener);
+    return () => {
+        bangJoOpenListeners.delete(listener);
+    };
+}

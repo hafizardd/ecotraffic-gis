@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyticsQuery, analyticsLiveStatus, clampPage, filterSelectOptions, isNewerSegment, numberDuplicateNames, pageWindow, validRealtimeSegment } from "../src/utils/emissionAnalytics.ts";
+import { analyticsQuery, analyticsLiveStatus, bucketMs, buildPeakSummary, clampPage, filterSelectOptions, historyWindow, isNewerSegment, needsLogScale, numberDuplicateNames, pageWindow, validRealtimeSegment } from "../src/utils/emissionAnalytics.ts";
 import { fmtChartTickId } from "../src/utils/format.ts";
 
 const now = "2026-09-10T12:00:00.000Z";
@@ -93,4 +93,53 @@ test("newest includes CSV and live without an implicit date cutoff", () => {
     assert.equal(query.source_mode, "CSV_AND_LIVE");
     assert.equal(query.from, undefined);
     assert.equal(query.to, undefined);
+});
+
+test("peak summary selects the highest CO2 bucket and keeps a bounded bar strip", () => {
+    const points = [
+        { timestamp: "2026-12-14T01:00:00Z", co2_kg_h: 10 },
+        { timestamp: "2026-12-14T02:00:00Z", co2_kg_h: 30 },
+        { timestamp: "2026-12-14T03:00:00Z", co2_kg_h: 20 },
+        { timestamp: "2026-12-14T04:00:00Z", co2_kg_h: null },
+    ];
+    const summary = buildPeakSummary(points, "1h");
+    assert.equal(summary.peakTimestamp, "2026-12-14T02:00:00Z");
+    assert.equal(summary.peakValue, 30);
+    assert.equal(summary.meanValue, 20);
+    assert.equal(summary.deltaPercent, 50);
+    assert.equal(summary.windowStart, "2026-12-14T02:00:00Z");
+    assert.equal(summary.windowEnd, "2026-12-14T03:00:00.000Z");
+    assert.equal(summary.bars.length, 3);
+    assert.equal(summary.bars.filter((bar) => bar.isPeak).length, 1);
+    assert.equal(buildPeakSummary([{ timestamp: "2026-12-14T01:00:00Z", co2_kg_h: null }], "1h"), null);
+    assert.equal(buildPeakSummary([], "1h"), null);
+    assert.equal(bucketMs("5m"), 300000);
+    assert.equal(bucketMs("2h"), 7200000);
+    assert.equal(bucketMs("weird"), 3600000);
+
+    const many = Array.from({ length: 60 }, (_, index) => ({
+        timestamp: new Date(Date.UTC(2026, 11, 14, 0, index)).toISOString(),
+        co2_kg_h: index === 37 ? 999 : index,
+    }));
+    const capped = buildPeakSummary(many, "1m");
+    assert.ok(capped.bars.length <= 25);
+    assert.ok(capped.bars.some((bar) => bar.isPeak && bar.value === 999));
+});
+
+test("log scale is only selected when the positive value ratio exceeds 30", () => {
+    assert.equal(needsLogScale([1345, 27.4, 11.8, 2.14]), true);
+    assert.equal(needsLogScale([100, 10, 5]), false);
+    assert.equal(needsLogScale([10, 0, null, undefined]), false);
+    assert.equal(needsLogScale([1000, 0.1]), true);
+});
+
+test("history periods produce valid bounded windows, including WIB today", () => {
+    const now = Date.parse("2026-12-14T05:06:00Z"); // 12:06 WIB
+    const today = historyWindow("today", now);
+    assert.equal(today.from, "2026-12-13T17:00:00.000Z");
+    assert.equal(today.to, "2026-12-14T05:06:00.000Z");
+    const week = historyWindow("7d", now);
+    assert.equal(Date.parse(week.to) - Date.parse(week.from), 7 * 86400000);
+    const month = historyWindow("30d", now);
+    assert.equal(Date.parse(month.to) - Date.parse(month.from), 30 * 86400000);
 });
