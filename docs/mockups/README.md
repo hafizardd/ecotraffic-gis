@@ -14,33 +14,33 @@ The CCTV frame is embedded as a base64 data URI, so the HTML previews standalone
 
 ## What to review
 
-The app shell, four views, Bang Jo, both themes, both languages, and honest loading/empty/error treatments.
+The app shell, four views, Bang Jo, both themes, both languages, and honest loading/empty/error treatments. The design is the cleaned first control-room mockup: human place names only (Simpang Balaikota, Jalan Kenari), no code IDs, no numbered labels, no decorative chips, no uppercase micro-labels, no prototype panel.
 
 ### Theme / language / views
 
 - Header, top right: **sun/moon** theme toggle and **ID/EN** language toggle. Both persist after you toggle (`ecotraffic.theme`, `ecotraffic.lang`). First visit: theme follows `prefers-color-scheme`, language is Indonesian.
-- Sidebar: **Live Monitor**, **Emisi & Tren**, **Kendaraan**, **Riwayat**. Bang Jo is the assistant button in the header or the floating button, not a fifth nav item.
+- Sidebar: **Live Monitor**, **Emisi & Tren**, **Kendaraan**, **Riwayat**. Bang Jo is the assistant button in the header, not a fifth nav item.
 - Review both themes on every view — they share components but not surface values or the display face.
 - Switch **ID → EN** with Bang Jo open to confirm the greeting, sample answer, quick questions, units, dates, and chart ticks all change.
 
 ### Views
 
-1. **Live Monitor** — annotated CCTV feed (ROI, detection boxes, pause, fullscreen), frame-latest vehicle counts, current eight-pollutant snapshot (g/min + kg/jam), 30-minute rolling CO₂ chart, compact location map pinned to Simpang Balaikota View Timur / SEG-0137.
+1. **Live Monitor** — annotated CCTV feed (monitored area, detection boxes, pause, fullscreen), latest-image vehicle counts, current eight-pollutant snapshot (g/min + kg/jam), 30-minute rolling CO₂ chart, full-width location map pinned to Simpang Balaikota / Jalan Kenari.
 2. **Emisi & Tren** — Terbaru/1j/3j/12j/24j/Kustom, eight pollutant cards with deltas, multi-pollutant chart with **Utama / Gas rumah kaca / Semua** presets (auto log scale for mixed magnitudes), mass composition, 24-hour peak window.
 3. **Kendaraan** — total flow and VKT, per-class flow/VKT/share, composition bar, share donut, hourly stacked trend. No multi-segment ranking table.
-4. **Riwayat** — single-camera ledger; sort Waktu/Arus/CO₂, filter today/7/30 days, paginate, select rows, bulk delete with undo, export CSV. The CSV header/filename follow the selected language.
-5. **Bang Jo** — docked chat with single-camera quick questions, message bubbles, a source line, and a composer (Enter sends, Shift+Enter adds a line). Answers follow the selected language.
+4. **Riwayat** — single-camera hourly table; sort Waktu/Arus/CO₂, filter today/7/30 days, paginate, select rows, bulk delete with undo, export CSV. The CSV header/filename follow the selected language.
+5. **Bang Jo** — docked chat with quick questions (plain text buttons), message bubbles, a source line, and a composer (Enter sends, Shift+Enter adds a line). Answers follow the selected language.
 
 ### States
 
-Sidebar footer → **Prototype state**:
+There is no prototype-state panel in the sidebar. Open review states with URL query parameters:
 
-- **Live** — populated data.
-- **Memuat / Loading** — connecting badge, synced-feed overlay, skeletons, dashes, export/delete disabled.
-- **Kosong / Empty** — stream live but no detections; no zero-filled emissions; recovery actions.
-- **Galat / Error** — offline badge, last frame retained, diagnostic code, retry; stale values are not presented as current.
+- **Live** — default, populated data.
+- **`?state=loading`** — connecting badge, syncing overlay, skeletons, dashes, export/delete disabled.
+- **`?state=empty`** — stream live but no detections; no zero-filled emissions; recovery actions.
+- **`?state=error`** — offline badge, last image retained, plain human explanation, retry; stale values are not presented as current.
 
-The state control is a review aid, not shipping UI.
+State URLs are a review aid, not shipping UI.
 
 ## Review URLs (mock only)
 
@@ -66,14 +66,14 @@ Supported:
 
 All figures are internally consistent and anchored to **14 Dec 2026, 12:06 WIB** (the CCTV frame is 12:06:00). Not live API data.
 
-- Camera `atcs_balaikota_timur`, Simpang Balaikota View Timur, Jalan Kenari, `SEG-0137`.
-- Frame counts: 2 Mobil, 8 Motor, 0 Bus, 1 Truk (11 objects) — a frame snapshot, not hourly flow.
+- Place: Simpang Balaikota, Jalan Kenari (human names only).
+- Latest-image counts: 2 Mobil, 8 Motor, 0 Bus, 1 Truk (11 vehicles) — an image snapshot, not hourly flow.
 - Hourly flow: 1.284 kendaraan/jam; Mobil 612, Motor 498, Bus 58, Truk 116.
 - Total VKT: 448,6 km/jam (flow × 0.3494 km segment length).
 - CO₂: 1.345 g/min = 80,7 kg/jam.
 - Eight pollutants: CO₂, CO, NOx, TSP, SO₂, HC, CH₄, N₂O. The issue's PM2.5/PM10/VOC wording maps to TSP/HC in the real data model.
 - 24-hour peak: yesterday 17:00–18:00, 96,7 kg/jam CO₂.
-- Ledger: 168 rows for the default 7-day filter; 720 rows for 30 days.
+- History table: 168 rows for the default 7-day filter; 720 rows for 30 days.
 
 ## Files
 
@@ -91,4 +91,4 @@ All figures are internally consistent and anchored to **14 Dec 2026, 12:06 WIB**
 - CSV export builds the correct blob and triggers a browser download; headless browsers may block the actual file save. Test in a normal browser.
 - The location map is a self-contained schematic; production should use the existing basemap with a single fixed camera marker.
 - Charts are inline SVG for zero dependencies; production should use Recharts with the same tokens and accessible labels.
-- The prototype state control is for review only.
+- The state query parameters (`?state=`) are for review only.

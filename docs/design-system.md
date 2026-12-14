@@ -11,25 +11,31 @@ The mockup is the visual reference. This document is the implementation specific
 
 | Item | Value |
 |---|---|
-| Camera | `atcs_balaikota_timur` |
-| Name | Simpang Balaikota View Timur |
-| Road / segment | Jalan Kenari · `SEG-0137` |
-| Coordinates | 7.8014° S · 110.3671° E |
+| Place | Simpang Balaikota · Jalan Kenari |
+| Name | Simpang Balaikota |
+| Road | Jalan Kenari |
 | Time zone | WIB · UTC+7 |
 | Navigable views | Live Monitor · Emisi & Tren · Kendaraan · Riwayat |
-| Assistant | Bang Jo, docked/floating, single-camera context |
+| Assistant | Bang Jo, docked panel opened from the header button |
 | Vehicle classes | Mobil (car) · Motor (motorcycle) · Bus · Truk (truck) |
 | Pollutants | CO₂ · CO · NOx · TSP · SO₂ · HC · CH₄ · N₂O |
 | Time ranges | Terbaru · 1j · 3j · 12j · 24j · Kustom |
 | Not in scope | Settings page, corridor/segment pickers, multi-camera ranking, map-led navigation |
 
+Visual copy rules for the mockup:
+
+- Use human place names only: **Simpang Balaikota** and **Jalan Kenari**.
+- Do not show camera or segment codes, coordinates, technical status codes, frame-rate counters, or engineering identifiers.
+- No numbered nav/section labels, no decorative chips/badges, no uppercase micro-labels.
+- No prototype/preview panel in the sidebar; review states are opened with query parameters.
+
 Data semantics that must stay visible:
 
-- Live vehicle tiles are **objects counted in the latest frame**, not hourly volume. The UI must say so.
+- Live vehicle tiles are **vehicles counted in the latest image**, not hourly volume. The UI must say so.
 - Flow, composition, and VKT are **hourly aggregates** from periodic camera counts.
 - VKT = flow × segment length (0.3494 km), shown as `km/jam` (rate), not a distance total.
 - Emission values are **mass rates**: `g/min` and `kg/jam` for each pollutant. CO₂ is the headline, but all eight are present.
-- A live frame and an aggregate can have different freshness. Do not present stale aggregates as live values.
+- A live image and an aggregate can have different freshness. Do not present stale aggregates as live values.
 
 Recommended direction: **Option C — dual theme**. Dark is the default for low-light/control-room use; light is the daytime civic view selected via the header toggle. Theme follows `prefers-color-scheme` on first visit and is then user-owned.
 
@@ -50,8 +56,9 @@ Warm paper canvas, near-white content sheets, ink text, hairline rules, and a se
 - No purple gradients, glassmorphism, neon glows, giant radii, or floating blob illustrations.
 - No generic SaaS copy ("Welcome back", "Supercharge", "All systems operational").
 - One accent per surface. Data color is meaningful, never decorative.
-- Feed chrome is theme-invariant dark so overlays stay legible over any frame.
-- Every view uses the same card, chip, button, table, and chart primitives.
+- Feed chrome is theme-invariant dark so overlays stay legible over any image.
+- Every view uses the same card, button, table, and chart primitives.
+- Copy reads as a civic place dashboard: human place names, sentence-case labels, no code IDs, no numbered kickers, no decorative pill chips, no eyebrow uppercase, no prototype badges.
 
 ---
 
@@ -68,7 +75,7 @@ Canonical implementation names should stay close to the existing `globals.css` t
 | `--surface` | `#122b35` | `#fffdf9` | Cards, table rows |
 | `--surface-raised` | `#183742` | `#f7f5ee` | Controls, hover, skeleton |
 | `--surface-hover` | `#1c404b` | `#f1eee4` | Hover row/control |
-| `--surface-sunken` | `#0b2029` | `#eae7dc` | Chips, table header, inset tracks |
+| `--surface-sunken` | `#0b2029` | `#eae7dc` | Table header, inset tracks, secondary surfaces |
 | `--contour` (`--line`) | `#2b4650` | `#dcd8cc` | Hairline borders |
 | `--contour-strong` (`--line-strong`) | `#45616a` | `#b9b4a5` | Strong borders, table headers |
 | `--text-primary` (`--text`) | `#f2f7f5` | `#1a262a` | Primary text |
@@ -121,12 +128,12 @@ Soft variants are the same hue at 9–13% alpha, used for icon tiles and card ru
 
 | Status | Dot | Badge | Copy | When |
 |---|---|---|---|---|
-| Live | `--brand`, pulse 2.4s | `--brand-soft` | `Live` / `Live` | Frame age < 5s |
-| Connecting | `--warn`, pulse 1s | `--warn-soft` | `Menghubungkan` / `Connecting` | Initial socket or first frame pending |
-| Delayed | `--warn`, static | `--warn-soft` | `Tertunda 8 dtk` / `Delayed 8s` | 5s ≤ frame age ≤ 30s |
-| Offline | `--danger`, static | `--danger-soft` | `Terputus` / `Offline` | No frame > 30s, or feed error |
+| Live | `--brand`, pulse 2.4s | `--brand-soft` | `Langsung` / `Live` | Image age < 5s |
+| Connecting | `--warn`, pulse 1s | `--warn-soft` | `Menghubungkan` / `Connecting` | Initial connection or first image pending |
+| Delayed | `--warn`, static | `--warn-soft` | `Tertunda 8 dtk` / `Delayed 8s` | 5s ≤ image age ≤ 30s |
+| Offline | `--danger`, static | `--danger-soft` | `Terputus` / `Offline` | No image > 30s, or feed error |
 
-Always show the frame/last-update line beside the badge: `Frame terakhir 12.06.08 WIB` / `Last frame 12:06:08 WIB`. The badge is `role="status"` with `aria-live="polite"`; do not announce every clock tick. In production, distinguish feed freshness from aggregate freshness (an inline analytics notice is better than turning the whole header red).
+Always show the last-update line beside the badge: `Diperbarui 12.06 WIB` / `Updated 12:06 WIB` (no separate frame-rate counter). The badge is `role="status"` with `aria-live="polite"`; do not announce every clock tick. In production, distinguish feed freshness from aggregate freshness (an inline analytics notice is better than turning the whole header red).
 
 ### 3.5 Map and media chrome
 
@@ -141,7 +148,7 @@ The map is context, not navigation. The mock uses an inline schematic so it stay
 | `--map-label` | `#a3b8bd` | `#4e6266` |
 | `--chart-grid` | `#2b4650` | `#c9c3b4` |
 
-Media chrome is theme-invariant: scrim `rgba(2,9,12,.72)`, chip `rgba(4,14,18,.78)`, text `#f5fbf8`, muted `rgba(245,251,248,.66)`, overlay accent `#7dd3fc`, live dot `#4ade80`, offline `#f87171`. ROI is dashed sky; detection boxes are 1px sky with dark labels. Never tint the frame itself to match the theme.
+Media chrome is theme-invariant: scrim `rgba(2,9,12,.72)`, overlay badge `rgba(4,14,18,.78)`, text `#f5fbf8`, muted `rgba(245,251,248,.66)`, overlay accent `#7dd3fc`, live dot `#4ade80`, offline `#f87171`. The monitored area is dashed sky; detection boxes are 1px sky with dark labels. Never tint the image itself to match the theme. Overlay copy uses human wording: `Area pantau: jalur selatan` / `Monitored area: southbound lane`, `Gambar 12.06.00 WIB` / `Image 12:06:00 WIB`.
 
 ### 3.6 Typography
 
@@ -162,19 +169,19 @@ The light serif display is a deliberate civic/editorial signal; card titles, con
 | Camera name | 12px / 1.3 | 650 |
 | Body / meta | 12–13px / 1.5 | 400–550 |
 | Chat message | 11px / 1.55 | 400 |
-| Table | 10px; header 8px uppercase | 400 / 750 |
-| Micro-label | 8–9.5px uppercase, tracking `.10–.15em` | 700 |
+| Table | 10px; header 8px, sentence case | 400 / 750 |
+| Micro-label | 8–9.5px, sentence case, tracking `.02em` | 700 |
 | Chart axis | 9px | 400 |
 | Numeric KPI | 23–34px, tabular | 650 |
-| Button / chip | 9–11px | 600–750 |
+| Button / control | 9–11px | 600–750 |
 
-Keep functional labels at 9px or above; dense desktop table headers may use 8–8.5px when the values themselves are larger and the table scrolls inside its card. The map and decorative micro-labels may stay smaller. Keep the existing section-title scale in `Analytics` components but align the weight and tracking with this table.
+Do not use `text-transform: uppercase` anywhere. Titles stay as written ("Live Monitor", "Emisi & Tren"); labels, table headers, vehicle names, pollutant names, KPI labels, chat labels, status and footer copy use normal sentence case with restrained tracking. Keep functional labels at 9px or above; dense desktop table headers may use 8–8.5px when the values themselves are larger and the table scrolls inside its card. The map labels may stay smaller. Keep the existing section-title scale in `Analytics` components but align the weight and tracking with this table.
 
 ### 3.7 Space, shape, elevation
 
 - Base unit: **4px**. Common gaps: 4, 8, 10, 12, 14, 16, 24.
 - Page padding: 24px desktop, 14px phone. Sidebar 224px. Chat panel 402px.
-- Card radius **8px**, control radius **6px**, chip/badge radius **4px**. Never pill cards; only the FAB and status dots are round.
+- Card radius **8px**, control radius **6px**, status badge radius **4px**. Never pill cards; only status dots are round. Decorative pill chips are not used; counts and metadata beside titles are plain muted text (`.meta-plain`).
 - Borders are **1px** hairlines, not 2px frames. The feed uses its own thin chrome.
 - Control height: 34px desktop, 36px phone, 44px for primary mobile actions.
 - Shadows only for floating surfaces: dark `0 14px 36px rgba(1,9,13,.30)`; light `0 1px 2px rgba(26,38,42,.04), 0 8px 24px rgba(26,38,42,.045)`. No glow.
@@ -189,7 +196,7 @@ Keep functional labels at 9px or above; dense desktop table headers may use 8–
 | ≤1180px | Live grid becomes one column; rail becomes 3 columns; chart cards full width |
 | ≤1020px | Sidebar becomes a drawer; content full width; header keeps toggles |
 | ≤900px | Pollutant cards 2-col; vehicle KPIs 2-col; composition/peak stack |
-| ≤760px | Header wraps to two rows; camera identity on row 2; feed meta 2×2; map stacks; toolbar wraps; chat full width; content bottom padding 86px for FAB |
+| ≤760px | Header wraps to two rows; camera identity on row 2; feed meta 2×2; map stacks; toolbar wraps; chat full width; content bottom padding 86px |
 | ≤620px | Page title 24px; pollutant cards 2-col; vehicle KPIs 2-col; hide extra detection labels; hide secondary feed location; 44px touch controls |
 
 Tables never widen the page: keep `.table-scroll` with an internal horizontal scroll and a minimum table width (~740px). Verified at 1440×1000 and 390×844 with no document-level horizontal overflow.
@@ -214,7 +221,7 @@ Implementation notes: put the boot script in the Next root layout `<head>`; add 
 ### Language scope
 
 - All copy, labels, placeholder text, ARIA labels, chart axis labels, number/date formats, units, CSV headers, CSV filename, and Bang Jo answers switch.
-- Invariants: camera slug, `CAM-0137`, `SEG-0137`, pollutant chemical labels, `atcs_balaikota_timur`, numerals for IDs.
+- Invariants: human place names `Simpang Balaikota` and `Jalan Kenari`, pollutant chemical labels (CO₂, CO, NOx, TSP, SO₂, HC, CH₄, N₂O). No camera slugs, segment codes, or coordinates are shown.
 - The language toggle is independent of theme. Changing language must not re-fetch telemetry; re-render only.
 - Bang Jo must answer in the selected language. The backend prompt/context must include the language, and stored conversation messages must be re-rendered in the current language for canned/suggested text (free-typed user text stays as typed).
 
@@ -237,23 +244,23 @@ Use `Intl.NumberFormat`/`Intl.DateTimeFormat`, not manual string replacement. Ke
 
 ## 5. Status, freshness, and honest states
 
-The mock exposes a review-only state control (sidebar footer): **Live / Loading / Empty / Error**. Production must implement the same content treatments, with `Delayed` added from the freshness rule.
+The mock exposes review states through query parameters (`?state=live|loading|empty|error`), not through a sidebar panel. Production must implement the same content treatments, with `Delayed` added from the freshness rule.
 
 | State | Feed | Data panels | Copy / action |
 |---|---|---|---|
-| Live | Last frame, overlays, 12 fps | Current values | Normal; no banner |
-| Loading | Connecting overlay, spinner, previous frame dimmed | Skeletons, dashes, `aria-busy` | "Menyinkronkan umpan kamera"; no fake values |
-| Empty | Frame live, ROI visible, detections hidden, "no vehicles in ROI" chip | No zero-filled cards; an explicit empty explanation and a "expand to 24h" action | "Frame terpantau, tanpa deteksi" |
-| Delayed | Last frame with age; overlays optional | Values dimmed / timestamped; no "current" claim | "Tertunda 8 dtk"; refresh action |
-| Error | Last frame retained, offline scrim, diagnostic code | Error card, retry, export/delete disabled | "Umpan kamera terputus"; no stale values as current |
+| Live | Latest image, overlays | Current values | Normal; no banner |
+| Loading | Connecting overlay, spinner, previous image dimmed | Skeletons, dashes, `aria-busy` | "Menyinkronkan umpan kamera"; no fake values |
+| Empty | Image live, monitored area visible, detections hidden, "no vehicles in monitored area" message | No zero-filled cards; an explicit empty explanation and a "expand to 24h" action | "Gambar terpantau, tanpa deteksi" |
+| Delayed | Latest image with age; overlays optional | Values dimmed / timestamped; no "current" claim | "Tertunda 8 dtk"; refresh action |
+| Error | Latest image retained, offline scrim, plain human error explanation (no diagnostic code) | Error card, retry, export/delete disabled | "Umpan kamera terputus"; no stale values as current |
 
 Rules:
 
 - Do not render `0` for a missing observation. Use an em dash and a reason. Zeros are valid only when the camera truly counted zero.
-- Keep the last frame visible during an outage, clearly labelled with its age.
+- Keep the last image visible during an outage, clearly labelled with its age.
 - Exports and destructive actions are disabled while the history source is unavailable.
 - The empty/error states must not silently fall back to another camera or segment.
-- The demo control is a development/review affordance; gate it behind a non-production flag or remove it from shipping UI.
+- State panels include a recovery action (`Tampilkan data terakhir` / `Coba lagi`); no developer state switcher ships in the UI.
 
 ---
 
@@ -261,50 +268,53 @@ Rules:
 
 ### Shell
 
-- **Sidebar (224px)**: brand, active camera card (`atcs_balaikota_timur`, `SEG-0137`, Jl. Kenari), 4 nav items with numerals and icons, review-state tray, one-line note. Mobile: fixed drawer with scrim, close button, Escape, focus return.
-- **Header (64px)**: current view title/eyebrow; camera identity + SEG chip + status badge + last frame; theme and language toggles; Bang Jo trigger. Mobile: two rows; camera identity moves below the title; labels hide, ARIA labels remain.
-- **Content**: page intro (eyebrow, display title, 12–13px meta, a context chip), then view sections. Footer: prototype/data note and build tag.
+- **Sidebar (224px)**: brand ("EcoTraffic GIS" + "Simpang Balaikota"), active camera card (Simpang Balaikota, Jalan Kenari), 4 nav items with icons only (no numbered keys), no review-state tray and no prototype note. Mobile: fixed drawer with scrim, close button, Escape, focus return.
+- **Header (64px)**: current view title and sentence-case eyebrow; camera identity ("Simpang Balaikota") + status badge ("Langsung"/"Live") + `· Diperbarui 12.06 WIB`; theme and language toggles; Bang Jo trigger. Mobile: two rows; camera identity moves below the title; labels hide, ARIA labels remain.
+- **Content**: page intro (sentence-case eyebrow, display title, 12–13px human meta line; no context chips), then view sections. Footer: plain place line (`Simpang Balaikota · Jalan Kenari`) and time-zone line (`Waktu Indonesia Barat · 12.06 WIB`). No prototype notes or build tags.
 
 ### Live Monitor
 
-1. **Hero feed card** — `CAM-0137` + slug, ROI/overlay, pause, fullscreen. 16:9. Top-left live pill, top-right controls, bottom frame time and road direction. Overlays: dashed sky ROI polygon, sky detection boxes with class dot/name/confidence, bottom-left frame time, cluster-safe labels. The live pill is emerald; connecting amber; offline red. Paused dims the frame and shows `DIJEDA`.
+1. **Hero feed card** — overlay/pause/fullscreen controls only (no camera code or slug in the feed header). 16:9. Top-left live badge, top-right controls, bottom image time and road direction. Overlays: dashed sky monitored-area polygon labelled `Area pantau: jalur selatan`, sky detection boxes with class dot/name/confidence, bottom-left `Gambar 12.06.00 WIB`, cluster-safe labels. The live badge is emerald; connecting amber; offline red. Paused dims the image and shows `Dijeda`.
 2. **Metric strip** — flow, speed, occupancy, latency; 4 cells; 2×2 on phone. Values are dashes outside Live.
-3. **Location context** — compact schematic map with one pin, `SEG-0137` highlight, `CAM 0137`, north arrow, scale bar; info column: segment, coordinates, camera heading, time zone, note. Production: reuse the app's basemap at a fixed camera location, theme-aware, no controls/legend.
-4. **Right rail** — detected vehicles (2×2 tiles, frame counts + share, "frame not hourly volume" note); current emissions (CO₂ headline + seven-row table with g/min and kg/h); rolling CO₂ chart (30 min, 2.5-min samples, average/peak). On ≤1180 the rail becomes 3 columns below the feed.
+3. **Location context** — compact schematic map that fills the card width, with one pin, road highlight, `SIMPANG BALAIKOTA` / `JL. KENARI` / `YOGYAKARTA` labels, north arrow, scale bar; no camera/segment codes and no metadata column. Card title `Konteks lokasi`, meta `Simpang Balaikota · Jalan Kenari`. Production: reuse the app's basemap at a fixed camera location, theme-aware, no controls/legend.
+4. **Right rail** — detected vehicles (2×2 tiles with counts and plain-text count beside the title, "gambar terakhir, bukan volume per jam" / "last image, not hourly volume" note; no percentage-of-frame sub-line); current emissions (CO₂ headline + seven-row table with g/min and kg/h); rolling CO₂ chart (30 min, 2.5-min samples, average/peak). On ≤1180 the rail becomes 3 columns below the feed.
 
 ### Time range (shared by Emisi and Kendaraan)
 
-Terbaru / 1j / 3j / 12j / 24j / Kustom. `Kustom` opens an anchored popover with start/end `datetime-local` inputs, an apply action, and an inline validation message (end after start, maximum 31 days). After apply, show the selected window as a compact chip next to the range bar and keep the range group's selected state on `Kustom`. The mockup shows the applied-sample chip (`Hari ini · 08.00–12.06`) rather than the full picker. Changing the range refetches analytics and re-renders charts; it never changes the camera or segment.
+Terbaru / 1j / 3j / 12j / 24j / Kustom. `Kustom` opens an anchored popover with start/end `datetime-local` inputs, an apply action, and an inline validation message (end after start, maximum 31 days). After apply, show the selected window as plain muted text next to the range bar and keep the range group's selected state on `Kustom`. The mockup shows the applied-sample text (`Hari ini · 08.00–12.06`) rather than the full picker. Changing the range refetches analytics and re-renders charts; it never changes the camera or segment.
 
 ### Emisi & Tren
 
+- Page meta: short human line ("Delapan polutan di Jalan Kenari"); no folio chips.
 - Range toolbar: Terbaru / 1j / 3j / 12j / 24j / Kustom + WIB + refresh.
 - Eight pollutant cards: color dot, label, delta vs previous hour, g/min headline, kg/jam secondary. CO₂ is the visually featured card; do not hide the other seven.
-- Trend card: preset group **Utama**, **Gas rumah kaca**, **Semua**; eight series chips; auto log scale when the current value ratio exceeds 30; scale chip; window chip; measure band (resolution, series points, samples, estimated).
+- Trend card: preset group **Utama**, **Gas rumah kaca**, **Semua**; eight series toggle buttons (plain controls, not pill chips); auto log scale when the current value ratio exceeds 30; scale and window shown as plain muted text; measure band (resolution, series points, samples, estimated).
 - Composition card: linear mass band + two-column exact list with kg/h and share. Explain that the linear band makes trace pollutants thin; CO₂ is ~96.5% of mass.
 - Peak card: highest hourly CO₂ window, value, % above 24h mean, 24 mini bars with the peak highlighted, peak flow. No top-corridor content.
 
 ### Kendaraan
 
+- Page meta: short human line ("Arus, VKT, dan komposisi kendaraan di Jalan Kenari"); no folio chips.
 - Range toolbar.
-- Two headline KPI cards: total flow (`kend/jam`) and total VKT (`km/jam`), compared with the 06:00–21:00 mean.
+- Two headline KPI cards: total flow (`kend/jam`) and total VKT (`km/jam`), compared with the 06:00–21:00 mean. No segment-code or segment-length chips on the KPI headers.
 - Four class cards: flow, VKT, share. Use class color as a 2px inset rule, not a large fill.
-- Composition card: stacked flow bar + list per class.
+- Composition card: stacked flow bar + list per class; no unit chip.
 - Share card: donut (56r, 15 stroke, small gaps) with center total and accessible legend.
 - Hourly trend: stacked bars 06:00–21:00, four classes, y grid, class-colored segments, `<title>` per bar; method note.
 - No per-segment ranking table.
 
 ### Riwayat
 
-- Filter chips: Hari ini / 7 hari / 30 hari / Kustom; active applied-window chip; CSV export and bulk delete in the toolbar.
-- Ledger columns: Waktu, Arus, Komposisi (mini stacked bar + four numbers), VKT, CO₂, Total emisi. Sort Waktu/Arus/CO₂ with `aria-sort`; page size 8; count `1–8 dari 168 baris`.
+- Page meta: short human line ("Catatan per jam di Jalan Kenari"); no folio chips.
+- Filter buttons: Hari ini / 7 hari / 30 hari / Kustom; active applied-window shown as plain muted text; CSV export and bulk delete in the toolbar.
+- Table card title: "Catatan per jam" (not "Ledger"), with sortable columns Waktu, Arus, Komposisi (mini stacked bar + four numbers), VKT, CO₂, Total emisi. Sort Waktu/Arus/CO₂ with `aria-sort`; page size 8; count `1–8 dari 168 baris`.
 - Row selection with a labelled checkbox; select-all with indeterminate; delete button shows the count; deletions use an undo toast (5s) and never hide the previous count. Export uses the filtered set, not only the visible page.
-- Single-camera only: no camera/segment column, no cross-segment totals.
+- Single-camera only: no camera/segment column, no cross-segment totals. CSV filename uses the human place name (`ecotraffic-simpang-balaikota-…`).
 
 ### Bang Jo
 
-- Docked 402px panel on desktop (no backdrop; page remains visible), full-width sheet on mobile with a backdrop. Header: spiral mark, name, "camera assistant · SEG-0137", close. Context chip pinned to the camera. Quick questions above the composer. Messages: assistant surface, user emerald-soft, 11px, figures row for the summary, source line (`1-hour aggregate · SEG-0137`), composer with Enter to send / Shift+Enter newline, note that answers are samples.
-- Answers cite the selected window and camera, separate observation from inference, and respond in the selected language. Do not answer for other cameras or corridors.
+- Opened from the header Bang Jo button (no floating FAB); docked 402px panel on desktop (no backdrop; page remains visible), full-width sheet on mobile with a backdrop. Header: spiral mark, name, "Asisten Simpang Balaikota", close. Context line is plain text: "Simpang Balaikota · Jalan Kenari". Quick questions (plain text buttons) above the composer. Messages: assistant surface, user emerald-soft, 11px, figures row for the summary, source line (`Sumber: agregat 1 jam · Simpang Balaikota`), composer with Enter to send / Shift+Enter newline, note that figures follow the data on screen.
+- Answers cite the selected window and place, separate observation from inference, and respond in the selected language. Do not answer for other cameras or corridors.
 
 ---
 
@@ -316,16 +326,16 @@ Implementation should reuse Recharts and `components/charts/theme.tsx`, using CS
 - Axes: 9px `--muted`; no axis lines; x labels thinned (3–5 on phone, 5–6 desktop) with the first/last aligned inside.
 - Line: 2px, round caps, no dots except the last point (3px ring in the series color); area fill 9% for single-series rolling charts.
 - Tooltip: surface-sunken, 1px strong contour, 4px radius, 9px type, label + colored row + tabular value + unit. Tooltip is supplementary; the accessible name/summary must stand alone.
-- Log scale: only when needed (current max/min ratio > 30); show a visible `Skala log` chip; ensure no zeros; use 10^k ticks. Presets:
+- Log scale: only when needed (current max/min ratio > 30); show a visible `Skala log` plain muted label; ensure no zeros; use 10^k ticks. Presets:
   - Utama: CO, NOx, TSP, HC (linear).
   - Gas rumah kaca: CO₂, CH₄, N₂O (log).
   - Semua: all eight (log).
-- Series chips: always show all eight; unselected are 45% opacity; selected use surface-raised. Preset buttons are a separate segmented control.
+- Series toggles: always show all eight; unselected are 45% opacity; selected use surface-raised. Preset buttons are a separate segmented control.
 - Bar chart: stacked, 4px gaps, 1px separators in surface color, no 3D; y ticks 0/25/50/75/100%; per-bar `<title>` includes hour + each class.
 - Donut: 168×168, radius 56, stroke 15, 2px gaps, center total + unit; the legend list is the accessible source of truth.
 - Peak spark bars: 24 one-per-hour bars, 8–50px, active bar amber, title per bar, axis labels 00/06/12/18/23.
 - Empty: chart frame with a one-line explanation and a relevant action (e.g., expand to 24h). Loading: skeleton with the same height; never leave an empty white hole. Error: inline retry, not a toast only.
-- Charts are `role="img"` with `aria-label` and `<title>/<desc>`; ledger/composition lists provide the exact numbers. Do not make chart tooltips the only path to data.
+- Charts are `role="img"` with `aria-label` and `<title>/<desc>`; table/composition lists provide the exact numbers. Do not make chart tooltips the only path to data.
 
 ---
 
@@ -352,10 +362,10 @@ Implementation should reuse Recharts and `components/charts/theme.tsx`, using CS
 | Mock surface | Existing file(s) | Implementation action |
 |---|---|---|
 | App shell, grid, view switching | `Dashboard/DashboardShell.tsx`, `app/layout.tsx`, `app/page.tsx` | Reduce to 4 views; remove map-first layout; mount theme/lang provider; keep `BrowserTelemetry` only if it serves camera status |
-| Sidebar + camera context | `Dashboard/Sidebar.tsx` | Remove map/segment nav assumptions; add camera card (`atcs_balaikota_timur`, SEG-0137); keep collapse; add drawer behavior |
-| Header / camera identity / status / toggles | `Dashboard/TopHeader.tsx`, `Panel/VideoFeed.tsx` | New camera identity, stream badge, last-frame line, `ThemeToggle`, `LanguageToggle`, Bang Jo trigger; keep 1s clock but not for every status announcement |
-| Live feed, ROI, pause/fullscreen | `Panel/VideoFeed.tsx`, `services/mjpeg.ts`, `Panel/SegmentPanel.tsx` | Hero 16:9 feed; overlay layer; pause/fullscreen; status overlays; remove camera picker/segment selection |
-| Live vehicle tiles | `Panel/VehicleCount.tsx` | 2×2 class tiles with frame share; keep the "frame, not hourly volume" note; format via locale |
+| Sidebar + camera context | `Dashboard/Sidebar.tsx` | Remove map/segment nav assumptions and numbered keys; add plain camera card (Simpang Balaikota, Jalan Kenari); keep collapse; add drawer behavior |
+| Header / camera identity / status / toggles | `Dashboard/TopHeader.tsx`, `Panel/VideoFeed.tsx` | New camera identity, stream badge ("Langsung"/"Live"), `Diperbarui 12.06 WIB` line, `ThemeToggle`, `LanguageToggle`, Bang Jo trigger; keep 1s clock but not for every status announcement |
+| Live feed, monitored area, pause/fullscreen | `Panel/VideoFeed.tsx`, `services/mjpeg.ts`, `Panel/SegmentPanel.tsx` | Hero 16:9 feed; overlay layer; pause/fullscreen; status overlays; remove camera picker/segment selection and camera codes |
+| Live vehicle tiles | `Panel/VehicleCount.tsx` | 2×2 class tiles with counts only; keep the "gambar terakhir, not hourly volume" note; format via locale |
 | Current 8 pollutants | `Panel/EmissionStats.tsx`, `constants/emissions.ts` | CO₂ headline + 7-row table with g/min + kg/h; keep all eight; map definition colors to `--c-*` |
 | Rolling emission chart | `Panel/EmissionChart.tsx` | One CO₂ 30-min rolling line; fixed 2.5-min samples; average/peak; no eight-series toggle in the rail (move to Emisi) |
 | Location context map | `Map/MapView.tsx`, `Map/MapControlDeck.tsx`, `Map/MapLegend.tsx`, `utils/basemap.ts`, `constants/mapColors.ts` | Replace multi-camera map view with a compact single-pin context; remove controls/legend/segment selection; add light basemap/tokens or keep the schematic |
@@ -377,10 +387,10 @@ Existing Tailwind v4 classes already reference CSS variables (`bg-(--surface)`, 
 
 - Default language Indonesian; English is a peer, not a translation afterthought. Use the same information order and density.
 - Tone: factual, civic, terse. Name the object and the window. Avoid marketing adjectives and "AI magic" language.
-- Keep the exact camera/segment identifiers untranslated.
+- Use human place names only ("Simpang Balaikota", "Jalan Kenari"); never surface camera slugs, segment codes, coordinates, protocol errors, retry counters, or frame-rate numbers. No uppercase micro-labels and no decorative chips.
 - Percent deltas carry a sign and a comparison label; do not print a delta without saying "vs jam lalu" / "vs previous hour" in the accessible text or adjacent metadata.
 - Never print "N/A" for a field that is still computing; use a dash and a state reason. Never print zero for absent data.
-- Bang Jo: answer with figure + window + camera; separate observation from inference; if data is unavailable, say so and point to the state.
+- Bang Jo: answer with figure + window + place; separate observation from inference; if data is unavailable, say so and point to the state.
 - CSV header and filename are localized; numbers use dot decimals in CSV for machine use, while the UI uses locale formatting.
 - "VKT" stays as the term; the English subtitle may say "vehicle-kilometres per hour". Explain the segment length once.
 
@@ -388,31 +398,37 @@ Existing Tailwind v4 classes already reference CSS variables (`bg-(--surface)`, 
 
 ## 11. Reviewing the mockup
 
-Open `docs/mockups/index.html` directly (no server, no network). The sidebar footer has the **Prototype state** control: Live / Memuat / Kosong / Galat.
+Open `docs/mockups/index.html` directly (no server, no network). There is no prototype state panel; review states are opened with query parameters (`?state=loading`, `?state=empty`, `?state=error`), and recovery buttons inside the state panels return to live data.
 
 Recommended review matrix:
 
 | View | Dark | Light | Notes |
 |---|---|---|---|
-| Live Monitor | ✓ default | ✓ | Check feed legibility, ROI, 8 pollutants, rolling chart, map |
+| Live Monitor | ✓ default | ✓ | Check feed legibility, monitored area, 8 pollutants, rolling chart, full-width map |
 | Emisi & Tren | ✓ | ✓ | Check range, presets, log scale, composition, peak |
 | Kendaraan | ✓ | ✓ | Check total + class KPIs, composition/share, hourly bars |
 | Riwayat | ✓ | ✓ | Sort columns, paginate, select, bulk delete/undo, CSV |
-| Bang Jo | ✓ | ✓ | Open via header/FAB; switch ID/EN while open; quick chips |
+| Bang Jo | ✓ | ✓ | Open via header button; switch ID/EN while open; quick questions |
 | States | ✓ | ✓ | Loading, empty, error on Live and one analysis view |
 | Mobile | ✓ 390×844 | ✓ | Sidebar drawer, stacked cards, 2×2 feed meta, chat sheet |
 
 Review URLs (mock only, not persisted): `?theme=light&lang=en&view=emisi&state=empty&chat=1&range=24h`. Supported: `theme=dark|light`, `lang=id|en`, `view=live|emisi|kendaraan|riwayat`, `state=live|loading|empty|error`, `chat=1`, `range=newest|1h|3h|12h|24h|custom`.
 
+State URLs for review:
+
+- `index.html?state=loading` — connecting badge, syncing overlay, skeletons, dashes, export/delete disabled.
+- `index.html?state=empty` — image live, no detections, empty explanation and recovery action.
+- `index.html?state=error` — offline badge, last image retained, plain explanation, retry action.
+
 Known mock limitations:
 
-- Data is static sample data anchored at **14 Dec 2026 12:06 WIB**; the CCTV frame timestamp is 12:06:00 and is embedded as a data URI.
-- `Kustom` applies a sample 08:00–12:06 window and shows the applied-window chip; a production date-time picker is specified above but not built.
+- Data is static sample data anchored at **14 Dec 2026 12:06 WIB**; the image timestamp is 12:06:00 and the CCTV image is embedded as a data URI.
+- `Kustom` applies a sample 08:00–12:06 window and shows the applied-window text; a production date-time picker is specified above but not built.
 - Bang Jo is canned; no model or vector search call is made.
 - CSV export builds the correct current-filter blob (169 lines in the default 7-day view) and triggers a download; headless browsers may block the actual save. Verify in a normal browser.
 - The location map is a schematic, not a tile service; production should use the existing basemap with a single fixed camera.
 - The mockup's charts are inline SVG; production should use Recharts with the same tokens and access rules.
-- The state control is a review aid, not shipping UI.
+- The state query parameters are a review aid, not shipping UI.
 
 Acceptance mapping:
 

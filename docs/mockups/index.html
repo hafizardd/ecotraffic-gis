@@ -225,23 +225,15 @@ a { color: var(--select); }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 .mono { font-family: var(--font-code); }
 .eyebrow {
-  font-size: 9.5px; font-weight: 700; letter-spacing: 0.15em;
-  text-transform: uppercase; color: var(--muted);
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--muted);
 }
-.chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 20px;
-  padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-chip);
-  background: var(--surface-sunken); color: var(--muted);
-  font-size: 9px; font-weight: 700; letter-spacing: 0.07em;
-  text-transform: uppercase; white-space: nowrap;
+.meta-plain {
+  font-size: 9.5px; font-weight: 600; color: var(--muted); white-space: nowrap;
 }
-.chip--brand { color: var(--brand-strong); border-color: transparent; background: var(--brand-soft); }
-.chip--select { color: var(--select); border-color: transparent; background: var(--select-soft); }
-.chip--warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
 .dot {
   width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 auto;
 }
-.rule-mark { width: 20px; height: 2px; background: var(--brand); flex: 0 0 auto; }
 .icon { width: 18px; height: 18px; flex: 0 0 auto; }
 .icon-sm { width: 15px; height: 15px; flex: 0 0 auto; }
 
@@ -273,7 +265,7 @@ a { color: var(--select); }
   font-family: var(--font-display); font-size: 13px; font-weight: 700;
   letter-spacing: 0.01em; white-space: nowrap;
 }
-.brand-copy span { font-size: 8.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.brand-copy span { font-size: 8.5px; letter-spacing: 0.02em; color: var(--muted); }
 .sidebar-close {
   display: none; margin-left: auto; width: 36px; height: 36px;
   border: 1px solid var(--line); border-radius: var(--radius-control);
@@ -290,12 +282,9 @@ a { color: var(--select); }
   display: block; margin-top: 6px; font-size: 12px; font-weight: 650;
   line-height: 1.3; letter-spacing: -0.005em;
 }
-.camera-card .slug {
-  margin-top: 4px; font-family: var(--font-code); font-size: 9px;
-  color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.camera-card .camera-road {
+  margin-top: 4px; font-size: 10.5px; color: var(--muted);
 }
-.camera-card .camera-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.camera-card .camera-tags .chip { height: 18px; font-size: 8px; }
 .nav-group { padding: 2px 12px 0; }
 .nav-group > .eyebrow { padding: 0 10px 6px; font-size: 8.5px; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
@@ -319,43 +308,7 @@ a { color: var(--select); }
   content: ""; position: absolute; left: 0; top: 8px; bottom: 8px;
   width: 2px; border-radius: 2px; background: var(--brand);
 }
-.nav-key {
-  margin-left: auto; font-family: var(--font-code); font-size: 8.5px;
-  color: var(--muted); letter-spacing: 0.05em;
-}
-.nav-btn[aria-current="page"] .nav-key { color: var(--brand); }
 .sidebar-spacer { flex: 1 1 auto; min-height: 12px; }
-.sidebar-foot { border-top: 1px solid var(--line); padding: 10px 12px 4px; }
-.demo-box {
-  border: 1px solid var(--line); border-radius: var(--radius-control);
-  background: var(--surface-sunken); padding: 8px;
-}
-.demo-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 6px; margin-bottom: 6px;
-}
-.demo-head .eyebrow { font-size: 8px; }
-.demo-head .chip { height: 16px; font-size: 7.5px; color: var(--text-2); }
-.demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.demo-btn {
-  display: flex; align-items: center; gap: 5px;
-  height: 26px; padding: 0 6px; border: 1px solid transparent;
-  border-radius: 4px; background: transparent; color: var(--muted);
-  font-size: 9px; font-weight: 600; letter-spacing: 0.02em;
-}
-.demo-btn .dot { width: 5px; height: 5px; }
-.demo-btn:hover { background: var(--surface); color: var(--text-2); }
-.demo-btn[aria-pressed="true"] {
-  background: var(--surface); border-color: var(--line-strong); color: var(--text);
-}
-.demo-btn[data-state="live"] .dot { color: var(--brand); }
-.demo-btn[data-state="loading"] .dot { color: var(--warn); }
-.demo-btn[data-state="empty"] .dot { color: var(--muted); }
-.demo-btn[data-state="error"] .dot { color: var(--danger); }
-.sidebar-note {
-  padding: 8px 4px 10px; font-size: 8.5px; line-height: 1.45;
-  color: var(--muted); letter-spacing: 0.015em;
-}
 
 /* ---------- Main / header ---------- */
 .main { min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
@@ -394,7 +347,6 @@ a { color: var(--select); }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; font-weight: 650; letter-spacing: -0.005em;
 }
-.camera-id-top .chip { flex: 0 0 auto; height: 18px; font-size: 8px; }
 .camera-id-sub {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   margin-top: 3px; font-size: 9.5px; color: var(--muted);
@@ -403,8 +355,8 @@ a { color: var(--select); }
 .status-badge {
   display: inline-flex; align-items: center; gap: 5px;
   height: 20px; padding: 0 7px; border-radius: var(--radius-chip);
-  font-size: 8.5px; font-weight: 750; letter-spacing: 0.1em;
-  text-transform: uppercase; white-space: nowrap;
+  font-size: 8.5px; font-weight: 750; letter-spacing: 0.02em;
+  white-space: nowrap;
   border: 1px solid transparent;
 }
 .status-badge .dot { width: 5px; height: 5px; }
@@ -456,9 +408,7 @@ a { color: var(--select); }
 }
 [data-theme="light"] .page-intro h1 { letter-spacing: -0.01em; font-weight: 600; }
 .page-meta { max-width: 68ch; font-size: 12px; line-height: 1.5; color: var(--text-2); }
-.intro-side { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding-bottom: 2px; }
-.intro-side .chip { height: 22px; font-size: 8.5px; }
-.intro-side .meta-line { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
 
 /* ---------- Buttons / toolbar ---------- */
 .btn {
@@ -510,8 +460,8 @@ a { color: var(--select); }
 }
 .toolbar-label {
   display: flex; align-items: center; gap: 6px;
-  font-size: 9px; font-weight: 700; letter-spacing: 0.11em;
-  text-transform: uppercase; color: var(--muted);
+  font-size: 9px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--muted);
 }
 .toolbar-spacer { flex: 1 1 auto; }
 .toolbar-note { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
@@ -534,11 +484,6 @@ a { color: var(--select); }
   border-bottom: 1px solid var(--line);
 }
 .card-head-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.card-kicker {
-  display: flex; align-items: center; gap: 7px;
-  font-size: 8.5px; font-weight: 700; letter-spacing: 0.13em;
-  text-transform: uppercase; color: var(--muted);
-}
 .card-title { font-size: 12.5px; font-weight: 650; letter-spacing: 0.002em; }
 .card-meta { font-size: 9.5px; color: var(--muted); line-height: 1.4; }
 .card-aside { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
@@ -559,12 +504,7 @@ a { color: var(--select); }
   gap: 10px; padding: 8px 10px;
   border-bottom: 1px solid var(--line); background: var(--surface-sunken);
 }
-.feed-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.feed-top-left .code {
-  font-family: var(--font-code); font-size: 9px; color: var(--text-2);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.feed-controls { display: flex; align-items: center; gap: 4px; }
+.feed-controls { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .feed-ctl {
   width: 28px; height: 28px; display: grid; place-items: center;
   border: 1px solid var(--line); border-radius: 4px;
@@ -596,10 +536,9 @@ a { color: var(--select); }
   display: inline-flex; align-items: center; gap: 6px; height: 22px;
   padding: 0 8px; border-radius: 3px;
   background: var(--media-chip); border: 1px solid var(--media-border);
-  font-size: 8.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  font-size: 8.5px; font-weight: 800; letter-spacing: 0.04em;
 }
 .feed-live .dot { color: var(--media-good); width: 5px; height: 5px; animation: pulse 2.4s ease-in-out infinite; }
-.feed-live .thin { color: var(--media-dim); font-weight: 600; letter-spacing: 0.04em; }
 .feed-live[data-label="connecting"] .dot { color: var(--warn); animation: pulse 1s ease-in-out infinite; }
 .feed-live[data-label="offline"] .dot { color: var(--media-bad); animation: none; }
 .feed-tools { display: flex; gap: 4px; }
@@ -615,12 +554,11 @@ a { color: var(--select); }
   position: absolute; left: 10px; right: 10px; bottom: 8px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   color: var(--media-ink); z-index: 4; font-size: 8px;
-  letter-spacing: 0.06em; text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .f-media .f-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .f-media b { font-weight: 700; color: var(--media-ink); }
 .f-media span { color: var(--media-dim); }
-.f-media .f-code { font-family: var(--font-code); text-transform: none; letter-spacing: 0; }
 .roi-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
 .roi-poly { fill: rgba(125, 211, 252, 0.055); stroke: var(--media-accent); stroke-width: 1.4; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .roi-tag {
@@ -628,7 +566,7 @@ a { color: var(--select); }
   height: 20px; padding: 0 6px; border-radius: 3px;
   background: var(--media-chip); color: var(--media-accent);
   border: 1px solid rgba(125, 211, 252, 0.45);
-  font-size: 7.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase;
+  font-size: 7.5px; font-weight: 750; letter-spacing: 0.02em;
   pointer-events: none;
 }
 .det {
@@ -648,7 +586,7 @@ a { color: var(--select); }
   height: 15px; padding: 0 4px; white-space: nowrap;
   background: var(--media-chip); color: #f5fbf8;
   border-radius: 2px; font-size: 6.5px; font-weight: 700;
-  letter-spacing: 0.05em; text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .det-label .dot { width: 4px; height: 4px; color: var(--vcolor); }
 .stream-layer {
@@ -684,7 +622,7 @@ a { color: var(--select); }
 }
 .fs-cell { padding: 9px 12px 10px; border-right: 1px solid var(--line); min-width: 0; }
 .fs-cell:last-child { border-right: 0; }
-.fs-label { display: flex; align-items: center; gap: 5px; font-size: 8px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.fs-label { display: flex; align-items: center; gap: 5px; font-size: 8px; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); white-space: nowrap; }
 .fs-value { margin-top: 2px; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
 .fs-value small { margin-left: 3px; font-size: 8.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .is-stale .fs-value, .is-stale .veh-value, .is-stale .poll-value { color: var(--muted); }
@@ -705,9 +643,8 @@ a { color: var(--select); }
   border-radius: 4px; background: var(--vsoft); color: var(--vcolor);
 }
 .veh-top .v-icon svg { width: 13px; height: 13px; }
-.veh-name { font-size: 9px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+.veh-name { font-size: 9px; font-weight: 700; letter-spacing: 0.02em; }
 .veh-value { margin-top: 5px; font-size: 23px; font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
-.veh-sub { display: flex; justify-content: space-between; gap: 5px; margin-top: 4px; font-size: 8px; color: var(--muted); }
 .veh-tile.is-zero { opacity: 0.62; }
 .veh-tile.is-zero .veh-value { font-weight: 550; }
 .veh-note { margin-top: 9px; font-size: 8.5px; line-height: 1.45; color: var(--muted); }
@@ -718,7 +655,7 @@ a { color: var(--select); }
   background: var(--c-co2-soft);
 }
 .poll-headline .ph-left { min-width: 0; }
-.ph-label { display: flex; align-items: center; gap: 5px; font-size: 8.5px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c-co2); }
+.ph-label { display: flex; align-items: center; gap: 5px; font-size: 8.5px; font-weight: 750; letter-spacing: 0.02em; color: var(--c-co2); }
 .ph-value { margin-top: 2px; font-size: 26px; font-weight: 650; line-height: 1; letter-spacing: -0.02em; color: var(--text); }
 .ph-value small { margin-left: 3px; font-size: 9px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .ph-right { text-align: right; padding-top: 3px; }
@@ -730,8 +667,8 @@ a { color: var(--select); }
 .poll-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .poll-table th {
   padding: 4px 3px; border-bottom: 1px solid var(--line);
-  font-size: 8px; font-weight: 700; letter-spacing: 0.1em;
-  text-transform: uppercase; color: var(--muted); text-align: right;
+  font-size: 8px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--muted); text-align: right;
 }
 .poll-table th:first-child { text-align: left; }
 .poll-table td { padding: 4px 3px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-size: 10.5px; }
@@ -760,20 +697,13 @@ a { color: var(--select); }
 .chart-foot span { display: inline-flex; align-items: center; gap: 4px; }
 .chart-axis { fill: var(--muted); font-family: var(--font-ui); font-size: 9px; }
 .chart-grid { stroke: var(--chart-grid); stroke-dasharray: 2 5; }
-.chart-unit { fill: var(--muted); font-size: 8px; font-weight: 600; letter-spacing: 0.08em; }
+.chart-unit { fill: var(--muted); font-size: 8px; font-weight: 600; letter-spacing: 0.02em; }
 .chart-empty-note { padding: 22px 12px; text-align: center; font-size: 10px; color: var(--muted); }
 
 .map-card .card-body { padding: 0; }
-.map-body { display: grid; grid-template-columns: minmax(0, 1fr) 176px; min-height: 206px; }
-.map-figure { position: relative; min-width: 0; border-right: 1px solid var(--line); background: var(--map-bg); }
+.map-body { display: block; min-height: 206px; }
+.map-figure { position: relative; min-width: 0; background: var(--map-bg); }
 .map-figure svg { display: block; width: 100%; height: 100%; }
-.map-info { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
-.map-info .mi-block { border-bottom: 1px solid var(--line); padding-bottom: 7px; }
-.map-info .mi-block:last-child { border-bottom: 0; padding-bottom: 0; }
-.map-info .mi-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-.map-info .mi-value { margin-top: 2px; font-size: 10px; line-height: 1.35; color: var(--text-2); }
-.map-info .mi-value strong { color: var(--text); font-weight: 650; }
-.map-info .mi-note { font-size: 8px; color: var(--muted); line-height: 1.35; }
 .map-street { fill: none; stroke: var(--map-casing); stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
 .map-street-fill { fill: none; stroke: var(--map-road-fill); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
 .map-minor { fill: none; stroke: var(--map-casing); stroke-width: 7; stroke-linecap: round; opacity: 0.7; }
@@ -787,8 +717,6 @@ a { color: var(--select); }
 .map-crosswalk line { stroke: var(--map-label); stroke-width: 2; opacity: 0.4; }
 .map-label { fill: var(--map-label); font-family: var(--font-ui); font-size: 7px; font-weight: 600; letter-spacing: 0.06em; }
 .map-label--major { font-size: 7.5px; font-weight: 700; letter-spacing: 0.08em; fill: var(--text-2); }
-.map-label--segment { fill: var(--brand); font-size: 6.5px; font-weight: 750; letter-spacing: 0.08em; }
-.map-camera-label { fill: var(--text); font-family: var(--font-ui); font-size: 6.5px; font-weight: 700; letter-spacing: 0.06em; }
 .map-pin { fill: var(--brand); stroke: var(--surface); stroke-width: 2; }
 .map-pin-ring { fill: none; stroke: var(--brand); stroke-width: 1.5; opacity: 0.4; }
 .map-grid-line { stroke: var(--map-grid); stroke-width: 0.5; }
@@ -807,7 +735,7 @@ a { color: var(--select); }
 }
 .poll-card-top { display: flex; align-items: center; gap: 6px; }
 .poll-card-top .p-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pc); }
-.poll-card-top .p-name { font-size: 9px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2); }
+.poll-card-top .p-name { font-size: 9px; font-weight: 750; letter-spacing: 0.02em; color: var(--text-2); }
 .poll-delta {
   margin-left: auto; font-size: 8px; font-weight: 700; color: var(--brand-strong);
   font-variant-numeric: tabular-nums;
@@ -840,7 +768,7 @@ a { color: var(--select); }
 }
 .measure-band .m-cell { padding: 8px 12px; border-right: 1px solid var(--line); }
 .measure-band .m-cell:last-child { border-right: 0; }
-.m-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.m-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); }
 .m-value { margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .chart-body { padding: 10px 12px 6px; }
 
@@ -863,7 +791,7 @@ a { color: var(--select); }
 .comp-note { margin-top: 9px; font-size: 8.5px; line-height: 1.45; color: var(--muted); }
 .peak-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .peak-window { font-family: var(--font-display); font-size: 24px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.1; }
-.peak-window small { display: block; margin-bottom: 2px; font-family: var(--font-ui); font-size: 8.5px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--muted); }
+.peak-window small { display: block; margin-bottom: 2px; font-family: var(--font-ui); font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); }
 .peak-value { text-align: right; font-size: 25px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .peak-value small { display: block; font-size: 8.5px; font-weight: 600; letter-spacing: 0.03em; color: var(--muted); }
 .peak-delta { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 8px; color: var(--brand-strong); }
@@ -888,7 +816,7 @@ a { color: var(--select); }
   border: 1px solid var(--line); border-radius: 50%; opacity: 0.5;
 }
 .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.kpi-label { display: flex; align-items: center; gap: 6px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--muted); }
+.kpi-label { display: flex; align-items: center; gap: 6px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); }
 .kpi-value { margin-top: 4px; font-size: clamp(28px, 2.4vw, 34px); font-weight: 650; line-height: 1; letter-spacing: -0.03em; }
 .kpi-value small { margin-left: 5px; font-size: 9.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .kpi-sub { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 9px; color: var(--muted); }
@@ -903,7 +831,7 @@ a { color: var(--select); }
 .veh-kpi .vk-top { display: flex; align-items: center; gap: 7px; }
 .veh-kpi .v-icon { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; background: var(--vsoft); color: var(--vcolor); }
 .veh-kpi .v-icon svg { width: 14px; height: 14px; }
-.veh-kpi .vk-name { font-size: 9px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-2); }
+.veh-kpi .vk-name { font-size: 9px; font-weight: 700; letter-spacing: 0.02em; color: var(--text-2); }
 .veh-kpi .vk-share { margin-left: auto; font-size: 8px; color: var(--vcolor); font-weight: 700; font-variant-numeric: tabular-nums; }
 .veh-kpi .vk-flow { margin-top: 7px; font-size: 21px; font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
 .veh-kpi .vk-flow small { margin-left: 3px; font-size: 8px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
@@ -937,12 +865,12 @@ a { color: var(--select); }
 .data-table th .sort-btn {
   display: inline-flex; align-items: center; gap: 4px;
   border: 0; padding: 0; background: transparent; color: var(--muted);
-  font-size: 8px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase;
+  font-size: 8px; font-weight: 750; letter-spacing: 0.02em;
 }
 .data-table th .sort-btn:hover { color: var(--text); }
 .data-table th.ta-r { text-align: right; }
 .data-table th.ta-r .sort-btn { justify-content: flex-end; margin-left: auto; }
-.th-plain { font-size: 8px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.th-plain { font-size: 8px; font-weight: 750; letter-spacing: 0.02em; color: var(--muted); }
 .data-table th .sort-btn svg { width: 10px; height: 10px; opacity: 0.5; }
 .data-table th[aria-sort="ascending"] .sort-btn, .data-table th[aria-sort="descending"] .sort-btn { color: var(--text); }
 .data-table th[aria-sort="ascending"] .sort-btn svg, .data-table th[aria-sort="descending"] .sort-btn svg { opacity: 1; color: var(--brand); }
@@ -1003,10 +931,6 @@ a { color: var(--select); }
 .state-title { font-family: var(--font-display); font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
 .state-meta { max-width: 46ch; font-size: 10.5px; line-height: 1.55; color: var(--muted); }
 .state-actions { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
-.state-code {
-  margin-top: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px;
-  background: var(--surface-sunken); font-family: var(--font-code); font-size: 8px; color: var(--muted);
-}
 .state-note { margin-top: 4px; font-size: 8.5px; color: var(--muted); }
 .skel-stack { display: flex; flex-direction: column; gap: 16px; }
 .sk { position: relative; overflow: hidden; border-radius: 4px; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); }
@@ -1027,17 +951,6 @@ a { color: var(--select); }
 .rail-state .state-panel { border: 0; min-height: 260px; background: transparent; }
 
 /* ---------- Bang Jo ---------- */
-.fab {
-  position: fixed; right: 18px; bottom: 18px; z-index: 70;
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 42px; padding: 0 14px 0 10px;
-  border: 1px solid var(--line-strong); border-radius: 999px;
-  background: var(--surface); color: var(--text);
-  box-shadow: var(--shadow-float); font-size: 11px; font-weight: 650;
-}
-.fab .mark { width: 22px; height: 22px; color: var(--brand); }
-.fab .fab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--brand); }
-.fab:hover { border-color: var(--brand); background: var(--brand-soft); }
 .chat-panel {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 90;
   width: min(402px, 100vw); display: flex; flex-direction: column; overflow-x: hidden;
@@ -1068,12 +981,11 @@ a { color: var(--select); }
   background: var(--surface); font-size: 8.5px; color: var(--muted);
   overflow-wrap: anywhere;
 }
-.chat-context .chip { height: 18px; font-size: 7.5px; }
 .chat-log { flex: 1 1 auto; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .msg { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 100%; }
 .msg--user { align-self: flex-end; align-items: flex-end; max-width: 92%; }
 .msg--assistant { align-self: stretch; align-items: flex-start; width: 100%; }
-.msg-who { display: flex; align-items: center; gap: 5px; padding: 0 2px; font-size: 7.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.msg-who { display: flex; align-items: center; gap: 5px; padding: 0 2px; font-size: 7.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); }
 .msg-who .mark { width: 12px; height: 12px; color: var(--brand); }
 .msg-bubble {
   min-width: 0; max-width: 100%; padding: 9px 10px; border-radius: 6px;
@@ -1088,7 +1000,7 @@ a { color: var(--select); }
 .msg-figure { min-width: 0; }
 .msg-figure strong { overflow-wrap: anywhere; }
 .msg-figure { padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-sunken); }
-.msg-figure span { display: block; font-size: 7px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.msg-figure span { display: block; font-size: 7px; letter-spacing: 0.02em; color: var(--muted); }
 .msg-figure strong { display: block; margin-top: 2px; font-size: 11px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
 .msg-figure strong small { font-size: 7px; font-weight: 500; color: var(--muted); }
 .msg-source { padding: 0 2px; font-size: 7.5px; color: var(--muted); }
@@ -1137,9 +1049,7 @@ a { color: var(--select); }
   margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--line);
   font-size: 8.5px; color: var(--muted); letter-spacing: 0.015em;
 }
-.page-foot .foot-left { display: flex; align-items: center; gap: 7px; }
-.page-foot .foot-left .dot { color: var(--warn); }
-.page-foot .mono { font-family: var(--font-code); }
+
 .scrim {
   position: fixed; inset: 0; z-index: 55; display: none;
   background: rgba(3, 12, 16, 0.58);
@@ -1179,7 +1089,6 @@ a { color: var(--select); }
   .camera-ident { flex: 1 1 auto; }
   .camera-id-top strong { max-width: 210px; }
   .donut-wrap { grid-template-columns: 150px minmax(0, 1fr); }
-  .map-body { grid-template-columns: minmax(0, 1fr) 160px; }
 }
 @media (max-width: 760px) {
   :root { --pad-page: 14px; --control-h: 36px; }
@@ -1203,8 +1112,6 @@ a { color: var(--select); }
   .chat-open-btn .chat-btn-label { display: none; }
   .page-intro { align-items: flex-start; flex-direction: column; gap: 6px; }
   .page-intro h1 { font-size: 26px; }
-  .intro-side { padding-bottom: 0; }
-  .intro-side .meta-line { display: none; }
   .content { padding: 16px 14px 86px; }
   .toolbar { gap: 7px; padding: 9px; }
   .toolbar .seg { flex-wrap: wrap; }
@@ -1213,15 +1120,10 @@ a { color: var(--select); }
   .fs-cell:nth-child(2) { border-right: 0; }
   .fs-cell:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
   .fs-cell:nth-child(3) { border-right: 1px solid var(--line); }
-  .feed-top-left .chip { display: none; }
   .feed-tool:nth-child(3) { display: none; }
   .det-label { height: 13px; font-size: 5.5px; padding: 0 3px; }
   .det--extra { display: none; }
-  .f-media .f-code { display: none; }
-  .map-body { grid-template-columns: 1fr; }
-  .map-figure { height: 176px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .map-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
-  .map-info .mi-block { border-bottom: 0; padding-bottom: 0; }
+  .map-figure { height: 176px; }
   .chart-toolbar-row { padding: 8px 10px; }
   .chart-body { padding: 8px 8px 4px; }
   .measure-band { grid-template-columns: 1fr 1fr; }
@@ -1241,7 +1143,6 @@ a { color: var(--select); }
   .table-foot { flex-direction: column; align-items: flex-start; }
   .chat-panel { width: 100vw; }
   .chat-backdrop[data-open="true"] { display: block; }
-  .fab { right: 12px; bottom: 12px; }
   .toast { bottom: 70px; }
   .page-foot { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
@@ -1267,7 +1168,6 @@ a { color: var(--select); }
   .card-body { padding: 11px; }
   .peak-bars { height: 48px; }
   .feed-live { height: 20px; padding: 0 6px; font-size: 7.5px; }
-  .feed-live .thin { display: none; }
   .f-media > span:last-child { display: none; }
   .roi-tag { font-size: 6.5px; }
   .veh-kpi .vk-flow { font-size: 19px; }
@@ -1335,7 +1235,7 @@ a { color: var(--select); }
           <circle cx="26" cy="23" r="1.3" fill="currentColor"/>
         </svg>
       </span>
-      <div class="brand-copy"><strong>EcoTraffic GIS</strong><span data-i18n="brand.tag">Purwarupa tampilan</span></div>
+      <div class="brand-copy"><strong>EcoTraffic GIS</strong><span data-i18n="brand.tag">Simpang Balaikota</span></div>
       <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Tutup navigasi" data-i18n-aria="nav.close">
         <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
       </button>
@@ -1343,12 +1243,8 @@ a { color: var(--select); }
 
     <div class="camera-card">
       <div class="eyebrow"><span class="dot live-dot" aria-hidden="true"></span><span data-i18n="camera.kicker">Kamera aktif</span></div>
-      <strong data-i18n="camera.name">Simpang Balaikota View Timur</strong>
-      <div class="slug">atcs_balaikota_timur</div>
-      <div class="camera-tags">
-        <span class="chip">SEG-0137</span>
-        <span class="chip" data-i18n="camera.roadShort">Jl. Kenari</span>
-      </div>
+      <strong data-i18n="camera.name">Simpang Balaikota</strong>
+      <div class="camera-road" data-i18n="camera.road">Jalan Kenari</div>
     </div>
 
     <div class="nav-group">
@@ -1356,40 +1252,24 @@ a { color: var(--select); }
       <nav class="nav" aria-label="Navigasi utama" data-i18n-aria="nav.label">
         <button type="button" class="nav-btn" data-view-target="live" aria-current="page">
           <svg class="icon" aria-hidden="true"><use href="#i-live"/></svg>
-          <span data-i18n="nav.live">Live Monitor</span><span class="nav-key">01</span>
+          <span data-i18n="nav.live">Live Monitor</span>
         </button>
         <button type="button" class="nav-btn" data-view-target="emisi">
           <svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg>
-          <span data-i18n="nav.emisi">Emisi &amp; Tren</span><span class="nav-key">02</span>
+          <span data-i18n="nav.emisi">Emisi &amp; Tren</span>
         </button>
         <button type="button" class="nav-btn" data-view-target="kendaraan">
           <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg>
-          <span data-i18n="nav.kendaraan">Kendaraan</span><span class="nav-key">03</span>
+          <span data-i18n="nav.kendaraan">Kendaraan</span>
         </button>
         <button type="button" class="nav-btn" data-view-target="riwayat">
           <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
-          <span data-i18n="nav.riwayat">Riwayat</span><span class="nav-key">04</span>
+          <span data-i18n="nav.riwayat">Riwayat</span>
         </button>
       </nav>
     </div>
 
     <div class="sidebar-spacer"></div>
-
-    <div class="sidebar-foot">
-      <div class="demo-box">
-        <div class="demo-head">
-          <span class="eyebrow" data-i18n="demo.label">Status purwarupa</span>
-          <span class="chip" data-i18n="demo.chip">Pratinjau</span>
-        </div>
-        <div class="demo-grid" role="group" aria-label="Pratinjau status data" data-i18n-aria="demo.group">
-          <button type="button" class="demo-btn" data-state="live" data-demo-target="live" aria-pressed="true"><span class="dot" aria-hidden="true"></span><span data-i18n="demo.live">Live</span></button>
-          <button type="button" class="demo-btn" data-state="loading" data-demo-target="loading" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span data-i18n="demo.loading">Memuat</span></button>
-          <button type="button" class="demo-btn" data-state="empty" data-demo-target="empty" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span data-i18n="demo.empty">Kosong</span></button>
-          <button type="button" class="demo-btn" data-state="error" data-demo-target="error" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span data-i18n="demo.error">Galat</span></button>
-        </div>
-      </div>
-      <div class="sidebar-note" data-i18n="sidebar.note">Satu kamera, satu segmen. Seluruh angka pada purwarupa ini adalah data contoh yang konsisten.</div>
-    </div>
   </aside>
   <div class="scrim" id="sidebar-scrim" data-open="false"></div>
 
@@ -1406,15 +1286,12 @@ a { color: var(--select); }
         <span class="pin" aria-hidden="true"><svg><use href="#i-pin"/></svg></span>
         <div class="camera-id-copy">
           <div class="camera-id-top">
-            <strong data-i18n="camera.name">Simpang Balaikota View Timur</strong>
-            <span class="chip">SEG-0137</span>
+            <strong data-i18n="camera.name">Simpang Balaikota</strong>
           </div>
           <div class="camera-id-sub">
-            <span class="status-badge" id="stream-badge" data-status="live" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><b id="stream-text">Live</b></span>
+            <span class="status-badge" id="stream-badge" data-status="live" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><b id="stream-text">Langsung</b></span>
             <span class="sep" aria-hidden="true">·</span>
-            <span data-i18n="status.fps">12 fps</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <span id="last-frame">Frame terakhir 12.06.08 WIB</span>
+            <span id="last-frame">Diperbarui 12.06 WIB</span>
           </div>
         </div>
       </div>
@@ -1446,11 +1323,7 @@ a { color: var(--select); }
           <div class="title-block">
             <span class="eyebrow" data-i18n="view.live.eyebrow">Pemantauan langsung</span>
             <h1 data-i18n="view.live.title">Live Monitor</h1>
-            <p class="page-meta" data-i18n="view.live.meta">Satu kamera, satu persimpangan. Arus, delapan polutan, dan konteks lokasi dalam satu pandangan.</p>
-          </div>
-          <div class="intro-side">
-            <span class="chip chip--brand"><span class="dot" aria-hidden="true"></span><span data-i18n="live.window">Jendela 15 menit</span></span>
-            <span class="meta-line" data-i18n="live.folio">Kamera 01 / 01 · SEG-0137</span>
+            <p class="page-meta" data-i18n="view.live.meta">Simpang Balaikota · Jalan Kenari · 15 menit terakhir</p>
           </div>
         </div>
 
@@ -1458,12 +1331,8 @@ a { color: var(--select); }
           <div class="live-main">
             <article class="card feed-card" aria-label="Umpan kamera langsung" data-i18n-aria="feed.aria">
               <div class="feed-top">
-                <div class="feed-top-left">
-                  <span class="chip chip--select">CAM-0137</span>
-                  <span class="code">atcs_balaikota_timur</span>
-                </div>
                 <div class="feed-controls">
-                  <button type="button" class="feed-ctl" id="roi-toggle" aria-pressed="true" aria-label="Tampilkan lapisan ROI dan deteksi" data-i18n-aria="feed.overlay" title="Lapisan ROI &amp; deteksi" data-i18n-title="feed.overlay">
+                  <button type="button" class="feed-ctl" id="roi-toggle" aria-pressed="true" aria-label="Tampilkan lapisan area pantau dan deteksi" data-i18n-aria="feed.overlay" title="Lapisan area pantau &amp; deteksi" data-i18n-title="feed.overlay">
                     <svg aria-hidden="true"><use href="#i-roi"/></svg>
                   </button>
                   <button type="button" class="feed-ctl" id="pause-feed" aria-pressed="false" aria-label="Jeda umpan" data-i18n-aria="feed.pause" title="Jeda umpan" data-i18n-title="feed.pause">
@@ -1480,7 +1349,7 @@ a { color: var(--select); }
                 <svg class="roi-svg feed-roi" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                   <polygon class="roi-poly" points="44,28 63,25.5 67.5,50 45.5,57"/>
                 </svg>
-                <div class="roi-tag feed-roi" style="left:64.5%;top:48.6%">ROI · <span data-i18n="feed.roiTag">jalur selatan</span></div>
+                <div class="roi-tag feed-roi" style="left:64.5%;top:48.6%"><span data-i18n="feed.roiTag">Area pantau: jalur selatan</span></div>
                 <div class="det feed-det" style="left:42.9%;top:21.4%;width:7.4%;height:8.4%">
                   <span class="det-label" style="--vcolor: var(--v-car)"><span class="dot" aria-hidden="true"></span><span data-i18n="veh.car">Mobil</span> 0.96</span>
                 </div>
@@ -1503,24 +1372,23 @@ a { color: var(--select); }
                   <span class="det-label" style="--vcolor: var(--v-motorcycle)"><span class="dot" aria-hidden="true"></span><span data-i18n="veh.motorcycle">Motor</span> 0.87</span>
                 </div>
                 <div class="feed-topbar">
-                  <span class="feed-live" id="feed-live" data-label="live"><span class="dot" aria-hidden="true"></span><span id="feed-live-text">LIVE</span><span class="thin">12 FPS</span></span>
-                  <span class="feed-live" style="font-weight:600;letter-spacing:.04em"><span class="thin">SEG-0137</span></span>
+                  <span class="feed-live" id="feed-live" data-label="live"><span class="dot" aria-hidden="true"></span><span id="feed-live-text">Live</span></span>
                 </div>
                 <div class="f-media">
-                  <div class="f-left"><b data-i18n="feed.frame">Frame 12.06.00 WIB</b><span class="f-code">atcs_balaikota_timur</span></div>
+                  <div class="f-left"><b data-i18n="feed.frame">Gambar 12.06.00 WIB</b></div>
                   <span data-i18n="feed.location">Jl. Kenari · arah utara–timur</span>
                 </div>
                 <div class="stream-layer stream-loading" role="status">
                   <span class="stream-spinner" aria-hidden="true"></span>
                   <strong data-i18n="stream.loading">Menyinkronkan umpan kamera</strong>
-                  <span data-i18n="stream.loadingMeta">Menunggu frame berikutnya dari ATCS Balaikota.</span>
+                  <span data-i18n="stream.loadingMeta">Menunggu gambar berikutnya dari kamera Simpang Balaikota.</span>
                 </div>
                 <div class="stream-layer stream-offline">
                   <svg class="stream-icon" aria-hidden="true"><use href="#i-alert"/></svg>
                   <strong data-i18n="stream.offline">Umpan kamera terputus</strong>
-                  <span data-i18n="stream.offlineMeta">Frame terakhir dipertahankan. Mencoba tersambung kembali setiap 5 detik.</span>
+                  <span data-i18n="stream.offlineMeta">Gambar terakhir dipertahankan. Mencoba tersambung kembali setiap 5 detik.</span>
                 </div>
-                <div class="stream-empty-chip"><span class="dot" style="color:var(--media-dim)" aria-hidden="true"></span><span data-i18n="stream.empty">Tidak ada kendaraan di ROI</span></div>
+                <div class="stream-empty-chip"><span class="dot" style="color:var(--media-dim)" aria-hidden="true"></span><span data-i18n="stream.empty">Tidak ada kendaraan di area pantau</span></div>
               </div>
               <div class="feed-summary" id="feed-summary">
                 <div class="fs-cell"><div class="fs-label"><span data-i18n="metric.flow">Arus</span></div><div class="fs-value"><span id="metric-flow">1.284</span><small data-i18n="unit.vehH">kend/jam</small></div></div>
@@ -1533,11 +1401,9 @@ a { color: var(--select); }
             <article class="card map-card" aria-label="Konteks lokasi kamera" data-i18n-aria="map.aria">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>01 · <span data-i18n="map.kicker">Lokasi</span></span>
                   <span class="card-title" data-i18n="map.title">Konteks lokasi</span>
-                  <span class="card-meta" data-i18n="map.meta">Simpang Balaikota View Timur · satu segmen terpantau.</span>
+                  <span class="card-meta" data-i18n="map.meta">Simpang Balaikota · Jalan Kenari</span>
                 </div>
-                <div class="card-aside"><span class="chip" data-i18n="map.schematic">Peta skematik</span></div>
               </div>
               <div class="card-body map-body">
                 <div class="map-figure">
@@ -1595,13 +1461,6 @@ a { color: var(--select); }
                       <text class="map-label" x="340" y="56" transform="rotate(-14 340 56)">SIMPANG BALAIKOTA</text>
                       <text class="map-label" x="492" y="150">GEDUNG BALAIKOTA</text>
                       <text class="map-label" x="368" y="158">TAMAN</text>
-                      <text class="map-label map-label--segment" x="250" y="166" transform="rotate(-7 250 166)">SEG-0137</text>
-                      <g transform="translate(322 101)">
-                        <rect x="-38" y="-12" width="76" height="18" rx="3" fill="var(--map-bg)" stroke="var(--map-casing)"/>
-                        <circle cx="-28" cy="-3" r="2" fill="var(--brand)"/>
-                        <text class="map-camera-label" x="-22" y="0">CAM 0137</text>
-                      </g>
-                      <path d="M322 108V118" stroke="var(--map-label)" stroke-width="1" stroke-dasharray="2 2" opacity=".65"/>
                       <g aria-hidden="true">
                         <circle class="map-pin-ring" cx="322" cy="126" r="13"/>
                         <circle class="map-pin-ring" cx="322" cy="126" r="7" opacity=".6"/>
@@ -1620,13 +1479,6 @@ a { color: var(--select); }
                     </g>
                   </svg>
                 </div>
-                <div class="map-info">
-                  <div class="mi-block"><div class="mi-label" data-i18n="map.segment">Segmen</div><div class="mi-value"><strong>SEG-0137</strong><br><span data-i18n="map.road">Jalan Kenari</span></div></div>
-                  <div class="mi-block"><div class="mi-label" data-i18n="map.coords">Koordinat</div><div class="mi-value" data-i18n="map.coordValue">7,8014° LS · 110,3671° BT</div></div>
-                  <div class="mi-block"><div class="mi-label" data-i18n="map.camera">Arah kamera</div><div class="mi-value" data-i18n="map.cameraValue">Utara–timur, sisi timur simpang</div></div>
-                  <div class="mi-block"><div class="mi-label" data-i18n="map.tz">Zona waktu</div><div class="mi-value">WIB · UTC+7</div></div>
-                  <div class="mi-note" data-i18n="map.note">Peta skematik untuk konteks. Bukan basemap navigasi.</div>
-                </div>
               </div>
             </article>
           </div>
@@ -1635,26 +1487,23 @@ a { color: var(--select); }
             <section class="card" data-when="live" aria-label="Hitungan kendaraan">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>02 · <span data-i18n="live.veh.kicker">Arus</span></span>
                   <span class="card-title" data-i18n="live.veh.title">Kendaraan terdeteksi</span>
-                  <span class="card-meta" id="live-veh-meta">Frame terbaru · 11 objek</span>
+                  <span class="card-meta" id="live-veh-meta">Kendaraan pada gambar terakhir</span>
                 </div>
-                <div class="card-aside"><span class="chip" id="veh-objects-chip">11 objek</span></div>
+                <div class="card-aside"><span class="meta-plain" id="veh-objects-chip">11 kendaraan</span></div>
               </div>
               <div class="card-body">
                 <div class="veh-grid" id="veh-tiles"></div>
-                <p class="veh-note" data-i18n="live.veh.note">Hitungan pada frame terakhir, bukan volume lalu lintas per jam.</p>
+                <p class="veh-note" data-i18n="live.veh.note">Hitungan pada gambar terakhir, bukan volume lalu lintas per jam.</p>
               </div>
             </section>
 
             <section class="card" data-when="live" aria-label="Emisi delapan polutan">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>03 · <span data-i18n="live.emis.kicker">Emisi</span></span>
                   <span class="card-title" data-i18n="live.emis.title">Emisi saat ini</span>
-                  <span class="card-meta" data-i18n="live.emis.meta">Laju massa pada segmen SEG-0137.</span>
+                  <span class="card-meta" data-i18n="live.emis.meta">Laju massa di Jalan Kenari.</span>
                 </div>
-                <div class="card-aside"><span class="chip" data-i18n="live.emis.units">g/min · kg/jam</span></div>
               </div>
               <div class="card-body">
                 <div class="poll-headline">
@@ -1668,7 +1517,7 @@ a { color: var(--select); }
                   </div>
                 </div>
                 <table class="poll-table">
-                  <caption data-i18n="live.emis.caption">Nilai delapan polutan pada frame terbaru di segmen SEG-0137, dalam gram per menit dan kilogram per jam.</caption>
+                  <caption data-i18n="live.emis.caption">Nilai delapan polutan pada pembacaan terbaru di Jalan Kenari, dalam gram per menit dan kilogram per jam.</caption>
                   <thead><tr><th scope="col" data-i18n="table.pollutant">Polutan</th><th scope="col" data-i18n="unit.gmin">g/min</th><th scope="col" data-i18n="unit.kgH">kg/jam</th></tr></thead>
                   <tbody id="poll-rows"></tbody>
                 </table>
@@ -1678,11 +1527,10 @@ a { color: var(--select); }
             <section class="card" data-when="live" aria-label="Grafik emisi bergulir">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>04 · <span data-i18n="live.roll.kicker">Laju</span></span>
                   <span class="card-title" data-i18n="live.roll.title">CO₂ · 30 menit</span>
                   <span class="card-meta" data-i18n="live.roll.meta">Laju massa bergulir, sampel 2,5 menit.</span>
                 </div>
-                <div class="card-aside"><span class="chip" id="roll-avg-chip">rata-rata 1.321</span></div>
+                <div class="card-aside"><span class="meta-plain" id="roll-avg-chip">rata-rata 1.321</span></div>
               </div>
               <div class="card-body">
                 <div class="chart-wrap" id="roll-chart"></div>
@@ -1715,10 +1563,10 @@ a { color: var(--select); }
             <div class="card rail-state" data-when="empty" hidden>
               <div class="state-panel">
                 <span class="state-icon"><svg aria-hidden="true"><use href="#i-inbox"/></svg></span>
-                <div class="state-title" data-i18n="empty.rail.title">Frame terpantau, tanpa deteksi</div>
-                <p class="state-meta" data-i18n="empty.rail.meta">Kamera tetap mengirim frame, tetapi tidak ada kendaraan yang melewati ROI pada 15 menit terakhir. Nilai emisi belum dapat dihitung.</p>
+                <div class="state-title" data-i18n="empty.rail.title">Gambar terpantau, tanpa deteksi</div>
+                <p class="state-meta" data-i18n="empty.rail.meta">Kamera tetap mengirim gambar, tetapi tidak ada kendaraan yang melewati area pantau pada 15 menit terakhir. Nilai emisi belum dapat dihitung.</p>
                 <div class="state-actions"><button type="button" class="btn" data-demo-target="live"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n="state.showLive">Tampilkan data terakhir</span></button></div>
-                <div class="state-note" data-i18n="empty.rail.note">Frame terakhir 12.06.00 WIB · ROI aktif</div>
+                <div class="state-note" data-i18n="empty.rail.note">Gambar terakhir 12.06.00 WIB · Area pantau aktif</div>
               </div>
             </div>
 
@@ -1726,8 +1574,7 @@ a { color: var(--select); }
               <div class="state-panel state-panel--error">
                 <span class="state-icon"><svg aria-hidden="true"><use href="#i-alert"/></svg></span>
                 <div class="state-title" data-i18n="error.rail.title">Data kamera tidak tersedia</div>
-                <p class="state-meta" data-i18n="error.rail.meta">Umpan dan agregat terputus bersamaan. Frame terakhir tetap ditampilkan; angka arus dan emisi ditahan sampai koneksi pulih.</p>
-                <div class="state-code">MJPEG_TIMEOUT · /tracked.mjpg</div>
+                <p class="state-meta" data-i18n="error.rail.meta">Umpan dan agregat terputus bersamaan. Gambar terakhir tetap ditampilkan; angka arus dan emisi ditahan sampai koneksi pulih.</p>
                 <div class="state-actions"><button type="button" class="btn btn-primary" data-demo-target="live"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n="state.retry">Coba lagi</span></button></div>
               </div>
             </div>
@@ -1741,16 +1588,12 @@ a { color: var(--select); }
           <div class="title-block">
             <span class="eyebrow" data-i18n="view.emisi.eyebrow">Analisis emisi</span>
             <h1 data-i18n="view.emisi.title">Emisi &amp; Tren</h1>
-            <p class="page-meta" data-i18n="view.emisi.meta">Laju massa delapan polutan dari kendaraan yang melintas di segmen ini.</p>
-          </div>
-          <div class="intro-side">
-            <span class="chip" data-i18n="view.emisi.folio">8 polutan · 1 segmen</span>
-            <span class="meta-line" data-i18n="view.emisi.folio2">Resolusi mengikuti rentang</span>
+            <p class="page-meta" data-i18n="view.emisi.meta">Delapan polutan di Jalan Kenari</p>
           </div>
         </div>
 
         <div class="toolbar">
-          <span class="toolbar-label"><span class="rule-mark" aria-hidden="true"></span><span data-i18n="range.label">Rentang waktu</span></span>
+          <span class="toolbar-label"><span data-i18n="range.label">Rentang waktu</span></span>
           <div class="seg" id="range-emisi" role="group" aria-label="Rentang waktu analisis emisi" data-i18n-aria="range.aria">
             <button type="button" data-range="newest" aria-pressed="true">Terbaru</button>
             <button type="button" data-range="1h" aria-pressed="false">1j</button>
@@ -1772,11 +1615,10 @@ a { color: var(--select); }
           <section class="card" aria-label="Tren emisi" data-i18n-aria="chart.aria">
             <div class="card-head">
               <div class="card-head-main">
-                <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>05 · <span data-i18n="chart.kicker">Analisis</span></span>
                 <span class="card-title" data-i18n="chart.title">Tren emisi</span>
                 <span class="card-meta" data-i18n="chart.meta">Laju massa per polutan pada jendela terpilih.</span>
               </div>
-              <div class="card-aside"><span class="chip" id="scale-chip" hidden data-i18n="chart.log">Skala log</span><span class="chip" id="window-chip">Terbaru · 60 mnt</span></div>
+              <div class="card-aside"><span class="meta-plain" id="scale-chip" hidden data-i18n="chart.log">Skala log</span><span class="meta-plain" id="window-chip">Terbaru · 60 mnt</span></div>
             </div>
             <div class="chart-toolbar-row">
               <div class="seg" id="preset-group" role="group" aria-label="Pilihan seri polutan" data-i18n-aria="chart.presets.aria">
@@ -1800,11 +1642,9 @@ a { color: var(--select); }
             <section class="card" aria-label="Komposisi polutan">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>06 · <span data-i18n="comp.kicker">Komposisi</span></span>
                   <span class="card-title" data-i18n="comp.title">Komposisi massa</span>
                   <span class="card-meta" data-i18n="comp.meta">Pangsa tiap polutan pada jendela terpilih.</span>
                 </div>
-                <div class="card-aside"><span class="chip" data-i18n="unit.kgH">kg/jam</span></div>
               </div>
               <div class="card-body">
                 <div class="composition-bar" id="comp-bar" role="img" aria-label="Pita komposisi massa delapan polutan" data-i18n-aria="comp.barAria"></div>
@@ -1816,11 +1656,9 @@ a { color: var(--select); }
             <section class="card" aria-label="Ringkasan jendela puncak">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>07 · <span data-i18n="peak.kicker">Puncak</span></span>
                   <span class="card-title" data-i18n="peak.title">Puncak 24 jam</span>
                   <span class="card-meta" data-i18n="peak.meta">Jendela dengan laju CO₂ tertinggi.</span>
                 </div>
-                <div class="card-aside"><span class="chip">CO₂</span></div>
               </div>
               <div class="card-body">
                 <div class="peak-hero">
@@ -1841,22 +1679,21 @@ a { color: var(--select); }
             <div class="sk sk-card" style="height:104px"></div><div class="sk sk-card" style="height:104px"></div><div class="sk sk-card" style="height:104px"></div><div class="sk sk-card" style="height:104px"></div>
           </div>
           <div class="sk sk-card" style="padding:16px"><div class="sk sk-line" style="width:28%"></div><div class="sk" style="height:300px;margin-top:16px"></div></div>
-          <p class="state-note" role="status" data-i18n="state.loadingMeta">Menyinkronkan arus, emisi, dan catatan SEG-0137.</p>
+          <p class="state-note" role="status" data-i18n="state.loadingMeta">Menyinkronkan arus, emisi, dan catatan Simpang Balaikota.</p>
         </div>
 
         <div class="state-panel" data-when="empty" hidden>
           <span class="state-icon"><svg aria-hidden="true"><use href="#i-inbox"/></svg></span>
           <div class="state-title" data-i18n="empty.emisi.title">Belum ada observasi pada jendela ini</div>
-          <p class="state-meta" data-i18n="empty.emisi.meta">Kamera aktif, tetapi tidak ada kendaraan yang melewati ROI. Tabel emisi, tren, dan komposisi tidak diisi dengan angka nol palsu.</p>
+          <p class="state-meta" data-i18n="empty.emisi.meta">Kamera aktif, tetapi tidak ada kendaraan yang melewati area pantau. Tabel emisi, tren, dan komposisi tidak diisi dengan angka nol palsu.</p>
           <div class="state-actions"><button type="button" class="btn btn-primary" id="empty-emisi-expand"><svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg><span data-i18n="empty.expand">Perluas ke 24 jam</span></button><button type="button" class="btn" data-demo-target="live" data-i18n="state.showLive">Tampilkan data terakhir</button></div>
-          <div class="state-note" data-i18n="empty.note">Frame terpantau · ROI aktif · 12.06.00 WIB</div>
+          <div class="state-note" data-i18n="empty.note">Gambar terpantau · Area pantau aktif · 12.06.00 WIB</div>
         </div>
 
         <div class="state-panel state-panel--error" data-when="error" hidden>
           <span class="state-icon"><svg aria-hidden="true"><use href="#i-alert"/></svg></span>
           <div class="state-title" data-i18n="error.title">Gagal memuat data emisi</div>
           <p class="state-meta" data-i18n="error.meta">Koneksi ke kamera dan layanan agregat terputus. Tidak ada nilai lama yang ditampilkan seolah-olah masih baru.</p>
-          <div class="state-code">AGGREGATE_TIMEOUT · SEG-0137 · retry 3/5</div>
           <div class="state-actions"><button type="button" class="btn btn-primary" data-demo-target="live"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n="state.retry">Coba lagi</span></button><button type="button" class="btn" data-i18n="state.report">Laporkan masalah</button></div>
         </div>
       </section>
@@ -1867,15 +1704,12 @@ a { color: var(--select); }
           <div class="title-block">
             <span class="eyebrow" data-i18n="view.veh.eyebrow">Analisis lalu lintas</span>
             <h1 data-i18n="view.veh.title">Kendaraan</h1>
-            <p class="page-meta" data-i18n="view.veh.meta">Arus, VKT, dan komposisi kendaraan dari pemantauan kamera tunggal.</p>
-          </div>
-          <div class="intro-side">
-            <span class="chip" data-i18n="view.veh.folio">4 kelas · 1 kamera</span>
+            <p class="page-meta" data-i18n="view.veh.meta">Arus, VKT, dan komposisi kendaraan di Jalan Kenari</p>
           </div>
         </div>
 
         <div class="toolbar">
-          <span class="toolbar-label"><span class="rule-mark" aria-hidden="true"></span><span data-i18n="range.label">Rentang waktu</span></span>
+          <span class="toolbar-label"><span data-i18n="range.label">Rentang waktu</span></span>
           <div class="seg" id="range-veh" role="group" aria-label="Rentang waktu analisis kendaraan" data-i18n-aria="range.ariaVeh">
             <button type="button" data-range="newest" aria-pressed="true">Terbaru</button>
             <button type="button" data-range="1h" aria-pressed="false">1j</button>
@@ -1891,12 +1725,12 @@ a { color: var(--select); }
         <div class="section-stack" data-when="live">
           <div class="kpi-band">
             <div class="kpi-hero">
-              <div class="kpi-top"><span class="kpi-label"><span class="rule-mark" aria-hidden="true"></span><span data-i18n="veh.totalFlow">Total arus</span></span><span class="chip">SEG-0137</span></div>
+              <div class="kpi-top"><span class="kpi-label"><span data-i18n="veh.totalFlow">Total arus</span></span></div>
               <div class="kpi-value"><span id="kpi-flow">1.284</span><small data-i18n="unit.vehH">kend/jam</small></div>
               <div class="kpi-sub"><span class="up" id="kpi-flow-delta">+17,2%</span><span data-i18n="veh.vsMean">di atas rata-rata 24 jam</span></div>
             </div>
             <div class="kpi-hero">
-              <div class="kpi-top"><span class="kpi-label"><span class="rule-mark" aria-hidden="true"></span><span data-i18n="veh.totalVkt">Total VKT</span></span><span class="chip" data-i18n="veh.segmentLength">0,3494 km</span></div>
+              <div class="kpi-top"><span class="kpi-label"><span data-i18n="veh.totalVkt">Total VKT</span></span></div>
               <div class="kpi-value"><span id="kpi-vkt">448,6</span><small data-i18n="unit.kmH">km/jam</small></div>
               <div class="kpi-sub"><span class="up" id="kpi-vkt-delta">+17,2%</span><span data-i18n="veh.vsMeanVkt">di atas rata-rata 24 jam</span></div>
             </div>
@@ -1908,11 +1742,9 @@ a { color: var(--select); }
             <section class="card" aria-label="Komposisi kendaraan">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>08 · <span data-i18n="veh.compKicker">Komposisi</span></span>
                   <span class="card-title" data-i18n="veh.compTitle">Arus per kelas</span>
                   <span class="card-meta" data-i18n="veh.compMeta">Empat kelas kendaraan pada jam terbaru.</span>
                 </div>
-                <div class="card-aside"><span class="chip" data-i18n="unit.vehH">kend/jam</span></div>
               </div>
               <div class="card-body">
                 <div class="veh-legend" id="veh-legend"></div>
@@ -1924,11 +1756,9 @@ a { color: var(--select); }
             <section class="card" aria-label="Pangsa kendaraan">
               <div class="card-head">
                 <div class="card-head-main">
-                  <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>09 · <span data-i18n="veh.shareKicker">Pangsa</span></span>
                   <span class="card-title" data-i18n="veh.shareTitle">Pangsa kendaraan</span>
                   <span class="card-meta" data-i18n="veh.shareMeta">Proporsi tiap kelas terhadap total arus.</span>
                 </div>
-                <div class="card-aside"><span class="chip">%</span></div>
               </div>
               <div class="card-body">
                 <div class="donut-wrap">
@@ -1942,11 +1772,9 @@ a { color: var(--select); }
           <section class="card" aria-label="Tren kendaraan per jam">
             <div class="card-head">
               <div class="card-head-main">
-                <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>10 · <span data-i18n="veh.hourlyKicker">Tren</span></span>
                 <span class="card-title" data-i18n="veh.hourlyTitle">Kendaraan per jam</span>
                 <span class="card-meta" data-i18n="veh.hourlyMeta">Hari ini, 06.00–21.00 · tumpukan empat kelas.</span>
               </div>
-              <div class="card-aside"><span class="chip" data-i18n="unit.vehH">kend/jam</span></div>
             </div>
             <div class="chart-body"><div class="chart-wrap" id="hourly-chart"></div></div>
             <div class="card-body" style="padding-top:0"><p class="method-note" data-i18n="veh.method">VKT dihitung sebagai arus × panjang segmen 0,3494 km. Arus berasal dari hitungan periodik kamera, bukan sensor induktif.</p></div>
@@ -1957,7 +1785,7 @@ a { color: var(--select); }
           <div class="kpi-band"><div class="sk sk-card" style="height:112px"></div><div class="sk sk-card" style="height:112px"></div></div>
           <div class="veh-kpi-grid"><div class="sk sk-card" style="height:132px"></div><div class="sk sk-card" style="height:132px"></div><div class="sk sk-card" style="height:132px"></div><div class="sk sk-card" style="height:132px"></div></div>
           <div class="two-col"><div class="sk sk-card" style="height:260px"></div><div class="sk sk-card" style="height:260px"></div></div>
-          <p class="state-note" role="status" data-i18n="state.loadingMeta">Menyinkronkan arus, emisi, dan catatan SEG-0137.</p>
+          <p class="state-note" role="status" data-i18n="state.loadingMeta">Menyinkronkan arus, emisi, dan catatan Simpang Balaikota.</p>
         </div>
 
         <div class="state-panel" data-when="empty" hidden>
@@ -1965,14 +1793,13 @@ a { color: var(--select); }
           <div class="state-title" data-i18n="empty.veh.title">Belum ada kendaraan terhitung</div>
           <p class="state-meta" data-i18n="empty.veh.meta">Kamera tidak mencatat kendaraan pada jendela ini. Komposisi dan VKT tidak ditampilkan agar tidak terbaca sebagai nol.</p>
           <div class="state-actions"><button type="button" class="btn btn-primary" id="empty-veh-expand"><svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg><span data-i18n="empty.expand">Perluas ke 24 jam</span></button><button type="button" class="btn" data-demo-target="live" data-i18n="state.showLive">Tampilkan data terakhir</button></div>
-          <div class="state-note" data-i18n="empty.note">Frame terpantau · ROI aktif · 12.06.00 WIB</div>
+          <div class="state-note" data-i18n="empty.note">Gambar terpantau · Area pantau aktif · 12.06.00 WIB</div>
         </div>
 
         <div class="state-panel state-panel--error" data-when="error" hidden>
           <span class="state-icon"><svg aria-hidden="true"><use href="#i-alert"/></svg></span>
           <div class="state-title" data-i18n="error.veh.title">Gagal memuat data kendaraan</div>
           <p class="state-meta" data-i18n="error.veh.meta">Hitungan kendaraan tidak dapat diambil. KPI arus dan VKT disembunyikan, bukan diisi nilai terakhir yang sudah kedaluwarsa.</p>
-          <div class="state-code">TRACKING_TIMEOUT · atcs_balaikota_timur</div>
           <div class="state-actions"><button type="button" class="btn btn-primary" data-demo-target="live"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n="state.retry">Coba lagi</span></button></div>
         </div>
       </section>
@@ -1983,15 +1810,12 @@ a { color: var(--select); }
           <div class="title-block">
             <span class="eyebrow" data-i18n="view.history.eyebrow">Catatan pengamatan</span>
             <h1 data-i18n="view.history.title">Riwayat</h1>
-            <p class="page-meta" data-i18n="view.history.meta">Catatan per jam untuk kamera ini, siap disortir dan diekspor.</p>
-          </div>
-          <div class="intro-side">
-            <span class="chip" data-i18n="view.history.folio">Kamera tunggal · SEG-0137</span>
+            <p class="page-meta" data-i18n="view.history.meta">Catatan per jam di Jalan Kenari</p>
           </div>
         </div>
 
         <div class="toolbar history-toolbar">
-          <span class="toolbar-label"><span class="rule-mark" aria-hidden="true"></span><span data-i18n="history.period">Periode catatan</span></span>
+          <span class="toolbar-label"><span data-i18n="history.period">Periode catatan</span></span>
           <div class="seg" id="history-filter" role="group" aria-label="Periode catatan" data-i18n-aria="history.periodAria">
             <button type="button" data-hfilter="today" aria-pressed="false">Hari ini</button>
             <button type="button" data-hfilter="7d" aria-pressed="true">7 hari</button>
@@ -2009,15 +1833,14 @@ a { color: var(--select); }
           <section class="card table-card" aria-label="Riwayat emisi kamera">
             <div class="card-head">
               <div class="card-head-main">
-                <span class="card-kicker"><span class="rule-mark" aria-hidden="true"></span>11 · <span data-i18n="history.kicker">Ledger</span></span>
                 <span class="card-title" data-i18n="history.title">Catatan per jam</span>
-                <span class="card-meta" data-i18n="history.meta">Satu kamera, satu segmen. Klik judul kolom untuk mengurutkan.</span>
+                <span class="card-meta" data-i18n="history.meta">Catatan per jam di Jalan Kenari. Klik judul kolom untuk mengurutkan.</span>
               </div>
-              <div class="card-aside"><span class="chip" id="history-range-chip">7 hari</span></div>
+              <div class="card-aside"><span class="meta-plain" id="history-range-chip">7 hari</span></div>
             </div>
             <div class="table-scroll">
               <table class="data-table">
-                <caption class="sr-only" data-i18n="history.caption">Catatan pengamatan per jam kamera SEG-0137.</caption>
+                <caption class="sr-only" data-i18n="history.caption">Catatan pengamatan per jam kamera Simpang Balaikota.</caption>
                 <thead>
                   <tr>
                     <th scope="col" class="check-cell"><input type="checkbox" id="select-all" aria-label="Pilih semua baris di halaman ini" data-i18n-aria="history.selectAll"></th>
@@ -2050,13 +1873,13 @@ a { color: var(--select); }
             <div class="sk" style="height:38px;margin-top:6px"></div>
             <div class="sk" style="height:38px;margin-top:6px"></div>
           </div>
-          <p class="state-note" role="status" data-i18n="state.loadingMeta">Menyinkronkan arus, emisi, dan catatan SEG-0137.</p>
+          <p class="state-note" role="status" data-i18n="state.loadingMeta">Menyinkronkan arus, emisi, dan catatan Simpang Balaikota.</p>
         </div>
 
         <div class="state-panel" data-when="empty" hidden>
           <span class="state-icon"><svg aria-hidden="true"><use href="#i-inbox"/></svg></span>
           <div class="state-title" data-i18n="empty.history.title">Tidak ada catatan pada periode ini</div>
-          <p class="state-meta" data-i18n="empty.history.meta">Coba periode yang lebih panjang. Filter tidak diisi baris kosong atau catatan dari segmen lain.</p>
+          <p class="state-meta" data-i18n="empty.history.meta">Coba periode yang lebih panjang. Filter tidak diisi baris kosong atau catatan dari kamera lain.</p>
           <div class="state-actions"><button type="button" class="btn btn-primary" id="empty-history-expand"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><span data-i18n="empty.expand30">Perluas ke 30 hari</span></button><button type="button" class="btn" data-demo-target="live" data-i18n="state.showLive">Tampilkan data terakhir</button></div>
         </div>
 
@@ -2064,35 +1887,27 @@ a { color: var(--select); }
           <span class="state-icon"><svg aria-hidden="true"><use href="#i-alert"/></svg></span>
           <div class="state-title" data-i18n="error.history.title">Gagal memuat riwayat</div>
           <p class="state-meta" data-i18n="error.history.meta">Catatan historis tidak dapat diambil dari layanan agregat. Aksi ekspor dan hapus dinonaktifkan sampai tabel kembali.</p>
-          <div class="state-code">HISTORY_HTTP_503 · SEG-0137</div>
           <div class="state-actions"><button type="button" class="btn btn-primary" data-demo-target="live"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n="state.retry">Coba lagi</span></button></div>
         </div>
       </section>
 
       <footer class="page-foot">
-        <div class="foot-left"><span class="dot" aria-hidden="true"></span><span data-i18n="footer.note">Purwarupa desain · data contoh 14 Des 2026, 12.06 WIB · tidak terhubung ke API</span></div>
-        <span class="mono">ecotraffic-gis · mockup 0.1</span>
+        <span data-i18n="footer.place">Simpang Balaikota · Jalan Kenari</span>
+        <span data-i18n="footer.time">Waktu Indonesia Barat · 12.06 WIB</span>
       </footer>
     </main>
   </div>
 </div>
 
-<button type="button" class="fab" id="chat-fab" aria-expanded="false" aria-controls="chat-panel">
-  <svg class="mark" aria-hidden="true"><use href="#i-bangjo"/></svg><span>Bang Jo</span><span class="fab-dot" aria-hidden="true"></span>
-</button>
-
 <div class="chat-backdrop" id="chat-backdrop" data-open="false"></div>
 <aside class="chat-panel" id="chat-panel" data-open="false" role="dialog" aria-modal="false" aria-hidden="true" inert aria-labelledby="chat-title" aria-describedby="chat-context">
   <div class="chat-head">
     <svg class="mark" aria-hidden="true"><use href="#i-bangjo"/></svg>
-    <div class="chat-title"><strong id="chat-title">Bang Jo</strong><span data-i18n="chat.sub">Asisten kamera · SEG-0137</span></div>
+    <div class="chat-title"><strong id="chat-title">Bang Jo</strong><span data-i18n="chat.sub">Asisten Simpang Balaikota</span></div>
     <button type="button" class="icon-btn chat-close" id="chat-close" aria-label="Tutup Bang Jo" data-i18n-aria="chat.close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div class="chat-context" id="chat-context">
-    <span class="chip chip--brand"><span class="dot" aria-hidden="true"></span><span data-i18n="chat.context">Konteks</span></span>
-    <span data-i18n="camera.name">Simpang Balaikota View Timur</span>
-    <span aria-hidden="true">·</span>
-    <span>SEG-0137</span>
+    <span data-i18n="chat.context">Simpang Balaikota · Jalan Kenari</span>
   </div>
   <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Percakapan Bang Jo" data-i18n-aria="chat.logAria"></div>
   <div class="chat-quick">
@@ -2104,7 +1919,7 @@ a { color: var(--select); }
       <textarea class="composer-input" id="chat-input" rows="1" placeholder="Tanyakan data kamera ini…" data-i18n-placeholder="chat.placeholder" aria-label="Pertanyaan untuk Bang Jo" data-i18n-aria="chat.inputAria"></textarea>
       <button type="submit" class="composer-send" aria-label="Kirim pertanyaan" data-i18n-aria="chat.send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
     </div>
-    <div class="chat-note" data-i18n="chat.note">Balasan contoh untuk purwarupa. Angka mengikuti data di layar.</div>
+    <div class="chat-note" data-i18n="chat.note">Angka mengikuti data di layar.</div>
   </form>
 </aside>
 
@@ -2175,7 +1990,7 @@ const QUICK_QUESTIONS = [
 const I18N = {
   id: {
     "a11y.skip": "Langsung ke konten",
-    "brand.tag": "Purwarupa tampilan",
+    "brand.tag": "Simpang Balaikota",
     "nav.group": "Pemantauan",
     "nav.label": "Navigasi utama",
     "nav.close": "Tutup navigasi",
@@ -2185,52 +2000,41 @@ const I18N = {
     "nav.kendaraan": "Kendaraan",
     "nav.riwayat": "Riwayat",
     "camera.kicker": "Kamera aktif",
-    "camera.name": "Simpang Balaikota View Timur",
+    "camera.name": "Simpang Balaikota",
     "camera.roadShort": "Jl. Kenari",
     "camera.road": "Jalan Kenari",
     "theme.group": "Tema tampilan",
     "theme.light": "Gunakan tema terang",
     "theme.dark": "Gunakan tema gelap",
     "lang.group": "Bahasa",
-    "demo.label": "Status purwarupa",
-    "demo.chip": "Pratinjau",
-    "demo.group": "Pratinjau status data",
-    "demo.live": "Live",
-    "demo.loading": "Memuat",
-    "demo.empty": "Kosong",
-    "demo.error": "Galat",
-    "sidebar.note": "Satu kamera, satu segmen. Seluruh angka pada purwarupa ini adalah data contoh yang konsisten.",
-    "status.live": "Live",
+    "status.live": "Langsung",
     "status.connecting": "Menghubungkan",
     "status.delayed": "Tertunda",
     "status.offline": "Terputus",
-    "status.fps": "12 fps",
-    "status.lastFrame": "Frame terakhir {t} WIB",
+    "status.lastFrame": "Diperbarui {t} WIB",
     "status.syncing": "Menyinkronkan…",
     "status.offlineLast": "Terputus · 30 dtk",
     "view.live.eyebrow": "Pemantauan langsung",
     "view.live.title": "Live Monitor",
-    "view.live.meta": "Satu kamera, satu persimpangan. Arus, delapan polutan, dan konteks lokasi dalam satu pandangan.",
-    "live.window": "Jendela 15 menit",
-    "live.folio": "Kamera 01 / 01 · SEG-0137",
-    "feed.aria": "Umpan kamera langsung Simpang Balaikota View Timur",
-    "feed.overlay": "Lapisan ROI & deteksi",
+    "view.live.meta": "Simpang Balaikota · Jalan Kenari · 15 menit terakhir",
+    "feed.aria": "Umpan kamera langsung Simpang Balaikota",
+    "feed.overlay": "Lapisan area pantau & deteksi",
     "feed.pause": "Jeda umpan",
     "feed.play": "Lanjutkan umpan",
     "feed.fullscreen": "Layar penuh",
-    "feed.alt": "Umpan kamera Simpang Balaikota View Timur: persimpangan Jalan Kenari dengan sepeda motor dan mobil.",
-    "feed.roiTag": "jalur selatan",
-    "feed.frame": "Frame 12.06.00 WIB",
+    "feed.alt": "Umpan kamera Simpang Balaikota: persimpangan Jalan Kenari dengan sepeda motor dan mobil.",
+    "feed.roiTag": "Area pantau: jalur selatan",
+    "feed.frame": "Gambar 12.06.00 WIB",
     "feed.location": "Jl. Kenari · arah utara–timur",
-    "feed.status.live": "LIVE",
-    "feed.status.connecting": "MENGHUBUNGKAN",
-    "feed.status.offline": "TERPUTUS",
-    "feed.status.paused": "DIJEDA",
+    "feed.status.live": "Live",
+    "feed.status.connecting": "Menghubungkan",
+    "feed.status.offline": "Terputus",
+    "feed.status.paused": "Dijeda",
     "stream.loading": "Menyinkronkan umpan kamera",
-    "stream.loadingMeta": "Menunggu frame berikutnya dari ATCS Balaikota.",
+    "stream.loadingMeta": "Menunggu gambar berikutnya dari kamera Simpang Balaikota.",
     "stream.offline": "Umpan kamera terputus",
-    "stream.offlineMeta": "Frame terakhir dipertahankan. Mencoba tersambung kembali setiap 5 detik.",
-    "stream.empty": "Tidak ada kendaraan di ROI",
+    "stream.offlineMeta": "Gambar terakhir dipertahankan. Mencoba tersambung kembali setiap 5 detik.",
+    "stream.empty": "Tidak ada kendaraan di area pantau",
     "metric.flow": "Arus",
     "metric.speed": "Kecepatan",
     "metric.occupancy": "Okupansi",
@@ -2241,52 +2045,36 @@ const I18N = {
     "unit.gmin": "g/min",
     "unit.ratio": "rasio",
     "unit.sec": "dtk",
-    "unit.obj": "objek",
+    "unit.obj": "kendaraan",
     "unit.rows": "baris",
     "map.aria": "Konteks lokasi kamera",
-    "map.kicker": "Lokasi",
     "map.title": "Konteks lokasi",
-    "map.meta": "Simpang Balaikota View Timur · satu segmen terpantau.",
-    "map.schematic": "Peta skematik",
-    "map.segment": "Segmen",
-    "map.road": "Jalan Kenari",
-    "map.coords": "Koordinat",
-    "map.coordValue": "7,8014° LS · 110,3671° BT",
-    "map.camera": "Arah kamera",
-    "map.cameraValue": "Utara–timur, sisi timur simpang",
-    "map.tz": "Zona waktu",
-    "map.note": "Peta skematik untuk konteks. Bukan basemap navigasi.",
-    "live.veh.kicker": "Arus",
+    "map.meta": "Simpang Balaikota · Jalan Kenari",
     "live.veh.title": "Kendaraan terdeteksi",
-    "live.veh.meta": "Frame terbaru · {n} objek",
-    "live.veh.note": "Hitungan pada frame terakhir, bukan volume lalu lintas per jam.",
-    "live.emis.kicker": "Emisi",
+    "live.veh.meta": "Kendaraan pada gambar terakhir",
+    "live.veh.note": "Hitungan pada gambar terakhir, bukan volume lalu lintas per jam.",
     "live.emis.title": "Emisi saat ini",
-    "live.emis.meta": "Laju massa pada segmen SEG-0137.",
-    "live.emis.units": "g/min · kg/jam",
+    "live.emis.meta": "Laju massa di Jalan Kenari.",
     "live.emis.vs": "vs jam lalu",
-    "live.emis.caption": "Nilai delapan polutan pada frame terbaru di segmen SEG-0137, dalam gram per menit dan kilogram per jam.",
+    "live.emis.caption": "Nilai delapan polutan pada pembacaan terbaru di Jalan Kenari, dalam gram per menit dan kilogram per jam.",
     "table.pollutant": "Polutan",
     "table.time": "Waktu",
     "table.flow": "Arus",
     "table.composition": "Komposisi",
     "table.total": "Total emisi",
-    "live.roll.kicker": "Laju",
     "live.roll.title": "CO₂ · 30 menit",
     "live.roll.meta": "Laju massa bergulir, sampel 2,5 menit.",
     "live.roll.avg": "rata-rata {v}",
     "live.roll.footAvg": "Rata-rata {v} g/min",
     "live.roll.footPeak": "Puncak {v} g/min",
-    "live.roll.aria": "Grafik garis laju CO₂ selama 30 menit terakhir di SEG-0137",
+    "live.roll.aria": "Grafik garis laju CO₂ selama 30 menit terakhir di Simpang Balaikota",
     "veh.car": "Mobil",
     "veh.motorcycle": "Motor",
     "veh.bus": "Bus",
     "veh.truck": "Truk",
     "view.emisi.eyebrow": "Analisis emisi",
     "view.emisi.title": "Emisi & Tren",
-    "view.emisi.meta": "Laju massa delapan polutan dari kendaraan yang melintas di segmen ini.",
-    "view.emisi.folio": "8 polutan · 1 segmen",
-    "view.emisi.folio2": "Resolusi mengikuti rentang",
+    "view.emisi.meta": "Delapan polutan di Jalan Kenari",
     "range.label": "Rentang waktu",
     "range.aria": "Rentang waktu analisis emisi",
     "range.ariaVeh": "Rentang waktu analisis kendaraan",
@@ -2304,7 +2092,6 @@ const I18N = {
     "range.window.24h": "24 jam terakhir",
     "range.window.custom": "Kustom · 08.00–12.06",
     "action.refresh": "Perbarui",
-    "chart.kicker": "Analisis",
     "chart.aria": "Tren emisi",
     "chart.title": "Tren emisi",
     "chart.meta": "Laju massa per polutan pada jendela terpilih.",
@@ -2325,12 +2112,10 @@ const I18N = {
     "resolution.15m": "15 mnt",
     "resolution.30m": "30 mnt",
     "resolution.60m": "1 jam",
-    "comp.kicker": "Komposisi",
     "comp.title": "Komposisi massa",
     "comp.meta": "Pangsa tiap polutan pada jendela terpilih.",
     "comp.barAria": "Pita komposisi massa delapan polutan",
     "comp.note": "CO₂ membentuk 96,5% massa; pita komposisi memakai skala linear sehingga polutan lain tampak sebagai irisan tipis. Nilai pasti ada di daftar.",
-    "peak.kicker": "Puncak",
     "peak.title": "Puncak 24 jam",
     "peak.meta": "Jendela dengan laju CO₂ tertinggi.",
     "peak.windowLabel": "Jendela puncak",
@@ -2340,53 +2125,46 @@ const I18N = {
     "peak.unit": "kg/jam CO₂",
     "peak.barsAria": "Laju CO₂ per jam selama 24 jam, puncak pada 17.00",
     "peak.caption": "Puncak mengikuti laju CO₂ sebagai indikator utama beban emisi.",
-    "state.loadingMeta": "Menyinkronkan arus, emisi, dan catatan SEG-0137.",
+    "state.loadingMeta": "Menyinkronkan arus, emisi, dan catatan Simpang Balaikota.",
     "state.showLive": "Tampilkan data terakhir",
     "state.retry": "Coba lagi",
     "state.report": "Laporkan masalah",
-    "empty.rail.title": "Frame terpantau, tanpa deteksi",
-    "empty.rail.meta": "Kamera tetap mengirim frame, tetapi tidak ada kendaraan yang melewati ROI pada 15 menit terakhir. Nilai emisi belum dapat dihitung.",
-    "empty.rail.note": "Frame terakhir 12.06.00 WIB · ROI aktif",
+    "empty.rail.title": "Gambar terpantau, tanpa deteksi",
+    "empty.rail.meta": "Kamera tetap mengirim gambar, tetapi tidak ada kendaraan yang melewati area pantau pada 15 menit terakhir. Nilai emisi belum dapat dihitung.",
+    "empty.rail.note": "Gambar terakhir 12.06.00 WIB · Area pantau aktif",
     "error.rail.title": "Data kamera tidak tersedia",
-    "error.rail.meta": "Umpan dan agregat terputus bersamaan. Frame terakhir tetap ditampilkan; angka arus dan emisi ditahan sampai koneksi pulih.",
+    "error.rail.meta": "Umpan dan agregat terputus bersamaan. Gambar terakhir tetap ditampilkan; angka arus dan emisi ditahan sampai koneksi pulih.",
     "empty.emisi.title": "Belum ada observasi pada jendela ini",
-    "empty.emisi.meta": "Kamera aktif, tetapi tidak ada kendaraan yang melewati ROI. Tabel emisi, tren, dan komposisi tidak diisi dengan angka nol palsu.",
+    "empty.emisi.meta": "Kamera aktif, tetapi tidak ada kendaraan yang melewati area pantau. Tabel emisi, tren, dan komposisi tidak diisi dengan angka nol palsu.",
     "empty.expand": "Perluas ke 24 jam",
-    "empty.note": "Frame terpantau · ROI aktif · 12.06.00 WIB",
+    "empty.note": "Gambar terpantau · Area pantau aktif · 12.06.00 WIB",
     "error.title": "Gagal memuat data emisi",
     "error.meta": "Koneksi ke kamera dan layanan agregat terputus. Tidak ada nilai lama yang ditampilkan seolah-olah masih baru.",
     "view.veh.eyebrow": "Analisis lalu lintas",
     "view.veh.title": "Kendaraan",
-    "view.veh.meta": "Arus, VKT, dan komposisi kendaraan dari pemantauan kamera tunggal.",
-    "view.veh.folio": "4 kelas · 1 kamera",
+    "view.veh.meta": "Arus, VKT, dan komposisi kendaraan di Jalan Kenari",
     "veh.totalFlow": "Total arus",
     "veh.totalVkt": "Total VKT",
     "veh.vsMean": "di atas rata-rata 06.00–21.00",
     "veh.vsMeanVkt": "di atas rata-rata 06.00–21.00",
-    "veh.segmentLength": "0,3494 km",
-    "veh.compKicker": "Komposisi",
     "veh.compTitle": "Arus per kelas",
     "veh.compMeta": "Empat kelas kendaraan pada jam terbaru.",
     "veh.compBarAria": "Pita komposisi arus empat kelas kendaraan",
-    "veh.shareKicker": "Pangsa",
     "veh.shareTitle": "Pangsa kendaraan",
     "veh.shareMeta": "Proporsi tiap kelas terhadap total arus.",
-    "veh.hourlyKicker": "Tren",
     "veh.hourlyTitle": "Kendaraan per jam",
     "veh.hourlyMeta": "Hari ini, 06.00–21.00 · tumpukan empat kelas.",
     "veh.method": "VKT dihitung sebagai arus × panjang segmen 0,3494 km. Arus berasal dari hitungan periodik kamera, bukan sensor induktif.",
     "veh.vkt": "VKT",
     "veh.flow": "Arus",
     "veh.share": "Pangsa",
-    "veh.frameShare": "{v}% frame",
     "empty.veh.title": "Belum ada kendaraan terhitung",
     "empty.veh.meta": "Kamera tidak mencatat kendaraan pada jendela ini. Komposisi dan VKT tidak ditampilkan agar tidak terbaca sebagai nol.",
     "error.veh.title": "Gagal memuat data kendaraan",
     "error.veh.meta": "Hitungan kendaraan tidak dapat diambil. KPI arus dan VKT disembunyikan, bukan diisi nilai terakhir yang sudah kedaluwarsa.",
     "view.history.eyebrow": "Catatan pengamatan",
     "view.history.title": "Riwayat",
-    "view.history.meta": "Catatan per jam untuk kamera ini, siap disortir dan diekspor.",
-    "view.history.folio": "Kamera tunggal · SEG-0137",
+    "view.history.meta": "Catatan per jam di Jalan Kenari",
     "history.period": "Periode catatan",
     "history.periodAria": "Periode catatan",
     "history.today": "Hari ini",
@@ -2397,10 +2175,9 @@ const I18N = {
     "action.export": "Ekspor CSV",
     "action.delete": "Hapus terpilih",
     "action.deleteN": "Hapus {n}",
-    "history.kicker": "Ledger",
     "history.title": "Catatan per jam",
-    "history.meta": "Satu kamera, satu segmen. Klik judul kolom untuk mengurutkan.",
-    "history.caption": "Catatan pengamatan per jam kamera SEG-0137.",
+    "history.meta": "Catatan per jam di Jalan Kenari. Klik judul kolom untuk mengurutkan.",
+    "history.caption": "Catatan pengamatan per jam kamera Simpang Balaikota.",
     "history.selectAll": "Pilih semua baris di halaman ini",
     "history.selectRow": "Pilih catatan {t}",
     "history.pager": "Halaman riwayat",
@@ -2414,35 +2191,36 @@ const I18N = {
     "history.range.custom": "3 hari terakhir",
     "history.noRows": "Tidak ada baris pada periode ini.",
     "empty.history.title": "Tidak ada catatan pada periode ini",
-    "empty.history.meta": "Coba periode yang lebih panjang. Filter tidak diisi baris kosong atau catatan dari segmen lain.",
+    "empty.history.meta": "Coba periode yang lebih panjang. Filter tidak diisi baris kosong atau catatan dari kamera lain.",
     "empty.expand30": "Perluas ke 30 hari",
     "error.history.title": "Gagal memuat riwayat",
     "error.history.meta": "Catatan historis tidak dapat diambil dari layanan agregat. Aksi ekspor dan hapus dinonaktifkan sampai tabel kembali.",
-    "footer.note": "Purwarupa desain · data contoh 14 Des 2026, 12.06 WIB · tidak terhubung ke API",
-    "chat.sub": "Asisten kamera · SEG-0137",
+    "footer.place": "Simpang Balaikota · Jalan Kenari",
+    "footer.time": "Waktu Indonesia Barat · 12.06 WIB",
+    "chat.sub": "Asisten Simpang Balaikota",
     "chat.close": "Tutup Bang Jo",
-    "chat.context": "Konteks",
+    "chat.context": "Simpang Balaikota · Jalan Kenari",
     "chat.logAria": "Percakapan Bang Jo",
     "chat.quick": "Pertanyaan cepat",
     "chat.placeholder": "Tanyakan data kamera ini…",
     "chat.inputAria": "Pertanyaan untuk Bang Jo",
     "chat.send": "Kirim pertanyaan",
-    "chat.note": "Balasan contoh untuk purwarupa. Angka mengikuti data di layar.",
+    "chat.note": "Angka mengikuti data di layar.",
     "chat.you": "Anda",
     "chat.assistant": "Bang Jo",
     "chat.greeting": "Halo. Saya Bang Jo. Saya membaca arus dan delapan polutan di Simpang Balaikota View Timur.\n\nPilih pertanyaan cepat atau tulis pertanyaan Anda.",
     "chat.quick.summary": "Ringkas kondisi 1 jam terakhir",
     "chat.quick.classes": "Bandingkan emisi per kelas kendaraan",
     "chat.quick.peak": "Kapan puncak emisi 24 jam?",
-    "chat.answer.summary": "Dalam 1 jam terakhir, arus di **SEG-0137** mencapai **1.284 kendaraan/jam** dengan **80,7 kg CO₂/jam**.\n\nMotor menyumbang 38,8% arus, truk 9,0%. Massa emisi terbesar tetap berasal dari mobil karena volume dan jarak tempuhnya paling besar.\n\nPuncak 24 jam terjadi kemarin pukul 17.00–18.00.",
+    "chat.answer.summary": "Dalam 1 jam terakhir, arus di **Simpang Balaikota** mencapai **1.284 kendaraan/jam** dengan **80,7 kg CO₂/jam**.\n\nMotor menyumbang 38,8% arus, truk 9,0%. Massa emisi terbesar tetap berasal dari mobil karena volume dan jarak tempuhnya paling besar.\n\nPuncak 24 jam terjadi kemarin pukul 17.00–18.00.",
     "chat.answer.classes": "**Mobil** menyumbang 47,7% arus dan sekitar 44% massa CO₂. **Motor** 38,8% arus, tetapi sekitar 21% massa karena bobot kendaraannya lebih ringan.\n\n**Truk** hanya 9,0% arus, namun menyumbang sekitar 34% massa CO₂. Faktor emisi diesel per kendaraan membuat dampaknya tidak proporsional.\n\n**Bus** 4,5% arus dengan kontribusi massa kecil pada jam ini.",
     "chat.answer.peak": "Puncak 24 jam berada di **kemarin, 17.00–18.00**, dengan **96,7 kg CO₂/jam** — sekitar 67% di atas rata-rata 24 jam.\n\nArus saat itu 1.393 kendaraan/jam. Puncak dipicu kombinasi volume pulang kerja dan kecepatan yang lebih rendah di simpang.",
-    "chat.answer.generic": "Untuk purwarupa ini saya memakai agregat terakhir: **1.284 kendaraan/jam**, **80,7 kg CO₂/jam**, dan puncak kemarin **17.00–18.00**.\n\nRincian delapan polutan ada di **Emisi & Tren**; komposisi per kelas ada di **Kendaraan**.",
-    "chat.source": "Sumber: agregat 1 jam · SEG-0137",
+    "chat.answer.generic": "Saya memakai agregat terakhir: **1.284 kendaraan/jam**, **80,7 kg CO₂/jam**, dan puncak kemarin **17.00–18.00**.\n\nRincian delapan polutan ada di **Emisi & Tren**; komposisi per kelas ada di **Kendaraan**.",
+    "chat.source": "Sumber: agregat 1 jam · Simpang Balaikota",
     "chat.fig.flow": "Arus",
     "chat.fig.co2": "CO₂",
     "chat.fig.peak": "Puncak",
-    "toast.refreshed": "Data contoh diperbarui · 12.06.10 WIB",
+    "toast.refreshed": "Data diperbarui · 12.06.10 WIB",
     "toast.csv": "CSV disiapkan · {n} baris",
     "toast.deleted": "{n} baris dihapus",
     "toast.undo": "Urungkan",
@@ -2451,7 +2229,7 @@ const I18N = {
   },
   en: {
     "a11y.skip": "Skip to content",
-    "brand.tag": "UI prototype",
+    "brand.tag": "Simpang Balaikota",
     "nav.group": "Monitoring",
     "nav.label": "Primary navigation",
     "nav.close": "Close navigation",
@@ -2461,52 +2239,41 @@ const I18N = {
     "nav.kendaraan": "Vehicles",
     "nav.riwayat": "History",
     "camera.kicker": "Active camera",
-    "camera.name": "Simpang Balaikota View Timur",
+    "camera.name": "Simpang Balaikota",
     "camera.roadShort": "Jl. Kenari",
     "camera.road": "Jalan Kenari",
     "theme.group": "Appearance",
     "theme.light": "Use light theme",
     "theme.dark": "Use dark theme",
     "lang.group": "Language",
-    "demo.label": "Prototype state",
-    "demo.chip": "Preview",
-    "demo.group": "Data state preview",
-    "demo.live": "Live",
-    "demo.loading": "Loading",
-    "demo.empty": "Empty",
-    "demo.error": "Error",
-    "sidebar.note": "One camera, one segment. Every figure in this prototype is internally consistent sample data.",
     "status.live": "Live",
     "status.connecting": "Connecting",
     "status.delayed": "Delayed",
     "status.offline": "Offline",
-    "status.fps": "12 fps",
-    "status.lastFrame": "Last frame {t} WIB",
+    "status.lastFrame": "Updated {t} WIB",
     "status.syncing": "Syncing…",
     "status.offlineLast": "Offline · 30s",
     "view.live.eyebrow": "Live monitoring",
     "view.live.title": "Live Monitor",
-    "view.live.meta": "One camera, one junction. Flow, eight pollutants, and location context in a single view.",
-    "live.window": "15-minute window",
-    "live.folio": "Camera 01 / 01 · SEG-0137",
-    "feed.aria": "Live camera feed for Simpang Balaikota View Timur",
-    "feed.overlay": "ROI & detection overlay",
+    "view.live.meta": "Simpang Balaikota · Jalan Kenari · last 15 minutes",
+    "feed.aria": "Live camera feed for Simpang Balaikota",
+    "feed.overlay": "Monitored area & detection overlay",
     "feed.pause": "Pause feed",
     "feed.play": "Resume feed",
     "feed.fullscreen": "Fullscreen",
-    "feed.alt": "Camera feed from Simpang Balaikota View Timur: the Jalan Kenari junction with motorcycles and cars.",
-    "feed.roiTag": "southbound lane",
-    "feed.frame": "Frame 12:06:00 WIB",
+    "feed.alt": "Camera feed from Simpang Balaikota: the Jalan Kenari junction with motorcycles and cars.",
+    "feed.roiTag": "Monitored area: southbound lane",
+    "feed.frame": "Image 12:06:00 WIB",
     "feed.location": "Jl. Kenari · north–east view",
-    "feed.status.live": "LIVE",
-    "feed.status.connecting": "CONNECTING",
-    "feed.status.offline": "OFFLINE",
-    "feed.status.paused": "PAUSED",
+    "feed.status.live": "Live",
+    "feed.status.connecting": "Connecting",
+    "feed.status.offline": "Offline",
+    "feed.status.paused": "Paused",
     "stream.loading": "Syncing camera feed",
-    "stream.loadingMeta": "Waiting for the next frame from ATCS Balaikota.",
+    "stream.loadingMeta": "Waiting for the next image from the Simpang Balaikota camera.",
     "stream.offline": "Camera feed lost",
-    "stream.offlineMeta": "Last frame retained. Reconnecting every 5 seconds.",
-    "stream.empty": "No vehicles inside the ROI",
+    "stream.offlineMeta": "Last image retained. Reconnecting every 5 seconds.",
+    "stream.empty": "No vehicles in the monitored area",
     "metric.flow": "Flow",
     "metric.speed": "Speed",
     "metric.occupancy": "Occupancy",
@@ -2517,52 +2284,36 @@ const I18N = {
     "unit.gmin": "g/min",
     "unit.ratio": "ratio",
     "unit.sec": "s",
-    "unit.obj": "objects",
+    "unit.obj": "vehicles",
     "unit.rows": "rows",
     "map.aria": "Camera location context",
-    "map.kicker": "Location",
     "map.title": "Location context",
-    "map.meta": "Simpang Balaikota View Timur · one monitored segment.",
-    "map.schematic": "Schematic map",
-    "map.segment": "Segment",
-    "map.road": "Jalan Kenari",
-    "map.coords": "Coordinates",
-    "map.coordValue": "7.8014° S · 110.3671° E",
-    "map.camera": "Camera heading",
-    "map.cameraValue": "North–east, east side of the junction",
-    "map.tz": "Time zone",
-    "map.note": "Schematic context map. Not a navigation basemap.",
-    "live.veh.kicker": "Flow",
+    "map.meta": "Simpang Balaikota · Jalan Kenari",
     "live.veh.title": "Detected vehicles",
-    "live.veh.meta": "Latest frame · {n} objects",
-    "live.veh.note": "Count in the latest frame, not hourly traffic volume.",
-    "live.emis.kicker": "Emissions",
+    "live.veh.meta": "Vehicles in the last image",
+    "live.veh.note": "Count in the last image, not hourly traffic volume.",
     "live.emis.title": "Current emissions",
-    "live.emis.meta": "Mass rate on segment SEG-0137.",
-    "live.emis.units": "g/min · kg/h",
+    "live.emis.meta": "Mass rate on Jalan Kenari.",
     "live.emis.vs": "vs previous hour",
-    "live.emis.caption": "Eight pollutant values in the latest frame for SEG-0137, in grams per minute and kilograms per hour.",
+    "live.emis.caption": "Eight pollutant values in the latest reading on Jalan Kenari, in grams per minute and kilograms per hour.",
     "table.pollutant": "Pollutant",
     "table.time": "Time",
     "table.flow": "Flow",
     "table.composition": "Composition",
     "table.total": "Total emissions",
-    "live.roll.kicker": "Rate",
     "live.roll.title": "CO₂ · 30 minutes",
     "live.roll.meta": "Rolling mass rate, 2.5-minute samples.",
     "live.roll.avg": "average {v}",
     "live.roll.footAvg": "Average {v} g/min",
     "live.roll.footPeak": "Peak {v} g/min",
-    "live.roll.aria": "Line chart of the CO₂ rate over the last 30 minutes on SEG-0137",
+    "live.roll.aria": "Line chart of the CO₂ rate over the last 30 minutes at Simpang Balaikota",
     "veh.car": "Car",
     "veh.motorcycle": "Motorcycle",
     "veh.bus": "Bus",
     "veh.truck": "Truck",
     "view.emisi.eyebrow": "Emission analysis",
     "view.emisi.title": "Emissions & Trends",
-    "view.emisi.meta": "Mass rate of eight pollutants from vehicles passing this segment.",
-    "view.emisi.folio": "8 pollutants · 1 segment",
-    "view.emisi.folio2": "Resolution follows range",
+    "view.emisi.meta": "Eight pollutants on Jalan Kenari",
     "range.label": "Time range",
     "range.aria": "Emission analysis time range",
     "range.ariaVeh": "Vehicle analysis time range",
@@ -2580,7 +2331,6 @@ const I18N = {
     "range.window.24h": "Last 24 hours",
     "range.window.custom": "Custom · 08:00–12:06",
     "action.refresh": "Refresh",
-    "chart.kicker": "Analysis",
     "chart.aria": "Emission trends",
     "chart.title": "Emission trends",
     "chart.meta": "Mass rate per pollutant over the selected window.",
@@ -2601,12 +2351,10 @@ const I18N = {
     "resolution.15m": "15 min",
     "resolution.30m": "30 min",
     "resolution.60m": "1 hour",
-    "comp.kicker": "Composition",
     "comp.title": "Mass composition",
     "comp.meta": "Share of each pollutant in the selected window.",
     "comp.barAria": "Mass composition band for eight pollutants",
     "comp.note": "CO₂ accounts for 96.5% of mass; the band uses a linear scale, so other pollutants appear as thin slivers. Exact values are listed below.",
-    "peak.kicker": "Peak",
     "peak.title": "24-hour peak",
     "peak.meta": "Window with the highest CO₂ rate.",
     "peak.windowLabel": "Peak window",
@@ -2616,53 +2364,46 @@ const I18N = {
     "peak.unit": "kg/h CO₂",
     "peak.barsAria": "Hourly CO₂ rate over 24 hours, peaking at 17:00",
     "peak.caption": "Peak follows the CO₂ rate as the primary emissions load indicator.",
-    "state.loadingMeta": "Syncing flow, emissions, and SEG-0137 records.",
+    "state.loadingMeta": "Syncing flow, emissions, and Simpang Balaikota records.",
     "state.showLive": "Show latest data",
     "state.retry": "Try again",
     "state.report": "Report issue",
-    "empty.rail.title": "Frame live, no detections",
-    "empty.rail.meta": "The camera is still delivering frames, but no vehicle crossed the ROI in the last 15 minutes. Emission values cannot be computed yet.",
-    "empty.rail.note": "Last frame 12:06:00 WIB · ROI active",
+    "empty.rail.title": "Image live, no detections",
+    "empty.rail.meta": "The camera is still delivering images, but no vehicle crossed the monitored area in the last 15 minutes. Emission values cannot be computed yet.",
+    "empty.rail.note": "Last image 12:06:00 WIB · Monitored area active",
     "error.rail.title": "Camera data unavailable",
-    "error.rail.meta": "Feed and aggregate failed together. The last frame is retained; flow and emission figures are held until the connection recovers.",
+    "error.rail.meta": "Feed and aggregate failed together. The last image is retained; flow and emission figures are held until the connection recovers.",
     "empty.emisi.title": "No observations in this window",
-    "empty.emisi.meta": "The camera is live but no vehicle crossed the ROI. Emission tables, trends, and composition are not filled with fake zeros.",
+    "empty.emisi.meta": "The camera is live but no vehicle crossed the monitored area. Emission tables, trends, and composition are not filled with fake zeros.",
     "empty.expand": "Expand to 24 hours",
-    "empty.note": "Frame live · ROI active · 12:06:00 WIB",
+    "empty.note": "Image live · Monitored area active · 12:06:00 WIB",
     "error.title": "Failed to load emissions",
     "error.meta": "The camera and aggregate service are unreachable. No stale values are presented as current.",
     "view.veh.eyebrow": "Traffic analysis",
     "view.veh.title": "Vehicles",
-    "view.veh.meta": "Flow, VKT, and vehicle composition from a single camera.",
-    "view.veh.folio": "4 classes · 1 camera",
+    "view.veh.meta": "Flow, VKT, and vehicle composition on Jalan Kenari",
     "veh.totalFlow": "Total flow",
     "veh.totalVkt": "Total VKT",
     "veh.vsMean": "above the 06:00–21:00 average",
     "veh.vsMeanVkt": "above the 06:00–21:00 average",
-    "veh.segmentLength": "0.3494 km",
-    "veh.compKicker": "Composition",
     "veh.compTitle": "Flow by class",
     "veh.compMeta": "Four vehicle classes in the latest hour.",
     "veh.compBarAria": "Flow composition band for four vehicle classes",
-    "veh.shareKicker": "Share",
     "veh.shareTitle": "Vehicle share",
     "veh.shareMeta": "Share of each class in total flow.",
-    "veh.hourlyKicker": "Trend",
     "veh.hourlyTitle": "Vehicles per hour",
     "veh.hourlyMeta": "Today, 06:00–21:00 · stacked by class.",
     "veh.method": "VKT is flow × segment length, 0.3494 km. Flow comes from periodic camera counts, not inductive-loop sensors.",
     "veh.vkt": "VKT",
     "veh.flow": "Flow",
     "veh.share": "Share",
-    "veh.frameShare": "{v}% of frame",
     "empty.veh.title": "No vehicles counted yet",
     "empty.veh.meta": "The camera recorded no vehicles in this window. Composition and VKT are withheld rather than shown as zero.",
     "error.veh.title": "Failed to load vehicle data",
     "error.veh.meta": "Vehicle counts are unavailable. Flow and VKT KPIs are hidden instead of showing expired values.",
     "view.history.eyebrow": "Observation log",
     "view.history.title": "History",
-    "view.history.meta": "Hourly records for this camera, ready to sort and export.",
-    "view.history.folio": "Single camera · SEG-0137",
+    "view.history.meta": "Hourly records on Jalan Kenari",
     "history.period": "Record period",
     "history.periodAria": "Record period",
     "history.today": "Today",
@@ -2673,10 +2414,9 @@ const I18N = {
     "action.export": "Export CSV",
     "action.delete": "Delete selected",
     "action.deleteN": "Delete {n}",
-    "history.kicker": "Ledger",
     "history.title": "Hourly records",
-    "history.meta": "One camera, one segment. Click a column heading to sort.",
-    "history.caption": "Hourly observation records for camera SEG-0137.",
+    "history.meta": "Hourly records on Jalan Kenari. Click a column heading to sort.",
+    "history.caption": "Hourly observation records for the Simpang Balaikota camera.",
     "history.selectAll": "Select all rows on this page",
     "history.selectRow": "Select record {t}",
     "history.pager": "History pages",
@@ -2690,35 +2430,36 @@ const I18N = {
     "history.range.custom": "Last 3 days",
     "history.noRows": "No rows in this period.",
     "empty.history.title": "No records in this period",
-    "empty.history.meta": "Try a longer period. The filter is never padded with empty rows or records from other segments.",
+    "empty.history.meta": "Try a longer period. The filter is never padded with empty rows or records from other cameras.",
     "empty.expand30": "Expand to 30 days",
     "error.history.title": "Failed to load history",
     "error.history.meta": "Historical records are unavailable from the aggregate service. Export and delete are disabled until the table returns.",
-    "footer.note": "Design prototype · sample data 14 Dec 2026, 12:06 WIB · not connected to the API",
-    "chat.sub": "Camera assistant · SEG-0137",
+    "footer.place": "Simpang Balaikota · Jalan Kenari",
+    "footer.time": "Western Indonesia Time · 12:06 WIB",
+    "chat.sub": "Simpang Balaikota assistant",
     "chat.close": "Close Bang Jo",
-    "chat.context": "Context",
+    "chat.context": "Simpang Balaikota · Jalan Kenari",
     "chat.logAria": "Bang Jo conversation",
     "chat.quick": "Quick questions",
     "chat.placeholder": "Ask about this camera…",
     "chat.inputAria": "Question for Bang Jo",
     "chat.send": "Send question",
-    "chat.note": "Sample answer for the prototype. Figures follow the data on screen.",
+    "chat.note": "Figures follow the data on screen.",
     "chat.you": "You",
     "chat.assistant": "Bang Jo",
     "chat.greeting": "Hi, I'm Bang Jo. I read flow and eight pollutants at Simpang Balaikota View Timur.\n\nPick a quick question or type your own.",
     "chat.quick.summary": "Summarize the last hour",
     "chat.quick.classes": "Compare emissions by vehicle class",
     "chat.quick.peak": "When was the 24-hour emissions peak?",
-    "chat.answer.summary": "Over the last hour, flow on **SEG-0137** reached **1,284 vehicles/h** with **80.7 kg CO₂/h**.\n\nMotorcycles are 38.8% of flow and trucks 9.0%. Cars still produce the largest share of emission mass because of their volume and trip distance.\n\nThe 24-hour peak was yesterday at 17:00–18:00.",
+    "chat.answer.summary": "Over the last hour, flow at **Simpang Balaikota** reached **1,284 vehicles/h** with **80.7 kg CO₂/h**.\n\nMotorcycles are 38.8% of flow and trucks 9.0%. Cars still produce the largest share of emission mass because of their volume and trip distance.\n\nThe 24-hour peak was yesterday at 17:00–18:00.",
     "chat.answer.classes": "**Cars** are 47.7% of flow and about 44% of CO₂ mass. **Motorcycles** are 38.8% of flow but about 21% of mass because of their lower vehicle weight.\n\n**Trucks** are only 9.0% of flow but around 34% of CO₂ mass. Diesel emission factors per vehicle make their impact disproportionate.\n\n**Buses** are 4.5% of flow with a small mass contribution in this hour.",
     "chat.answer.peak": "The 24-hour peak was **yesterday, 17:00–18:00**, at **96.7 kg CO₂/h** — about 67% above the 24-hour average.\n\nFlow at that time was 1,393 vehicles/h. The peak combines the evening commute volume with lower speeds at the junction.",
-    "chat.answer.generic": "For this prototype I use the latest aggregate: **1,284 vehicles/h**, **80.7 kg CO₂/h**, and a peak yesterday at **17:00–18:00**.\n\nEight-pollutant detail lives in **Emissions & Trends**; per-class composition lives in **Vehicles**.",
-    "chat.source": "Source: 1-hour aggregate · SEG-0137",
+    "chat.answer.generic": "I use the latest aggregate: **1,284 vehicles/h**, **80.7 kg CO₂/h**, and a peak yesterday at **17:00–18:00**.\n\nEight-pollutant detail lives in **Emissions & Trends**; per-class composition lives in **Vehicles**.",
+    "chat.source": "Source: 1-hour aggregate · Simpang Balaikota",
     "chat.fig.flow": "Flow",
     "chat.fig.co2": "CO₂",
     "chat.fig.peak": "Peak",
-    "toast.refreshed": "Sample data refreshed · 12:06:10 WIB",
+    "toast.refreshed": "Data refreshed · 12:06:10 WIB",
     "toast.csv": "CSV prepared · {n} rows",
     "toast.deleted": "{n} rows deleted",
     "toast.undo": "Undo",
@@ -3056,7 +2797,7 @@ function updateStreamUI() {
   const lastFrame = $("#last-frame");
   if (state.demo === "loading") lastFrame.textContent = t("status.syncing");
   else if (state.demo === "error") lastFrame.textContent = t("status.offlineLast");
-  else lastFrame.textContent = t("status.lastFrame", { t: fmtClock(FRAME) });
+  else lastFrame.textContent = t("status.lastFrame", { t: fmtTime(new Date(2026, 11, 14, FRAME.h, FRAME.m)) });
 }
 function syncPauseButton() {
   const paused = $("#feed-frame").dataset.paused === "true";
@@ -3070,9 +2811,6 @@ function syncDemoPresentation() {
   root.dataset.demo = state.demo;
   $$("[data-when]").forEach((element) => {
     element.hidden = element.dataset.when !== state.demo;
-  });
-  $$(".demo-btn").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.demoTarget === state.demo));
   });
   updateStreamUI();
   const main = $("#main-content");
@@ -3122,17 +2860,14 @@ function renderLiveMetrics() {
 }
 function renderLive() {
   const frameCounts = VEHICLES.reduce((sum, vehicle) => sum + vehicle.frame, 0);
-  const frameTotal = frameCounts || 1;
   $("#veh-tiles").innerHTML = VEHICLES.map((vehicle) => {
-    const share = (vehicle.frame / frameTotal) * 100;
     return '<div class="veh-tile ' + (vehicle.frame === 0 ? "is-zero" : "") + '" style="--vcolor:' + vehicle.color + ';--vsoft:' + vehicle.soft + '">' +
       '<div class="veh-top"><span class="v-icon">' + vehicleIcon(vehicle) + '</span><span class="veh-name">' + esc(t(vehicle.labelKey)) + '</span></div>' +
       '<div class="veh-value num">' + nf(vehicle.frame, 0) + '</div>' +
-      '<div class="veh-sub"><span>' + t("veh.frameShare", { v: nfm(share, 1) }) + '</span></div>' +
       '</div>';
   }).join("");
   $("#veh-objects-chip").textContent = nf(frameCounts, 0) + " " + t("unit.obj");
-  $("#live-veh-meta").textContent = t("live.veh.meta", { n: nf(frameCounts, 0) });
+  $("#live-veh-meta").textContent = t("live.veh.meta");
 
   const co2 = POLLUTANTS[0];
   $("#co2-gmin").textContent = fmtG(co2.g);
@@ -3360,7 +3095,7 @@ function renderHourlyChart() {
 }
 
 /* ============================================================
-   History ledger
+   History table
    ============================================================ */
 function historyCutoff() {
   if (state.historyFilter === "today") return new Date(2026, 11, 14, 0, 0, 0).getTime();
@@ -3653,8 +3388,6 @@ function setChatOpen(open, focus) {
   panel.setAttribute("aria-hidden", String(!open));
   panel.setAttribute("aria-modal", String(open && window.innerWidth <= 760));
   backdrop.dataset.open = String(open);
-  $("#chat-fab").hidden = open;
-  $("#chat-fab").setAttribute("aria-expanded", String(open));
   $("#chat-open").setAttribute("aria-expanded", String(open));
   if (open) {
     lastChatTrigger = document.activeElement;
@@ -3726,7 +3459,7 @@ function exportCsv() {
   const blob = new Blob(["\uFEFF" + [header.join(",")].concat(body).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = state.lang === "en" ? "ecotraffic-seg-0137-history.csv" : "ecotraffic-seg-0137-riwayat.csv";
+  link.download = state.lang === "en" ? "ecotraffic-simpang-balaikota-history.csv" : "ecotraffic-simpang-balaikota-riwayat.csv";
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -3866,7 +3599,6 @@ function bindEvents() {
     }
   });
   $("#chat-open").addEventListener("click", () => setChatOpen(true));
-  $("#chat-fab").addEventListener("click", () => setChatOpen(true));
   $("#chat-close").addEventListener("click", () => setChatOpen(false));
   $("#chat-backdrop").addEventListener("click", () => setChatOpen(false));
   $("#chat-quick").addEventListener("click", (event) => {
