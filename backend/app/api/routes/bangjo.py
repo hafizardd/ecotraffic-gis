@@ -1,4 +1,4 @@
-"""Bang Jo: evidence-grounded assistant over segment + hex + bus-stop context.
+"""Bang Jo: evidence-grounded assistant over segment and dataset context.
 
 The LLM narrates a context object assembled from real queries in natural
 Indonesian markdown; it is never asked to recall or invent values. When the LLM
@@ -11,7 +11,6 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,19 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.road_segment import RoadSegment
-from app.models.spatial_sources import SurveyStopObservation
 from app.services.bangjo_context import (
-    activity_overview_payload,
-    build_activity_overview_context,
-    build_bus_stop_overview_context,
     build_context,
-    build_hex_context,
     build_overview_context,
-    build_stop_context,
-    bus_stop_payload,
     overview_payload,
-    segment_for_stop,
-    segments_for_hex,
     verify_context_result,
 )
 from app.services.bangjo_guardrails import (
@@ -159,30 +149,6 @@ AUTO_INSIGHT_PROMPT = (
     "tepat di koridor); sebut sebagai 'halte terdekat' beserta jarak distance_to_segment_m bila ada."
 )
 
-AUTO_INSIGHT_PROMPT_STOP = (
-    "context.subject adalah halte. Analisis ini memakai segmen jalan TERDEKAT dari halte tersebut "
-    "(dipetakan lewat jarak, bukan berarti halte berada di segmen itu). Katakan itu secara eksplisit, "
-    "lalu sebut skor kualitas halte dari context.stop (skor_total, aksesibilitas, kondisi, lingkungan, "
-    "jumlah_fasilitas, jumlah_kerusakan) sebelum memberi tepat satu rekomendasi intervensi ASI."
-)
-
-AUTO_INSIGHT_PROMPT_CORRIDOR = (
-    "Berikan analisis singkat dan tepat satu rekomendasi intervensi ASI untuk sel grid pada "
-    "context.subject. Sebutkan koridor yang MELINTASI sel itu (dari context.corridors) secara eksplisit; "
-    "data koridor berasal dari perpotongan geometri dengan sel, bukan dari sel itu sendiri. "
-    "Jika context.displayed_hour_label atau context.observed_hour ada, sebut analisis berlaku pada jam/tanggal itu "
-    "dan pakai nilai hex_cell pada jam tersebut (data_status fallback = perkiraan, is_interpolated = hasil interpolasi). "
-    "Gunakan HANYA angka dari context.hex_cell dan context.corridors; jangan memakai data sel grid lain."
-)
-
-AUTO_INSIGHT_PROMPT_HEX_ONLY = (
-    "Tidak ada koridor yang terdeteksi melintasi sel grid pada context.subject. Katakan itu secara "
-    "eksplisit, lalu berikan analisis berbasis context.hex_cell saja dan tepat satu rekomendasi ASI "
-    "yang sesuai dengan klasifikasi_potensi pada hex_cell. "
-    "Jika context.displayed_hour_label atau context.observed_hour ada, sebut analisis berlaku pada jam/tanggal itu. "
-    "Gunakan HANYA angka dari context.hex_cell; jangan mengarang."
-)
-
 _RANKING_QUERY = re.compile(
     r"\b(tersibuk|tertinggi|terbesar|terbanyak|terburuk|terbaik|terjelek|terbersih|"
     r"paling\s+(sibuk|tinggi|besar|banyak|baik|buruk|jelek|bersih)|top|ranking|peringkat)\b",
@@ -204,44 +170,27 @@ _OVERVIEW_QUERY = re.compile(
 # excluded here.
 _REFERENTIAL = re.compile(r"(?<!\bapa\s)(?<!\bapakah\s)\b(ini|itu|tersebut)\b", re.IGNORECASE)
 
-# Whole-grid activity-potential questions ("daerah dengan potensi aktivitas
-# tertinggi"). Kept separate from corridor emission overview so the answer can
-# rank hex cells, where the POI/population/volume AHP score actually lives.
-_ACTIVITY_QUERY = re.compile(r"\b(potensi|aktivitas|activity)\b", re.IGNORECASE)
-_SPATIAL_QUERY = re.compile(
-    r"\b(daerah|wilayah|kawasan|zona|area|lokasi|sel|grid|hex)\b|\bdi\s+mana\b",
-    re.IGNORECASE,
-)
-
-# A named/selected road wins over the whole-grid activity ranking.
+# A named/selected road wins over the whole-dataset ranking.
 _SEGMENT_NOUN = re.compile(r"\b(koridor|jalan|segmen|segment|ruas)\b", re.IGNORECASE)
-_STOP_NOUN = re.compile(r"\b(halte|bus\s?stop|terminal|shelter|trayek|pemberhentian)\b", re.IGNORECASE)
-_HEX_NOUN = re.compile(r"\b(grid|sel|hex|daerah|wilayah|kawasan|zona|area)\b", re.IGNORECASE)
 
 # A referential ("ini/itu") must answer for the kind of object the user names;
 # when that object is not selected, ask instead of narrating a different one.
 _CLARIFY = {
     "segment": "Pilih dulu koridor/segmen jalan di peta, lalu tanyakan lagi tentang koridor itu.",
-    "stop": "Pilih dulu halte di peta, lalu tanyakan lagi tentang halte itu.",
-    "hex": "Pilih dulu sel grid di peta, lalu tanyakan lagi tentang sel itu.",
-    None: "Pilih objek di peta (koridor, halte, atau sel grid) lalu tanyakan lagi.",
+    None: "Pilih koridor di peta lalu tanyakan lagi.",
 }
 
 
 def _referential_target(message: str) -> str | None:
     text = message or ""
-    if _STOP_NOUN.search(text):
-        return "stop"
     if _SEGMENT_NOUN.search(text):
         return "segment"
-    if _HEX_NOUN.search(text):
-        return "hex"
     return None
 
 # Requests that should get the structured ASI recommendation format.
 _INTERVENTION_QUERY = re.compile(
     r"\b(intervensi|prioritas|asi|avoid|shift|improve|rekomendasi|saran|solusi|atasi|mengatasi|"
-    r"perbaiki|perbaikan|cakupan|halte|armada|frekuensi|strategi|langkah)\b",
+    r"perbaiki|perbaikan|cakupan|armada|frekuensi|strategi|langkah)\b",
     re.IGNORECASE,
 )
 
@@ -254,16 +203,6 @@ _EXPLANATORY_QUERY = re.compile(r"^\s*(kenapa|mengapa|kok|gimana|bagaimana)\b", 
 _EXPLICIT_RECOMMENDATION = re.compile(
     r"\b(intervensi|prioritas|rekomendasi|rekomendasikan|saran|sarankan|solusi|"
     r"strategi|langkah|atasi|mengatasi|perbaiki|perbaikan|asi|avoid|shift|improve)\b",
-    re.IGNORECASE,
-)
-
-# Bus-stop questions that should retrieve the halte quality ranking, not corridor emissions.
-_BUS_STOP_QUERY = re.compile(
-    r"\b(halte|bus ?stop|terminal|shelter|trayek|pemberhentian)\b", re.IGNORECASE,
-)
-_BUS_STOP_RANKING = re.compile(
-    r"\b(best|worst|terbaik|terburuk|terbagus|terjelek|paling\s+(baik|bagus|buruk|jelek)|"
-    r"tertinggi|terendah|terbesar|terkecil|ranking|peringkat)\b",
     re.IGNORECASE,
 )
 
@@ -315,32 +254,8 @@ def _is_overview_query(message: str) -> bool:
     return bool(_OVERVIEW_QUERY.search(text) or _RANKING_QUERY.search(text))
 
 
-def _is_activity_query(message: str) -> bool:
-    """Whole-grid activity-potential question ("daerah dengan potensi aktivitas tertinggi").
-
-    A road noun ("koridor", "jalan", ...) points at a corridor instead, and a
-    referential ("ini/itu") must resolve to the active selection, so both are
-    excluded here.
-    """
-    text = message or ""
-    if _REFERENTIAL.search(text) or _SEGMENT_NOUN.search(text):
-        return False
-    if not _ACTIVITY_QUERY.search(text):
-        return False
-    return bool(_SPATIAL_QUERY.search(text) or _RANKING_QUERY.search(text) or "potensi" in text.casefold())
-
-
 def _is_intervention_query(message: str) -> bool:
     return bool(_INTERVENTION_QUERY.search(message or ""))
-
-
-def _is_bus_stop_query(message: str) -> bool:
-    return bool(_BUS_STOP_QUERY.search(message or ""))
-
-
-def _is_bus_stop_ranking(message: str) -> bool:
-    """A halte quality/ranking question, as opposed to coverage or intervention."""
-    return _is_bus_stop_query(message) and bool(_BUS_STOP_RANKING.search(message or ""))
 
 
 def _classify_intent(message: str) -> str:
@@ -349,7 +264,7 @@ def _classify_intent(message: str) -> str:
     text = message or ""
     if _EXPLANATORY_QUERY.search(text) and not _EXPLICIT_RECOMMENDATION.search(text):
         return "general"
-    if _is_intervention_query(text) and not _is_bus_stop_ranking(text):
+    if _is_intervention_query(text):
         return "analysis"
     if _GREETING.search(text):
         return "greeting"
@@ -361,31 +276,16 @@ def _is_meta_query(message: str) -> bool:
     return bool(settings.BANGJO_META_SCOPE_ENABLED and is_meta_query(message or ""))
 
 
-def _parse_hour(value: str | None) -> datetime | None:
-    """Parse the client's active grid hour; unparseable input falls back to the anchor."""
-    if not value:
-        return None
-    try:
-        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc)
-
-
-async def _resolve_stop(db: AsyncSession, message: str) -> str | None:
-    """Match a named halte by title or source_id (selection still wins for 'halte ini')."""
-    rows = (await db.execute(select(SurveyStopObservation.source_id, SurveyStopObservation.title))).all()
-    lower = _normalize_name(message)
-    for source_id, title in rows:
-        key = _normalize_name(title)
-        if key and key in lower:
-            return source_id
-        stop_key = _normalize_name(source_id or "")
-        if stop_key and stop_key in lower:
-            return source_id
-    return None
+async def _dispatch_referential(db: AsyncSession, payload: "ChatRequest") -> dict:
+    """Resolve a referential ("ini/itu/tersebut") to the selected corridor."""
+    target = _referential_target(payload.message)
+    if target == "segment":
+        if payload.road_segment_id:
+            return {"kind": "segment", "segment_ids": [payload.road_segment_id]}
+        return {"kind": "clarify", "detail": _CLARIFY["segment"]}
+    if payload.road_segment_id:
+        return {"kind": "segment", "segment_ids": [payload.road_segment_id]}
+    return {"kind": "clarify", "detail": _CLARIFY[None]}
 
 
 def _candidate_list(groups: list[list[dict]]) -> list[dict]:
@@ -456,49 +356,13 @@ async def _resolve_segment_cascade(
     return ids, candidates, "string"
 
 
-async def _dispatch_referential(db: AsyncSession, payload: "ChatRequest") -> dict:
-    """Resolve a referential ("ini/itu/tersebut") to the selection matching its subject.
-
-    "koridor ini" must answer for a corridor, "halte ini" for a halte, and
-    "sel/grid ini" for a hex cell. When the matching object is not selected the
-    route asks the user to pick one, instead of silently narrating whichever
-    selection happens to be active.
-    """
-    target = _referential_target(payload.message)
-    if target == "stop":
-        if payload.stop_id:
-            return {"kind": "stop", "stop_id": payload.stop_id}
-        return {"kind": "clarify", "detail": _CLARIFY["stop"]}
-    if target == "hex":
-        if payload.hex_id is not None:
-            return {"kind": "hex", "hex_id": payload.hex_id}
-        return {"kind": "clarify", "detail": _CLARIFY["hex"]}
-    if target == "segment":
-        if payload.road_segment_id:
-            return {"kind": "segment", "segment_ids": [payload.road_segment_id]}
-        # A selected hex still answers "koridor ini" via the corridors crossing it.
-        if payload.hex_id is not None and db is not None:
-            crossing = await segments_for_hex(db, payload.hex_id)
-            if crossing:
-                return {"kind": "segment", "segment_ids": list(crossing)}
-        return {"kind": "clarify", "detail": _CLARIFY["segment"]}
-    if payload.hex_id is not None:
-        return {"kind": "hex", "hex_id": payload.hex_id}
-    if payload.stop_id:
-        return {"kind": "stop", "stop_id": payload.stop_id}
-    if payload.road_segment_id:
-        return {"kind": "segment", "segment_ids": [payload.road_segment_id]}
-    return {"kind": "clarify", "detail": _CLARIFY[None]}
-
-
 async def _dispatch_scope_ex(db: AsyncSession, payload: "ChatRequest") -> tuple[dict, bool]:
     """Decide which context to retrieve for a chat turn.
 
-    Precedence: halte quality ranking -> selected/named halte -> whole-grid
-    activity potential -> whole-dataset corridor overview -> named corridor ->
-    active map selection -> overview. Referential wording ("ini", "itu",
-    "tersebut") resolves to the active selection instead of name matching, since
-    the user is pointing at the visualization.
+    Precedence: whole-dataset corridor overview -> named corridor -> active map
+    selection -> overview. Referential wording ("ini", "itu", "tersebut")
+    resolves to the active selection instead of name matching, since the user is
+    pointing at the visualization.
 
     The second value is ``True`` when the current message itself resolved the
     scope. It is ``False`` for the silent fallbacks to the active selection or a
@@ -508,16 +372,6 @@ async def _dispatch_scope_ex(db: AsyncSession, payload: "ChatRequest") -> tuple[
     message = payload.message
     referential = bool(_REFERENTIAL.search(message))
 
-    if _is_bus_stop_ranking(message):
-        return {"kind": "bus_stops"}, True
-    if _is_bus_stop_query(message) and payload.stop_id and (referential or not _is_ranking_query(message)):
-        return {"kind": "stop", "stop_id": payload.stop_id}, True
-    if _is_bus_stop_query(message):
-        named_stop = await _resolve_stop(db, message)
-        if named_stop:
-            return {"kind": "stop", "stop_id": named_stop}, True
-    if _is_activity_query(message):
-        return {"kind": "hex_activity"}, True
     if _is_overview_query(message):
         return {"kind": "overview"}, True
     if _is_meta_query(message):
@@ -532,10 +386,6 @@ async def _dispatch_scope_ex(db: AsyncSession, payload: "ChatRequest") -> tuple[
     if method == "ambiguous" and candidates:
         return {"kind": "ambiguous", "candidates": candidates}, True
 
-    if payload.hex_id is not None:
-        return {"kind": "hex", "hex_id": payload.hex_id}, False
-    if payload.stop_id:
-        return {"kind": "stop", "stop_id": payload.stop_id}, False
     if payload.road_segment_id:
         return {"kind": "segment", "segment_ids": [payload.road_segment_id]}, False
     return {"kind": "overview"}, False
@@ -556,8 +406,6 @@ async def _build_scope_context(
     Shared by the deterministic router and the LLM planner so both paths narrate
     the exact same evidence.
     """
-    hour = _parse_hour(payload.hour)
-    live = payload.time_mode == "live"
     kind = scope["kind"]
     if kind == "overview":
         context = overview_payload(await build_overview_context(db))
@@ -565,39 +413,6 @@ async def _build_scope_context(
     elif kind == "meta":
         context = build_meta_context(payload.message)
         label = "Pengetahuan proyek"
-    elif kind == "bus_stops":
-        context = bus_stop_payload(await build_bus_stop_overview_context(db))
-        label = f"Ringkasan {context.get('jumlah_dinilai')} halte dinilai"
-    elif kind == "hex_activity":
-        context = activity_overview_payload(await build_activity_overview_context(db, None if live else hour, live))
-        label = f"Ringkasan potensi aktivitas {context.get('jumlah_sel_dinilai')} sel"
-    elif kind == "hex":
-        built = await build_hex_context(db, scope["hex_id"], None if live else hour, live=live)
-        if built is None:
-            return None, None, {"needs_selection": True, "candidates": [], "answer": None, "context_label": None,
-                                "detail": f"Hex {scope['hex_id']} tidak ditemukan pada grid aktivitas.",
-                                "blocked": False, "message": None}
-        corridors = _merge_contexts(built["corridor_contexts"]) if built["corridor_contexts"] else None
-        context = {
-            "subject": {"type": "hex", "id": scope["hex_id"]},
-            "data_mode": "live" if live else None,
-            "displayed_hour_label": None if live else payload.hour_label,
-            "observed_hour": built.get("observed_hour"),
-            "hex_cell": built["hex_cell"],
-            "corridors": corridors,
-        }
-        label = f"grid Hex {scope['hex_id']}"
-        if payload.hour_label and not live:
-            label += f" · {payload.hour_label}"
-        if corridors:
-            label += f" · {corridors['segment']['name']}"
-    elif kind == "stop":
-        context = await build_stop_context(db, scope["stop_id"])
-        if context is None:
-            return None, None, {"needs_selection": True, "candidates": [], "answer": None, "context_label": None,
-                                "detail": f"Halte '{scope['stop_id']}' tidak ditemukan.",
-                                "blocked": False, "message": None}
-        label = f"{context['stop']['title']} ({scope['stop_id']})"
     else:
         segment_ids = scope["segment_ids"]
         contexts = [context for context in [await build_context(db, sid) for sid in segment_ids] if context]
@@ -1006,12 +821,10 @@ async def _ask_llm(
 _PLANNER_SYSTEM = (
     "Anda adalah router pengambilan data untuk Bang Jo (WebGIS EcoTraffic Yogyakarta). "
     "Panggil TEPAT SATU fungsi yang mengambil data untuk menjawab PERTANYAAN TERBARU pengguna. "
-    "Fokus HANYA pada pertanyaan terbaru: bila pengguna menyebut koridor/jalan/halte/sel yang baru, "
+    "Fokus HANYA pada pertanyaan terbaru: bila pengguna menyebut koridor/jalan yang baru, "
     "abaikan topik sebelumnya. Gunakan riwayat hanya untuk memahami rujukan seperti 'itu', 'yang tadi', atau 'lainnya'. "
-    "get_segment dipakai untuk nama jalan ('Jalan Malioboro') maupun ID segmen ('SEG-0022'). "
-    "get_bus_stop dipakai untuk nama atau ID halte. list_corridors untuk peringkat seluruh koridor. "
-    "rank_bus_stops untuk peringkat kualitas seluruh halte. rank_activity_cells untuk peringkat potensi "
-    "seluruh sel grid. get_activity_cell untuk satu sel grid. "
+    "get_segment dipakai untuk nama jalan ('Jalan Kenari') maupun ID segmen ('SEG-0137'). "
+    "list_corridors untuk peringkat seluruh koridor. "
     "get_project_info untuk pertanyaan tentang proyek/dashboard itu sendiri (apa itu EcoTraffic, cara "
     "kerja skor aktivitas atau emisi, sumber data, beda live vs replay, kemampuan Bang Jo). "
     "Jangan mengarang angka dan jangan menjawab pertanyaan; hanya panggil fungsi."
@@ -1020,7 +833,7 @@ _PLANNER_SYSTEM = (
 _PLANNER_TOOLS = [
     {"type": "function", "function": {
         "name": "get_segment",
-        "description": "Ambil data satu koridor/segmen jalan dari nama atau ID (contoh: 'Jalan Malioboro', 'SEG-0022').",
+        "description": "Ambil data satu koridor/segmen jalan dari nama atau ID (contoh: 'Jalan Kenari', 'SEG-0137').",
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string", "description": "Nama jalan atau ID segmen yang ditanyakan"}},
             "required": ["query"]}}},
@@ -1028,24 +841,6 @@ _PLANNER_TOOLS = [
         "name": "list_corridors",
         "description": "Ambil ringkasan peringkat seluruh koridor (emisi, kebutuhan intervensi).",
         "parameters": {"type": "object", "properties": {}}}},
-    {"type": "function", "function": {
-        "name": "rank_bus_stops",
-        "description": "Ambil peringkat kualitas seluruh halte.",
-        "parameters": {"type": "object", "properties": {}}}},
-    {"type": "function", "function": {
-        "name": "get_bus_stop",
-        "description": "Ambil data kualitas satu halte dari nama atau ID.",
-        "parameters": {"type": "object", "properties": {
-            "query": {"type": "string", "description": "Nama atau ID halte"}}, "required": ["query"]}}},
-    {"type": "function", "function": {
-        "name": "rank_activity_cells",
-        "description": "Ambil peringkat potensi aktivitas seluruh sel grid.",
-        "parameters": {"type": "object", "properties": {}}}},
-    {"type": "function", "function": {
-        "name": "get_activity_cell",
-        "description": "Ambil data satu sel grid aktivitas dari ID sel.",
-        "parameters": {"type": "object", "properties": {
-            "hex_id": {"type": "integer", "description": "ID sel grid"}}, "required": ["hex_id"]}}},
     {"type": "function", "function": {
         "name": "get_project_info",
         "description": "Ambil penjelasan tentang proyek EcoTraffic-GIS: apa itu, cara kerja skor aktivitas/emisi, sumber data, mode live vs replay, dan kemampuan Bang Jo.",
@@ -1140,13 +935,10 @@ async def _tool_calls_to_scope(db: AsyncSession, calls: list[dict], payload: "Ch
     call = calls[0]
     name = call["name"]
     args = call["arguments"] or {}
-    if name in ("get_segment", "get_bus_stop"):
+    if name == "get_segment":
         query = str(args.get("query") or "").strip()
         if not query:
             return None
-        if name == "get_bus_stop":
-            stop_id = await _resolve_stop(db, query)
-            return {"kind": "stop", "stop_id": stop_id} if stop_id else None
         ids, candidates, method = await _resolve_segment_cascade(db, query)
         if ids:
             return {"kind": "segment", "segment_ids": ids}
@@ -1155,15 +947,6 @@ async def _tool_calls_to_scope(db: AsyncSession, calls: list[dict], payload: "Ch
         return None
     if name == "list_corridors":
         return {"kind": "overview"}
-    if name == "rank_bus_stops":
-        return {"kind": "bus_stops"}
-    if name == "rank_activity_cells":
-        return {"kind": "hex_activity"}
-    if name == "get_activity_cell":
-        try:
-            return {"kind": "hex", "hex_id": int(args.get("hex_id"))}
-        except (TypeError, ValueError):
-            return None
     if name == "get_project_info":
         return {"kind": "meta"}
     return None
@@ -1300,8 +1083,6 @@ def _deterministic_repair(scope: dict, verdict: str) -> dict | None:
     """
     if verdict != "empty":
         return None
-    if scope.get("kind") in ("hex_activity", "bus_stops", "hex"):
-        return {"kind": "overview"}
     return None
 
 
@@ -1428,11 +1209,6 @@ class AutoInsightRequest(BaseModel):
 async def _entity_segment_ids(db: AsyncSession, payload: AutoInsightRequest) -> tuple[list[str], dict | None]:
     if payload.road_segment_id:
         return [payload.road_segment_id], {"type": "segment", "id": payload.road_segment_id}
-    if payload.hex_id is not None:
-        return list(await segments_for_hex(db, payload.hex_id)), {"type": "hex", "id": payload.hex_id}
-    if payload.stop_id:
-        segment_id = await segment_for_stop(db, payload.stop_id)
-        return ([segment_id] if segment_id else []), {"type": "stop", "id": payload.stop_id}
     return [], None
 
 
@@ -1440,16 +1216,10 @@ async def _entity_segment_ids(db: AsyncSession, payload: AutoInsightRequest) -> 
 async def bangjo_auto_insight(payload: AutoInsightRequest, db: AsyncSession = Depends(get_db)):
     if payload.road_segment_id:
         entity = {"type": "segment", "id": payload.road_segment_id}
-    elif payload.hex_id is not None:
-        entity = {"type": "hex", "id": payload.hex_id}
-    elif payload.stop_id:
-        entity = {"type": "stop", "id": payload.stop_id}
     else:
         return {"needs_selection": True, "answer": None, "context_label": None, "entity": None,
-                "cached": False, "detail": "Pilih segmen, sel grid, atau halte terlebih dahulu."}
+                "cached": False, "detail": "Pilih segmen terlebih dahulu."}
 
-    hour = _parse_hour(payload.hour)
-    live = payload.time_mode == "live"
     cache_key = f"bangjo:autoinsight:{entity['type']}:{entity['id']}:{payload.hour or ''}:{payload.time_mode or ''}"
     cached = await _cache_get(cache_key)
     if cached:
@@ -1460,46 +1230,16 @@ async def bangjo_auto_insight(payload: AutoInsightRequest, db: AsyncSession = De
         except ValueError:
             pass
 
-    if entity["type"] == "hex":
-        built = await build_hex_context(db, entity["id"], None if live else hour, live=live)
-        if built is None:
-            return {"needs_selection": True, "answer": None, "context_label": None, "entity": entity,
-                    "cached": False, "detail": f"Hex {entity['id']} tidak ditemukan pada grid aktivitas."}
-        corridor_contexts = built["corridor_contexts"]
-        corridors = _merge_contexts(corridor_contexts) if corridor_contexts else None
-        context = {
-            "subject": entity,
-            "data_mode": "live" if live else None,
-            "displayed_hour_label": None if live else payload.hour_label,
-            "observed_hour": built.get("observed_hour"),
-            "hex_cell": built["hex_cell"],
-            "corridors": corridors,
-        }
-        prompt = AUTO_INSIGHT_PROMPT_CORRIDOR if corridors else AUTO_INSIGHT_PROMPT_HEX_ONLY
-        label = f"grid Hex {entity['id']}"
-        if payload.hour_label and not live:
-            label += f" · {payload.hour_label}"
-        if corridors:
-            label += f" · {corridors['segment']['name']}"
-    elif entity["type"] == "stop":
-        built = await build_stop_context(db, entity["id"])
-        if built is None:
-            return {"needs_selection": True, "answer": None, "context_label": None, "entity": entity,
-                    "cached": False, "detail": f"Halte '{entity['id']}' tidak ditemukan."}
-        context = built
-        prompt = AUTO_INSIGHT_PROMPT_STOP
-        label = f"{built['stop']['title']} ({entity['id']})"
-    else:
-        ids, _ = await _entity_segment_ids(db, payload)
-        contexts = [context for context in [await build_context(db, sid) for sid in ids] if context]
-        if not contexts:
-            return {"needs_selection": True, "answer": None, "context_label": None, "entity": entity,
-                    "cached": False, "detail": "Entitas ini belum memiliki konteks segmen."}
-        context = {"subject": entity, **_merge_contexts(contexts)}
-        prompt = AUTO_INSIGHT_PROMPT
-        chunk_count = context["segment"]["chunk_count"]
-        label = (f"{context['segment']['name']} ({chunk_count} segmen)" if chunk_count > 1
-                 else f"{context['segment']['name']} ({ids[0]})")
+    ids, _ = await _entity_segment_ids(db, payload)
+    contexts = [context for context in [await build_context(db, sid) for sid in ids] if context]
+    if not contexts:
+        return {"needs_selection": True, "answer": None, "context_label": None, "entity": entity,
+                "cached": False, "detail": "Entitas ini belum memiliki konteks segmen."}
+    context = {"subject": entity, **_merge_contexts(contexts)}
+    prompt = AUTO_INSIGHT_PROMPT
+    chunk_count = context["segment"]["chunk_count"]
+    label = (f"{context['segment']['name']} ({chunk_count} segmen)" if chunk_count > 1
+             else f"{context['segment']['name']} ({ids[0]})")
 
     try:
         answer = await _ask_llm(prompt, context, [], style="intervention")

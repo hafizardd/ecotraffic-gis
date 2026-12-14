@@ -16,16 +16,10 @@ import app.api.routes.bangjo as bangjo
 import app.services.bangjo_context as bangjo_context
 import app.services.bangjo_guardrails as guardrails
 import app.services.bangjo_project_knowledge as project_knowledge
-import app.services.bangjo_retrieval as bangjo_retrieval
 from app.api.routes.bangjo import BangJoLLMError, _validate_markdown
 from app.services.bangjo_context import (
-    activity_overview_payload,
-    build_activity_overview_context,
-    build_bus_stop_overview_context,
     build_context,
-    build_hex_context,
     build_overview_context,
-    bus_stop_payload,
     overview_payload,
     verify_context_result,
 )
@@ -154,44 +148,6 @@ class _FakeDB:
         return self._results.pop(0)
 
 
-@pytest.mark.asyncio
-async def test_build_context_bus_stops_have_no_cartesian_product_warning():
-    segment = SimpleNamespace(id=uuid.uuid4(), road_segment_id="SEG-0001", name="Jalan Kenari", length_km=1.0,
-                              spatial_metadata={}, population=None)
-    emission = SimpleNamespace(road_segment_id=segment.id, pollutant_totals_g_h={"CO2": 100.0},
-                               vehicle_count_semantics="snapshot_occupancy",
-                               period_end=datetime.fromisoformat("2026-01-01T02:00:00+00:00"),
-                               ahp_metadata={})
-    stop = SimpleNamespace(source_id="STOP-1", title="Halte", intervention_class="Shift",
-                           intervention_rank=1, accessibility_score=0.5, facility_score=0.5,
-                           environment_score=0.5)
-    db = _FakeDB([
-        _FakeResult(rows=[segment]),
-        _FakeResult(rows=[("SEG-0001", emission)]),
-        _FakeResult(rows=[]),
-        _FakeResult(rows=[(stop, 123.456)]),
-        _FakeResult(value=0),
-        _FakeResult(rows=[datetime.fromisoformat("2026-01-01T02:00:00+00:00")]),
-        _FakeResult(rows=[]),
-    ])
-
-    context = await build_context(db, "SEG-0001")
-
-    assert context["bus_stops"] == [{
-        "source_id": "STOP-1", "title": "Halte", "intervention_class": "Shift", "intervention_rank": 1,
-        "accessibility_score": 0.5, "facility_score": 0.5, "environment_score": 0.5,
-        "distance_to_segment_m": 123.5,
-    }]
-    assert context["segment"]["data_status"] == "observed"
-    assert context["segment"]["is_estimated"] is False
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        for statement in db.statements:
-            statement.compile(dialect=postgresql.dialect(), linting=sql_compiler.FROM_LINTING)
-    cartesian = [w for w in caught
-                 if issubclass(w.category, SAWarning) and "cartesian" in str(w.message).lower()]
-    assert not cartesian, f"unexpected cartesian product warning: {[str(w.message) for w in cartesian]}"
 
 
 @pytest.mark.asyncio
@@ -272,9 +228,6 @@ async def test_build_overview_context_aggregates_and_ranks():
         ]),
         _FakeResult(rows=["SEG-1", "SEG-2", "SEG-3"]),
         _FakeResult(rows=[("SEG-1", "Jalan A", 1.0), ("SEG-2", "Jalan A", 0.5), ("SEG-3", "Jalan B", 2.0)]),
-        _FakeResult(rows=[("SEG-1", 90.0, "Sangat Tinggi"), ("SEG-2", 70.0, "Tinggi"), ("SEG-3", 20.0, "Rendah")]),
-        _FakeResult(rows=[("SEG-1", 2)]),
-        _FakeResult(rows=[("SEG-3", 1)]),
     ])
 
     context = await build_overview_context(db)
@@ -287,13 +240,13 @@ async def test_build_overview_context_aggregates_and_ranks():
     assert first["length_km"] == 1.5
     assert first["emission_total_kg_h"] == pytest.approx(1.6)
     assert first["emission_kg_h"]["co2"] == pytest.approx(1.5)
-    assert first["activity_class"] == "Sangat Tinggi"
-    assert first["coverage_gap"] is True
-    assert first["intervention_hint"] == "add_new_stop"
+    assert first["activity_class"] is None
+    assert first["coverage_gap"] is False
+    assert first["intervention_hint"] is None
     assert first["data_status"] == "observed"
     assert second["name"] == "Jalan B"
-    assert second["weak_stop_count"] == 1
-    assert second["intervention_hint"] == "improve_existing_stop"
+    assert second["weak_stop_count"] == 0
+    assert second["intervention_hint"] is None
 
 
 def test_overview_payload_is_compact_and_bounded():
@@ -341,55 +294,10 @@ def test_overview_payload_is_compact_and_bounded():
     assert len(json.dumps(payload)) < 8000
 
 
-def _hex_cell_row(hex_id, score, poi_total=10, poi=None, pop=900, volume=50.0):
-    return SimpleNamespace(
-        hex_id=hex_id, luas_km2=0.4, poi_total=poi_total, poi_breakdown=poi or {"kantor": 4, "toko": 2},
-        penduduk=pop, volume_mean=volume, skor_total_ahp=score, ranking=hex_id,
-        klasifikasi_potensi="Tinggi" if score >= 75 else "Rendah", ahp_weight_version="v1", source="ahp",
-    )
 
 
-@pytest.mark.asyncio
-async def test_build_activity_overview_context_ranks_cells_with_corridors():
-    cells = [_hex_cell_row(1, 90.0), _hex_cell_row(2, 20.0), _hex_cell_row(3, 55.0)]
-    db = _FakeDB([
-        _FakeResult(rows=cells),
-        _FakeResult(rows=[(1, "Jalan A"), (1, "Jalan B"), (3, "Jalan C")]),
-    ])
-
-    context = await build_activity_overview_context(db)
-
-    assert context["scope"] == "hex_activity"
-    assert context["cell_count"] == 3
-    assert context["cells"][0]["koridor"] == ["Jalan A", "Jalan B"]
-    assert context["cells"][1]["koridor"] == []
 
 
-def test_activity_overview_payload_is_compact_and_bounded():
-    cells = [
-        {"hex_id": index, "skor_total_ahp": float(100 - index), "klasifikasi_potensi": "Tinggi",
-         "poi_total": index, "poi_breakdown": {"kantor": index}, "penduduk": 1000, "volume_mean": 10.0,
-         "koridor": [f"Jalan {index}"]}
-        for index in range(40)
-    ]
-
-    payload = activity_overview_payload({"scope": "hex_activity", "cell_count": 40, "cells": cells})
-
-    assert payload["scope"] == "hex_activity"
-    assert payload["jumlah_sel"] == 40
-    assert payload["jumlah_sel_dinilai"] == 40
-    assert payload["ringkasan"]["tertinggi"]["sel"] == 0
-    assert payload["ringkasan"]["terendah"]["sel"] == 39
-    assert len(payload["potensi_tertinggi"]) == bangjo_context.ACTIVITY_OVERVIEW_TOP_LIMIT
-    assert len(payload["potensi_terendah"]) == bangjo_context.ACTIVITY_OVERVIEW_BOTTOM_LIMIT
-    # Lowest potential comes first in the bottom list.
-    assert payload["potensi_terendah"][0]["sel"] == 39
-    assert payload["dipotong"] is True
-    # Cells with no score are excluded from the ranking, not fabricated.
-    unscored = [*cells, {"hex_id": 999, "skor_total_ahp": None, "koridor": []}]
-    lean = activity_overview_payload({"scope": "hex_activity", "cell_count": 41, "cells": unscored})
-    assert lean["jumlah_sel_dinilai"] == 40
-    assert all(row["sel"] != 999 for row in [lean["ringkasan"]["tertinggi"], lean["ringkasan"]["terendah"]])
 
 
 def test_merge_contexts_aggregates_chunks():
@@ -447,34 +355,6 @@ def test_merge_contexts_sums_hourly_series_and_flags_interpolation():
     assert merged["hourly_series"][0]["is_interpolated"] is True
 
 
-def test_merge_contexts_rolls_up_stop_assessment_and_intervention_priority():
-    base = {
-        "generated_at": "2026-01-01T00:00:00+00:00",
-        "segment": {"road_segment_id": "SEG-0001", "name": "Jalan Kenari", "length_km": 0.5,
-                    "activity_class": "Tinggi", "activity_score": 3.0, "pollutant_totals": None,
-                    "data_source": None, "observed_at": None},
-        "activity_potential": {"hex_count": 0, "hex_ids": [], "avg_skor_total_ahp": None,
-                               "max_skor_total_ahp": None, "klasifikasi_potensi": None,
-                               "dominant_poi_categories": []},
-        "bus_stops": [], "coverage_gap": False,
-        "stop_assessment": {"count": 1, "scored_count": 1, "class_counts": {"Rendah": 1},
-                            "weak_stop_count": 1, "min_ahp_total_score": 40.0, "avg_ahp_total_score": 40.0},
-        "intervention_hint": "improve_existing_stop",
-    }
-    other = copy.deepcopy(base)
-    other["segment"].update(road_segment_id="SEG-0002")
-    other["coverage_gap"] = True
-    other["intervention_hint"] = "add_new_stop"
-    other["stop_assessment"].update(count=2, scored_count=0, class_counts={"Rendah": 2},
-                                    weak_stop_count=1, min_ahp_total_score=None, avg_ahp_total_score=None)
-
-    merged = bangjo._merge_contexts([base, other])
-
-    assert merged["intervention_hint"] == "add_new_stop"
-    assert merged["stop_assessment"]["count"] == 3
-    assert merged["stop_assessment"]["class_counts"] == {"Rendah": 3}
-    assert merged["stop_assessment"]["weak_stop_count"] == 2
-    assert merged["stop_assessment"]["min_ahp_total_score"] == 40.0
 
 
 def _context():
@@ -539,84 +419,14 @@ def test_ranking_query_detection():
     assert not bangjo._is_ranking_query("berapa emisi jalan malioboro")
 
 
-@pytest.mark.asyncio
-async def test_resolve_segment_cascade_uses_embedding(monkeypatch):
-    db = _FakeDB([_FakeResult(rows=[("SEG-0001", "Jalan Malioboro"), ("SEG-0002", "Jalan Solo")])])
-
-    async def fake_embed(db_, message):
-        return ["SEG-0001"]
-
-    monkeypatch.setattr(bangjo, "resolve_by_embedding", fake_embed)
-
-    ids, candidates, method = await bangjo._resolve_segment_cascade(db, "malioboroo")
-
-    assert ids == ["SEG-0001"]
-    assert candidates == []
-    assert method == "embedding"
 
 
-@pytest.mark.asyncio
-async def test_resolve_segment_cascade_falls_back_to_string(monkeypatch):
-    rows = [("SEG-0001", "Jalan Malioboro"), ("SEG-0002", "Jalan Solo")]
-    db = _FakeDB([_FakeResult(rows=rows), _FakeResult(rows=rows)])
-
-    async def fake_embed(db_, message):
-        return None
-
-    monkeypatch.setattr(bangjo, "resolve_by_embedding", fake_embed)
-
-    ids, candidates, method = await bangjo._resolve_segment_cascade(db, "malioboroo")
-
-    assert ids is None
-    assert method == "string"
-    assert candidates
 
 
-@pytest.mark.asyncio
-async def test_resolve_by_embedding_respects_threshold(monkeypatch):
-    monkeypatch.setattr(bangjo_retrieval.settings, "BANGJO_EMBEDDINGS_ENABLED", True)
-    monkeypatch.setattr(bangjo_retrieval.settings, "BANGJO_RESOLUTION_THRESHOLD", 0.95)
-
-    async def fake_load(db, force=False):
-        return [{"name_key": "jalan malioboro", "display_name": "Jalan Malioboro",
-                 "road_segment_ids": ["SEG-1"], "embedding": [1.0, 0.0]}]
-
-    async def fake_embed(text):
-        return [0.6, 0.8]
-
-    monkeypatch.setattr(bangjo_retrieval, "load_document_vectors", fake_load)
-    monkeypatch.setattr(bangjo_retrieval, "embed_text", fake_embed)
-
-    assert await bangjo_retrieval.resolve_by_embedding(None, "x") is None
-    monkeypatch.setattr(bangjo_retrieval.settings, "BANGJO_RESOLUTION_THRESHOLD", 0.5)
-    assert await bangjo_retrieval.resolve_by_embedding(None, "x") == ["SEG-1"]
 
 
-@pytest.mark.asyncio
-async def test_resolve_by_embedding_disabled_or_empty_corpus_returns_none(monkeypatch):
-    monkeypatch.setattr(bangjo_retrieval.settings, "BANGJO_EMBEDDINGS_ENABLED", False)
-    assert await bangjo_retrieval.resolve_by_embedding(None, "x") is None
-
-    monkeypatch.setattr(bangjo_retrieval.settings, "BANGJO_EMBEDDINGS_ENABLED", True)
-
-    async def empty_load(db, force=False):
-        return []
-
-    async def fail_embed(text):
-        raise AssertionError("embed_text must not be called when the corpus is empty")
-
-    monkeypatch.setattr(bangjo_retrieval, "load_document_vectors", empty_load)
-    monkeypatch.setattr(bangjo_retrieval, "embed_text", fail_embed)
-    assert await bangjo_retrieval.resolve_by_embedding(None, "x") is None
 
 
-@pytest.mark.asyncio
-async def test_load_document_vectors_swallows_missing_table(monkeypatch):
-    class _BrokenDB:
-        async def execute(self, *args, **kwargs):
-            raise RuntimeError("relation does not exist")
-
-    assert await bangjo_retrieval.load_document_vectors(_BrokenDB(), force=True) == []
 
 
 # --- latency --------------------------------------------------------------
@@ -901,11 +711,19 @@ async def test_bangjo_chat_unresolved_query_falls_back_to_overview(monkeypatch):
     async def fake_set(key, value, ttl):
         return None
 
+    async def no_plan(message, history):
+        return None
+
+    async def no_repair(message, history, failure_reason, candidates):
+        return None
+
     monkeypatch.setattr(bangjo, "_resolve_segment_cascade", fake_resolve)
     monkeypatch.setattr(bangjo, "build_overview_context", fake_overview)
     monkeypatch.setattr(bangjo, "_ask_llm", fake_ask_llm)
     monkeypatch.setattr(bangjo, "_cache_get", fake_get)
     monkeypatch.setattr(bangjo, "_cache_set", fake_set)
+    monkeypatch.setattr(bangjo, "_plan_retrieval", no_plan)
+    monkeypatch.setattr(bangjo, "_plan_repair", no_repair)
 
     response = await bangjo.bangjo_chat(
         bangjo.ChatRequest(message="apakah cakupan halte sudah cukup?"), _FakeDB([_FakeResult(rows=[])])
@@ -947,297 +765,40 @@ async def test_bangjo_chat_referential_without_selection_asks_clarify():
 
 # --- auto-insight ---------------------------------------------------------
 
-def _hex_cell(hex_id=5):
-    return {"hex_id": hex_id, "luas_km2": 0.4, "poi_total": 12, "poi_breakdown": {"kantor": 5},
-            "penduduk": 900, "volume_mean": 120.0, "skor_total_ahp": 50.0, "ranking": 3,
-            "klasifikasi_potensi": "Tinggi", "ahp_weight_version": "v1", "source": "ahp"}
 
 
-@pytest.mark.asyncio
-async def test_auto_insight_maps_hex_and_caches(monkeypatch):
-    store = {}
-    captured = {}
-
-    async def fake_build_hex_context(db, hex_id, hour=None, live=False):
-        captured["hour"] = hour
-        return {"hex_cell": _hex_cell(hex_id), "observed_hour": "2026-09-12T05:00:00+00:00",
-                "corridor_contexts": [_context()]}
-
-    async def fake_ask_llm(prompt, context, history, *args, **kwargs):
-        captured["prompt"] = prompt
-        captured["context"] = context
-        return {"content": "**Ringkasan** ok.", "source": "llm"}
-
-    async def fake_get(key):
-        return store.get(key)
-
-    async def fake_set(key, value, ttl):
-        store[key] = value
-
-    monkeypatch.setattr(bangjo, "build_hex_context", fake_build_hex_context)
-    monkeypatch.setattr(bangjo, "_ask_llm", fake_ask_llm)
-    monkeypatch.setattr(bangjo, "_cache_get", fake_get)
-    monkeypatch.setattr(bangjo, "_cache_set", fake_set)
-
-    payload = bangjo.AutoInsightRequest(hex_id=5, hour="2026-09-12T05:00:00+00:00", hour_label="12 Sep 2026, 12.00")
-    first = await bangjo.bangjo_auto_insight(payload, None)
-    assert first["cached"] is False
-    assert first["entity"] == {"type": "hex", "id": 5}
-    assert first["answer"]["content"] == "**Ringkasan** ok."
-    assert first["context_label"].startswith("grid Hex 5")
-    assert "12 Sep 2026, 12.00" in first["context_label"]
-    assert captured["context"]["subject"] == {"type": "hex", "id": 5}
-    assert captured["context"]["displayed_hour_label"] == "12 Sep 2026, 12.00"
-    assert captured["context"]["observed_hour"] == "2026-09-12T05:00:00+00:00"
-    assert captured["hour"] is not None
-    assert captured["prompt"] == bangjo.AUTO_INSIGHT_PROMPT_CORRIDOR
-
-    second = await bangjo.bangjo_auto_insight(payload, None)
-    assert second["cached"] is True
-
-    # A different displayed hour must not reuse the cached insight.
-    other = await bangjo.bangjo_auto_insight(
-        bangjo.AutoInsightRequest(hex_id=5, hour="2026-09-12T06:00:00+00:00"), None
-    )
-    assert other["cached"] is False
 
 
-@pytest.mark.asyncio
-async def test_auto_insight_hex_without_segments_answers_from_cell(monkeypatch):
-    captured = {}
-
-    async def fake_build_hex_context(db, hex_id, hour=None, live=False):
-        return {"hex_cell": _hex_cell(hex_id), "observed_hour": None, "corridor_contexts": []}
-
-    async def fake_ask_llm(prompt, context, history, *args, **kwargs):
-        captured["prompt"] = prompt
-        captured["context"] = context
-        return {"content": "**Ringkasan** tidak ada koridor melintasi sel ini.", "source": "llm"}
-
-    async def fake_get(key):
-        return None
-
-    async def fake_set(key, value, ttl):
-        return None
-
-    monkeypatch.setattr(bangjo, "build_hex_context", fake_build_hex_context)
-    monkeypatch.setattr(bangjo, "_ask_llm", fake_ask_llm)
-    monkeypatch.setattr(bangjo, "_cache_get", fake_get)
-    monkeypatch.setattr(bangjo, "_cache_set", fake_set)
-
-    response = await bangjo.bangjo_auto_insight(bangjo.AutoInsightRequest(hex_id=285), None)
-
-    assert response["needs_selection"] is False
-    assert response["context_label"] == "grid Hex 285"
-    assert captured["prompt"] == bangjo.AUTO_INSIGHT_PROMPT_HEX_ONLY
-    assert captured["context"]["corridors"] is None
-    assert captured["context"]["hex_cell"]["hex_id"] == 285
 
 
-@pytest.mark.asyncio
-async def test_auto_insight_maps_stop_to_segment(monkeypatch):
-    async def fake_segment_for_stop(db, stop_id):
-        return "SEG-0007"
-
-    monkeypatch.setattr(bangjo, "segment_for_stop", fake_segment_for_stop)
-
-    ids, entity = await bangjo._entity_segment_ids(None, bangjo.AutoInsightRequest(stop_id="STOP-1"))
-
-    assert ids == ["SEG-0007"]
-    assert entity == {"type": "stop", "id": "STOP-1"}
 
 
-@pytest.mark.asyncio
-async def test_auto_insight_stop_discloses_nearest_segment(monkeypatch):
-    captured = {}
-
-    async def fake_build_stop_context(db, stop_id):
-        return {
-            "subject": {"type": "stop", "id": stop_id},
-            "stop": {"source_id": stop_id, "title": "Halte A", "skor_total": 80.0, "kelas": "Baik",
-                     "aksesibilitas": 90.0, "kondisi": 70.0, "lingkungan": 60.0,
-                     "jumlah_fasilitas": 4, "jumlah_kerusakan": 1},
-            "nearest_segment": "SEG-0007",
-            **_context(),
-        }
-
-    async def fake_ask_llm(prompt, context, history, *args, **kwargs):
-        captured["prompt"] = prompt
-        captured["context"] = context
-        return {"content": "**Ringkasan** berbasis skor halte dan segmen terdekat.", "source": "llm"}
-
-    async def fake_get(key):
-        return None
-
-    async def fake_set(key, value, ttl):
-        return None
-
-    monkeypatch.setattr(bangjo, "build_stop_context", fake_build_stop_context)
-    monkeypatch.setattr(bangjo, "_ask_llm", fake_ask_llm)
-    monkeypatch.setattr(bangjo, "_cache_get", fake_get)
-    monkeypatch.setattr(bangjo, "_cache_set", fake_set)
-
-    response = await bangjo.bangjo_auto_insight(bangjo.AutoInsightRequest(stop_id="STOP-1"), None)
-
-    assert captured["prompt"] == bangjo.AUTO_INSIGHT_PROMPT_STOP
-    assert response["context_label"].startswith("Halte A")
-    assert captured["context"]["stop"]["skor_total"] == 80.0
-    assert captured["context"]["nearest_segment"] == "SEG-0007"
 
 
-@pytest.mark.asyncio
-async def test_auto_insight_unknown_hex_is_needs_selection(monkeypatch):
-    async def fake_build_hex_context(db, hex_id, hour=None, live=False):
-        return None
-
-    async def fake_get(key):
-        return None
-
-    monkeypatch.setattr(bangjo, "build_hex_context", fake_build_hex_context)
-    monkeypatch.setattr(bangjo, "_cache_get", fake_get)
-
-    response = await bangjo.bangjo_auto_insight(bangjo.AutoInsightRequest(hex_id=999999), None)
-
-    assert response["needs_selection"] is True
-    assert response["entity"] == {"type": "hex", "id": 999999}
-
-    empty = await bangjo.bangjo_auto_insight(bangjo.AutoInsightRequest(), None)
-    assert empty["needs_selection"] is True
 
 
 # --- filter-aware retrieval (grid hour) ------------------------------------
 
-def _hex_cell_obj(hex_id=5):
-    return SimpleNamespace(
-        hex_id=hex_id, luas_km2=0.4, poi_total=12, poi_breakdown={"kantor": 5}, penduduk=900,
-        volume_mean=120.0, skor_total_ahp=50.0, ranking=3, klasifikasi_potensi="Sedang",
-        ahp_weight_version="v1", source="ahp",
-    )
 
 
-@pytest.mark.asyncio
-async def test_build_hex_context_applies_selected_hour(monkeypatch):
-    db = _FakeDB([_FakeResult(rows=[_hex_cell_obj()])])
-
-    async def fake_segments(db_, hex_id):
-        return []
-
-    async def fake_profile_hour(db_, hour):
-        return datetime(2026, 9, 12, 5, 0, tzinfo=timezone.utc)
-
-    async def fake_hour_scores(db_, moment):
-        return [], {5: {"norm_volume": 88.0, "skor_total_ahp": 77.0, "ranking": 2,
-                        "klasifikasi_potensi": "Tinggi", "data_status": "live",
-                        "is_interpolated": False, "fallback_from": None,
-                        "no_data_reason": None, "source_segments": ["SEG-1"]}}
-
-    monkeypatch.setattr(bangjo_context, "segments_for_hex", fake_segments)
-    monkeypatch.setattr(bangjo_context, "profile_hour", fake_profile_hour)
-    monkeypatch.setattr(bangjo_context, "hour_scores", fake_hour_scores)
-
-    built = await build_hex_context(db, 5, datetime(2026, 9, 12, 5, 0, tzinfo=timezone.utc))
-
-    assert built["hex_cell"]["skor_total_ahp"] == 77.0
-    assert built["hex_cell"]["klasifikasi_potensi"] == "Tinggi"
-    assert built["hex_cell"]["data_status"] == "live"
-    assert built["hex_cell"]["static"]["skor_total_ahp"] == 50.0
-    assert built["observed_hour"] == "2026-09-12T05:00:00+00:00"
 
 
-@pytest.mark.asyncio
-async def test_build_hex_context_without_profile_keeps_static(monkeypatch):
-    db = _FakeDB([_FakeResult(rows=[_hex_cell_obj()])])
-
-    async def fake_segments(db_, hex_id):
-        return []
-
-    async def no_profile(db_, hour):
-        return None
-
-    monkeypatch.setattr(bangjo_context, "segments_for_hex", fake_segments)
-    monkeypatch.setattr(bangjo_context, "profile_hour", no_profile)
-
-    built = await build_hex_context(db, 5)
-
-    assert built["hex_cell"]["skor_total_ahp"] == 50.0
-    assert "static" not in built["hex_cell"]
-    assert built["observed_hour"] is None
 
 
 # --- halte quality retrieval ------------------------------------------------
 
-def _stop_obj(source_id, title, score, **overrides):
-    values = {
-        "source_id": source_id, "title": title, "ahp_total_score": score, "ahp_classification": "Baik",
-        "intervention_class": None, "accessibility_score_100": score, "condition_score_100": score,
-        "environment_score_100": score, "facility_checklist": {"atap_shelter": True, "tempat_duduk": False},
-        "damage_indicators": {"vandalisme": False}, "observed_at": None,
-    }
-    values.update(overrides)
-    return SimpleNamespace(**values)
 
 
-@pytest.mark.asyncio
-async def test_build_bus_stop_overview_context_ranks_scored_stops():
-    stops = [
-        _stop_obj("A", "Halte A", 90.0),
-        _stop_obj("B", "Halte B", 40.0),
-        _stop_obj("C", "Halte C", None),
-    ]
-    db = _FakeDB([_FakeResult(rows=stops)])
-
-    context = await build_bus_stop_overview_context(db)
-
-    assert context["scope"] == "bus_stops"
-    assert context["stop_count"] == 3
-    assert context["scored_count"] == 2
-    assert [stop["title"] for stop in context["stops"]] == ["Halte A", "Halte B"]
-    assert context["stops"][0]["jumlah_fasilitas"] == 1
 
 
-def test_bus_stop_payload_ranks_by_quality_and_hides_identifiers():
-    stops = [
-        {"source_id": "C", "title": "Halte C", "skor_total": 40.0, "kelas": "Rendah",
-         "aksesibilitas": 40.0, "kondisi": 35.0, "lingkungan": 30.0, "jumlah_fasilitas": 1, "jumlah_kerusakan": 3},
-        {"source_id": "A", "title": "Halte A", "skor_total": 90.0, "kelas": "Baik",
-         "aksesibilitas": 90.0, "kondisi": 85.0, "lingkungan": 80.0, "jumlah_fasilitas": 5, "jumlah_kerusakan": 0},
-        {"source_id": "B", "title": "Halte B", "skor_total": 70.0, "kelas": "Sedang",
-         "aksesibilitas": 70.0, "kondisi": 65.0, "lingkungan": 60.0, "jumlah_fasilitas": 3, "jumlah_kerusakan": 1},
-    ]
-
-    payload = bus_stop_payload({"stop_count": 3, "scored_count": 3, "stops": stops})
-
-    assert payload["scope"] == "bus_stops"
-    assert payload["ringkasan"]["terbaik"]["nama"] == "Halte A"
-    assert payload["ringkasan"]["terburuk"]["nama"] == "Halte C"
-    assert [row["nama"] for row in payload["halte_terbaik"]] == ["Halte A", "Halte B", "Halte C"]
-    assert "skor_total" in json.dumps(payload)
-    assert "source_id" not in json.dumps(payload)
 
 
 # --- intent routing ---------------------------------------------------------
 
-@pytest.mark.asyncio
-async def test_dispatch_scope_routes_halte_ranking_to_bus_stops():
-    scope = await bangjo._dispatch_scope(None, bangjo.ChatRequest(message="halte mana yang terbaik?"))
-    assert scope == {"kind": "bus_stops"}
-    english = await bangjo._dispatch_scope(None, bangjo.ChatRequest(message="which is the best halte?"))
-    assert english == {"kind": "bus_stops"}
 
 
-def test_activity_query_detection():
-    assert bangjo._is_activity_query("Di mana daerah dengan potensi aktivitas tertinggi?") is True
-    assert bangjo._is_activity_query("sel grid mana dengan aktivitas terbesar?") is True
-    assert bangjo._is_activity_query("aktivitas koridor ini") is False
-    assert bangjo._is_activity_query("berapa emisi jalan malioboro?") is False
 
 
-@pytest.mark.asyncio
-async def test_dispatch_scope_routes_activity_potential_to_hex_activity():
-    scope = await bangjo._dispatch_scope(
-        None, bangjo.ChatRequest(message="Di mana daerah dengan potensi aktivitas tertinggi?")
-    )
-    assert scope == {"kind": "hex_activity"}
 
 
 @pytest.mark.asyncio
@@ -1258,26 +819,8 @@ async def test_dispatch_referential_segment_uses_selected_segment():
     assert scope == {"kind": "segment", "segment_ids": ["SEG-1"]}
 
 
-@pytest.mark.asyncio
-async def test_dispatch_referential_segment_uses_selected_hex_corridors(monkeypatch):
-    async def fake_segments_for_hex(db, hex_id):
-        return ["SEG-7", "SEG-8"]
-
-    monkeypatch.setattr(bangjo, "segments_for_hex", fake_segments_for_hex)
-    scope = await bangjo._dispatch_scope(
-        object(), bangjo.ChatRequest(message="Apa prioritas untuk koridor ini?", hex_id=42)
-    )
-    assert scope == {"kind": "segment", "segment_ids": ["SEG-7", "SEG-8"]}
 
 
-@pytest.mark.asyncio
-async def test_dispatch_referential_halte_requires_halte_selection():
-    db = _FakeDB([_FakeResult(rows=[])])
-    scope = await bangjo._dispatch_scope(
-        db, bangjo.ChatRequest(message="Bagaimana kualitas halte ini?", road_segment_id="SEG-1")
-    )
-    assert scope["kind"] == "clarify"
-    assert "halte" in scope["detail"].lower()
 
 
 @pytest.mark.asyncio
@@ -1286,68 +829,12 @@ async def test_dispatch_referential_without_selection_asks_to_pick():
     assert scope["kind"] == "clarify"
 
 
-@pytest.mark.asyncio
-async def test_dispatch_scope_prefers_selection_for_referential_hex():
-    scope = await bangjo._dispatch_scope(
-        None, bangjo.ChatRequest(message="apa rekomendasi untuk grid ini?", hex_id=42)
-    )
-    assert scope == {"kind": "hex", "hex_id": 42}
 
 
-@pytest.mark.asyncio
-async def test_dispatch_scope_halte_coverage_still_uses_overview(monkeypatch):
-    async def fake_resolve(db, message):
-        return None, [], "string"
-
-    monkeypatch.setattr(bangjo, "_resolve_segment_cascade", fake_resolve)
-
-    db = _FakeDB([_FakeResult(rows=[])])
-    scope = await bangjo._dispatch_scope(db, bangjo.ChatRequest(message="apakah cakupan halte sudah cukup?"))
-
-    assert scope == {"kind": "overview"}
 
 
-@pytest.mark.asyncio
-async def test_dispatch_scope_resolves_named_stop():
-    db = _FakeDB([_FakeResult(rows=[("STOP-9", "Halte Malioboro")])])
-
-    scope = await bangjo._dispatch_scope(db, bangjo.ChatRequest(message="bagaimana kondisi Halte Malioboro?"))
-
-    assert scope == {"kind": "stop", "stop_id": "STOP-9"}
 
 
-@pytest.mark.asyncio
-async def test_bangjo_chat_halte_ranking_uses_bus_stop_context(monkeypatch):
-    captured = {}
-
-    async def fake_build_bus_stops(db):
-        return {"scope": "bus_stops", "stop_count": 3, "scored_count": 2,
-                "stops": [
-                    {"source_id": "A", "title": "Halte A", "skor_total": 90.0, "kelas": "Baik",
-                     "aksesibilitas": 90.0, "kondisi": 85.0, "lingkungan": 80.0,
-                     "jumlah_fasilitas": 5, "jumlah_kerusakan": 0},
-                ]}
-
-    async def fake_ask_llm(message, context, history, *args, **kwargs):
-        captured["context"] = context
-        return {"content": "**Ringkasan** Halte A adalah halte dengan skor tertinggi.", "source": "llm"}
-
-    async def fake_get(key):
-        return None
-
-    async def fake_set(key, value, ttl):
-        return None
-
-    monkeypatch.setattr(bangjo, "build_bus_stop_overview_context", fake_build_bus_stops)
-    monkeypatch.setattr(bangjo, "_ask_llm", fake_ask_llm)
-    monkeypatch.setattr(bangjo, "_cache_get", fake_get)
-    monkeypatch.setattr(bangjo, "_cache_set", fake_set)
-
-    response = await bangjo.bangjo_chat(bangjo.ChatRequest(message="halte mana yang terbaik?"), None)
-
-    assert response["needs_selection"] is False
-    assert captured["context"]["scope"] == "bus_stops"
-    assert response["context_label"].startswith("Ringkasan 2 halte")
 
 
 def test_chat_cache_key_varies_with_scope_and_hour():
@@ -1439,11 +926,6 @@ async def test_resolve_segment_cascade_matches_segment_id(monkeypatch):
     assert method == "id"
 
 
-@pytest.mark.asyncio
-async def test_resolve_stop_matches_source_id():
-    db = _FakeDB([_FakeResult(rows=[("STOP-9", "Halte Malioboro")])])
-
-    assert await bangjo._resolve_stop(db, "bagaimana kondisi STOP-9?") == "STOP-9"
 
 
 @pytest.mark.asyncio
@@ -1491,12 +973,12 @@ def test_screen_query_still_blocks_off_topic_without_referent():
 
 def test_parse_tool_calls_reads_name_and_json_arguments():
     message = {"tool_calls": [
-        {"function": {"name": "get_segment", "arguments": '{"query": "SEG-0022"}'}},
+        {"function": {"name": "get_segment", "arguments": '{"query": "SEG-0137"}'}},
         {"function": {"name": "list_corridors", "arguments": ""}},
     ]}
 
     assert bangjo._parse_tool_calls(message) == [
-        {"name": "get_segment", "arguments": {"query": "SEG-0022"}},
+        {"name": "get_segment", "arguments": {"query": "SEG-0137"}},
         {"name": "list_corridors", "arguments": {}},
     ]
 
@@ -1513,14 +995,11 @@ async def test_tool_calls_to_scope_maps_each_function():
         None, [{"name": "list_corridors", "arguments": {}}], payload
     ) == {"kind": "overview"}
     assert await bangjo._tool_calls_to_scope(
+        None, [{"name": "get_project_info", "arguments": {}}], payload
+    ) == {"kind": "meta"}
+    assert await bangjo._tool_calls_to_scope(
         None, [{"name": "rank_bus_stops", "arguments": {}}], payload
-    ) == {"kind": "bus_stops"}
-    assert await bangjo._tool_calls_to_scope(
-        None, [{"name": "rank_activity_cells", "arguments": {}}], payload
-    ) == {"kind": "hex_activity"}
-    assert await bangjo._tool_calls_to_scope(
-        None, [{"name": "get_activity_cell", "arguments": {"hex_id": 42}}], payload
-    ) == {"kind": "hex", "hex_id": 42}
+    ) is None
 
 
 @pytest.mark.asyncio
@@ -1540,7 +1019,7 @@ class _ToolResponse:
 
     def json(self):
         return {"choices": [{"message": {"content": None, "tool_calls": [
-            {"function": {"name": "get_segment", "arguments": '{"query": "SEG-0022"}'}}]}}]}
+            {"function": {"name": "get_segment", "arguments": '{"query": "SEG-0137"}'}}]}}]}
 
 
 class _ToolClient:
@@ -1560,9 +1039,9 @@ async def test_plan_retrieval_reads_tool_calls(monkeypatch):
     monkeypatch.setattr(bangjo.settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(bangjo.httpx, "AsyncClient", lambda *args, **kwargs: _ToolClient())
 
-    calls = await bangjo._plan_retrieval("berapa emisi SEG-0022?", [])
+    calls = await bangjo._plan_retrieval("berapa emisi SEG-0137?", [])
 
-    assert calls == [{"name": "get_segment", "arguments": {"query": "SEG-0022"}}]
+    assert calls == [{"name": "get_segment", "arguments": {"query": "SEG-0137"}}]
 
 
 @pytest.mark.asyncio
@@ -1575,7 +1054,7 @@ async def test_plan_retrieval_without_tool_calls_returns_none(monkeypatch):
     monkeypatch.setattr(bangjo.settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(bangjo.httpx, "AsyncClient", lambda *args, **kwargs: _NoToolClient())
 
-    assert await bangjo._plan_retrieval("berapa emisi SEG-0022?", []) is None
+    assert await bangjo._plan_retrieval("berapa emisi SEG-0137?", []) is None
 
 
 @pytest.mark.asyncio
@@ -1710,9 +1189,6 @@ async def test_tool_calls_to_scope_maps_project_info():
 def test_verify_context_result_flags_empty_and_degenerate():
     assert verify_context_result(None) == "empty"
     assert verify_context_result({"scope": "meta"}) == "ok"
-    assert verify_context_result({"scope": "hex_activity", "jumlah_sel_dinilai": 0}) == "empty"
-    assert verify_context_result({"scope": "hex_activity", "jumlah_sel_dinilai": 5}) == "ok"
-    assert verify_context_result({"scope": "bus_stops", "jumlah_dinilai": 0}) == "empty"
     assert verify_context_result({
         "scope": "overview", "jumlah_koridor": 2, "emisi_tertinggi": [{"total_emisi": None}],
     }) == "degenerate"
@@ -1723,11 +1199,10 @@ def test_verify_context_result_flags_empty_and_degenerate():
     assert verify_context_result({"segment": {"pollutant_totals": {"co2": 1.0}}}) == "ok"
 
 
-def test_deterministic_repair_only_rescues_empty_ranked_scopes():
-    assert bangjo._deterministic_repair({"kind": "bus_stops"}, "empty") == {"kind": "overview"}
-    assert bangjo._deterministic_repair({"kind": "hex_activity"}, "empty") == {"kind": "overview"}
-    assert bangjo._deterministic_repair({"kind": "hex_activity"}, "degenerate") is None
+def test_deterministic_repair_does_not_guess_another_entity():
+    assert bangjo._deterministic_repair({"kind": "overview"}, "empty") is None
     assert bangjo._deterministic_repair({"kind": "segment"}, "empty") is None
+    assert bangjo._deterministic_repair({"kind": "segment"}, "degenerate") is None
 
 
 class _CapturingToolClient:
