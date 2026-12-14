@@ -119,7 +119,6 @@ async def health():
     return {
         "status": "ok",
         "mode": settings.DEPLOY_MODE,
-        "live_only": settings.LIVE_ONLY_MODE,
         "embedded_tracker": settings.should_run_embedded_tracker,
         "track_cams": settings.track_cams_list,
     }

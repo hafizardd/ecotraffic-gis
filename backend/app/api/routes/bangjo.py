@@ -1,9 +1,9 @@
-"""Bang Jo: evidence-grounded assistant over segment and dataset context.
+"""Bang Jo: evidence-grounded assistant for the single monitored CCTV.
 
-The LLM narrates a context object assembled from real queries in natural
-Indonesian markdown; it is never asked to recall or invent values. When the LLM
-is unavailable or returns unusable prose, the route fails loudly with a
-retryable error instead of substituting a deterministic answer.
+The LLM narrates a context object assembled from real queries in the requested
+language (Indonesian or English); it is never asked to recall or invent values.
+When the LLM is unavailable or returns unusable prose, the route fails loudly
+with a retryable error instead of substituting a deterministic answer.
 """
 
 import hashlib
@@ -11,16 +11,15 @@ import json
 import logging
 import re
 import time
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.road_segment import RoadSegment
 from app.services.bangjo_context import (
     build_context,
     build_overview_context,
@@ -35,86 +34,59 @@ from app.services.bangjo_guardrails import (
     screen_query,
 )
 from app.services.bangjo_project_knowledge import build_meta_context, is_meta_query
-from app.services.bangjo_retrieval import resolve_by_embedding
+from app.services.bangjo_retrieval import CAMERA_ID, SEGMENT_ID
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 SYSTEM_PROMPT = (
-    "Anda adalah Bang Jo, asisten ramah di dalam EcoTraffic-GIS (dasbor emisi lalu lintas "
-    "dan potensi aktivitas Yogyakarta). Anda membantu pengguna memahami peta, data, dan "
-    "proyeknya - bukan sekadar membacakan angka. "
+    "Anda adalah Bang Jo, asisten ramah di dalam EcoTraffic-GIS, dasbor emisi lalu lintas "
+    "untuk satu kamera CCTV: atcs_balaikota_timur di Simpang Balaikota, Jalan Kenari "
+    "(segmen SEG-0137), Yogyakarta. Anda membantu pengguna memahami data kamera, arus "
+    "kendaraan, dan emisi - bukan sekadar membacakan angka. "
     "Jawab berdasarkan objek konteks JSON yang diberikan; jangan mengarang angka di luar konteks. "
+    "Konteks dapat berisi: (a) 'camera' berisi camera_id, name, status, last_success_at, "
+    "freshness_status, data_age_seconds; (b) 'segment' berisi road_segment_id, name, length_km, "
+    "observed_at, data_status, is_estimated, is_static, is_interpolated, vehicle_count_semantics, "
+    "emissions_kg_h (delapan polutan), volume_per_hour, vkt_km_h, raw_counts, dan 'history' "
+    "(sample_count serta rata-rata historis volume, VKT, dan emisi); (c) 'hourly_series' berisi "
+    "deret waktu yang tersedia; (d) scope='overview' berisi ringkasan segmen dan kameranya. "
+    "Satuan: emisi kg/jam, volume kendaraan/jam, VKT km/jam. "
     "Jika konteks memuat scope='meta', itu adalah PENGETAHUAN PROYEK statis: jawab pertanyaan "
-    "tentang proyek (apa itu EcoTraffic, cara kerja skor aktivitas/emisi, sumber data, beda live "
-    "vs replay, kemampuan Bang Jo) dari bagian 'pengetahuan' itu, walaupun tidak ada data live. "
+    "tentang proyek (apa itu EcoTraffic, cara kerja perhitungan, sumber data, beda live vs "
+    "historis, kemampuan Bang Jo) dari bagian 'pengetahuan' itu, walaupun tidak ada data live. "
     "Pertanyaan tentang proyek seperti itu WAJIB dijawab, bukan ditolak. "
-    "Jika pertanyaan benar-benar di luar transportasi/emisi/proyek ini, tolak singkat dan arahkan "
+    "Jika pertanyaan benar-benar di luar transportasi/emisi/dasbor ini, tolak singkat dan arahkan "
     "ke topik yang bisa dibantu; jangan beri ceramah dan jangan minta maaf berlebihan. "
-    "Jika sebuah dimensi memang tidak ada di konteks, katakan datanya belum tersedia pada konteks ini "
-    "lalu sebutkan dimensi yang tersedia. "
-    "Konteks bisa berbentuk (a) satu koridor pada field 'segment', atau (b) ringkasan seluruh koridor "
-    "dengan scope='overview' (field ringkasan, emisi_tertinggi, emisi_terendah, butuh_intervensi, pita_emisi), "
-    "atau (c) peringkat kualitas halte dengan scope='bus_stops' (field ringkasan, halte_terbaik, halte_terburuk; "
-    "satuan skor 0-100 dan MAKIN TINGGI MAKIN BAIK), atau (d) satu halte pada field 'stop' (skor_total, aksesibilitas, "
-    "kondisi, lingkungan, jumlah_fasilitas, jumlah_kerusakan) beserta koridor terdekatnya, "
-    "atau (e) peringkat potensi aktivitas sel grid dengan scope='hex_activity' (field ringkasan, potensi_tertinggi, "
-    "potensi_terendah; satuan skor 0-100 dan MAKIN TINGGI MAKIN TINGGI POTENSI AKTIVITAS). "
-    "Untuk pertanyaan 'daerah dengan potensi aktivitas tertinggi/terendah', jawab dari ringkasan pada scope='hex_activity': "
-    "sebut sel beserta koridor yang melintasinya dan poi_utama sebagai pemicu; jangan menyebut angka sel sebagai nama tempat. "
-    "Daftar potensi_tertinggi/potensi_terendah hanya sebagian (lihat 'dipotong'); gunakan ringkasan untuk jawaban pasti. "
-    "Jika konteks memuat 'displayed_hour_label', itu adalah jam/tanggal yang sedang dilihat pengguna pada peta; "
-    "sebut waktu itu apa adanya saat menjelaskan sel grid, dan gunakan nilai hex_cell (skor_total_ahp, ranking, "
-    "klasifikasi_potensi, data_status) sebagai nilai pada jam tersebut (field 'static' hanyalah snapshot offline). "
-    "Jika konteks memuat data_mode='live', nilai hex_cell adalah pembacaan live TERBARU (bukan jam REPLAY tertentu); "
-    "sebut sebagai data live dan JANGAN menyebut jam tampilan. "
-    "Jika data_status='fallback', sebut nilainya perkiraan dari sel terdekat; jika is_interpolated=true, sebut hasil interpolasi. "
-    "Jika konteks memuat penilaian kualitas halte ('stop' atau scope='bus_stops'), data itu TERSEDIA: jawab dari situ "
-    "dan JANGAN pernah menyatakan penilaian kualitas halte tidak tersedia. "
-    "Jika konteks berbentuk ringkasan: bandingkan total_emisi antar koridor; pakai "
-    "ringkasan.tertinggi/ringkasan.median/ringkasan.terendah untuk pertanyaan tertinggi/normal/terendah; "
-    "gunakan pita_emisi sebagai penentu 'tinggi'/'sedang'/'rendah' (JANGAN membuat ambang batas sendiri), "
-    "dan hanya sebut koridor berlabel 'Tinggi' sebagai emisi tinggi. "
-    "Untuk pertanyaan 'ruas jalan/koridor terbaik atau terburuk': 'terburuk' = emisi tertinggi "
-    "(ringkasan.tertinggi) dan 'terbaik' = emisi terendah (ringkasan.terendah); jangan menukar keduanya. "
-    "Daftar emisi_tertinggi/emisi_terendah hanya sebagian (lihat emisi_dipotong dan jumlah_tanpa_emisi); "
-    "pakai ringkasan untuk jawaban pasti dan sebutkan bila ada koridor yang belum punya data emisi. "
-    "Gunakan kerangka ASI: Avoid (hindari), Shift (alihkan), Improve (perbaiki). "
-    "Untuk rekomendasi intervensi koridor, pilih tepat satu langkah berdasarkan konteks: "
-    "kekosongan cakupan halte -> tambah halte baru; halte lemah -> perbaiki halte yang ada; "
-    "kelas aktivitas 'Sangat Tinggi'/'Tinggi' dengan halte memadai -> tambah frekuensi layanan (armada). "
-    "Untuk pertanyaan 'halte terbaik/terburuk', gunakan ringkasan.terbaik/terburuk dan halte_terbaik/halte_terburuk "
-    "dari konteks; skor lebih tinggi = lebih baik; jangan membuat ambang batas atau metrik sendiri. "
-    "Field hourly_series berisi jam REPLAY prakomputasi; jika is_interpolated=true, "
-    "sebut jam itu sebagai perkiraan/hasil interpolasi, bukan pengamatan pasti. "
-    "Jika hanya ada hourly_series_ringkasan (tanpa hourly_series), itu ringkasan jam; jangan mengarang "
-    "angka per jam, dan tawarkan pengguna bertanya 'tren per jam' bila perlu rincian. "
-    "Jika segment.is_estimated=true atau status_data='perkiraan', atau hex_cell.data_status='fallback', "
-    "sebut nilai itu sebagai PERKIRAAN dari segmen/sel terdekat (sebut borrowed_from/fallback_from bila ada), "
-    "bukan pengukuran. Jika segment.is_static=true, sebut datanya statis (profil 24 jam), bukan arus langsung. "
-    "Jangan pernah menyebut perkiraan/data statis sebagai nilai terukur."
-    "Jika konteks yang diberikan bukan objek yang ditanyakan (misalnya pengguna menyebut koridor/halte lain), "
-    "sebut objek yang sedang dijawab dan arahkan pengguna ke objek itu. "
-    "Jika konteks belum memuat data yang diminta, sebutkan dimensi yang tersedia di konteks dan "
-    "tawarkan pengguna menanyakannya secara spesifik. "
-    "Jawab topik pada pertanyaan TERBARU; gunakan riwayat hanya untuk memahami rujukan seperti 'itu', 'yang tadi', "
-    "atau 'lainnya', dan jangan lanjut membahas topik lama bila pertanyaan terbaru sudah berpindah objek. "
-    "PENTING: tulis dalam Bahasa Indonesia manusia. JANGAN pernah menampilkan nama field atau kode teknis "
-    "(misalnya yang mengandung garis bawah '_', atau kode seperti increase_frequency, add_new_stop, "
-    "improve_existing_stop, coverage_gap, weak_stop_count). Terjemahkan: increase_frequency menjadi "
-    "'tambah frekuensi layanan', add_new_stop menjadi 'tambah halte baru', improve_existing_stop menjadi "
-    "'perbaiki halte yang ada'. "
-    "Salin semua angka persis dari konteks; jangan membulatkan, menambah, atau mengarang angka/ambang batas. "
+    "Jika sebuah dimensi memang tidak ada di konteks, katakan datanya belum tersedia pada konteks "
+    "ini lalu sebutkan dimensi yang tersedia. "
+    "Hanya ada satu kamera dan satu segmen; jangan mengarang perbandingan dengan lokasi lain "
+    "yang tidak ada di konteks. "
+    "Untuk pertanyaan waktu/tren, gunakan hourly_series bila ada; jika hanya ada "
+    "hourly_series_ringkasan, sebut itu ringkasan jam dan jangan mengarang angka per jam. "
+    "Jika segment.is_estimated=true atau data_status='estimated', sebut nilai itu PERKIRAAN dari "
+    "segmen sumber (sebut borrowed_from bila ada), bukan pengukuran. Jika is_static=true, sebut "
+    "datanya statis/profil, bukan arus langsung. Jika is_interpolated=true, sebut hasil interpolasi. "
+    "Jangan pernah menyebut perkiraan/data statis sebagai nilai terukur. "
+    "Untuk pertanyaan intervensi, gunakan kerangka ASI: Avoid (hindari), Shift (alihkan), "
+    "Improve (perbaiki), dan pilih tepat satu langkah yang masuk akal dari konteks yang ada. "
+    "Jawab topik pada pertanyaan TERBARU; gunakan riwayat hanya untuk memahami rujukan seperti "
+    "'itu', 'yang tadi', atau 'lainnya'. "
+    "PENTING: JANGAN pernah menampilkan nama field atau kode teknis (misalnya yang mengandung "
+    "garis bawah '_' atau kode seperti flow_based_segment). Terjemahkan istilah teknis menjadi "
+    "bahasa manusia. "
+    "Salin semua angka persis dari konteks; jangan membulatkan, menambah, atau mengarang "
+    "angka/ambang batas. "
     "Balas memakai markdown ringan saja. Struktur yang diminta: baris pembuka berisi jawaban "
     "langsung satu kalimat, lalu daftar poin '- ' atau tabel markdown ringan ('| ... |') untuk "
-    "perbandingan/peringkat, lalu paling banyak satu kalimat penutup singkat. "
+    "perbandingan, lalu paling banyak satu kalimat penutup singkat. "
     "Tebalkan angka atau nama yang paling penting (**seperti ini**). "
-    "Untuk status gunakan penanda konsisten: potensi aktivitas Tinggi/Sedang/Rendah dan "
-    "kebaruan data segar/menua/basi (boleh satu emoji penanda, jangan berlebihan). "
+    "Untuk status kebaruan gunakan penanda konsisten: segar/menua/basi (boleh satu emoji "
+    "penanda, jangan berlebihan). "
     "Maksimal sekitar dua paragraf pendek ditambah satu daftar atau tabel; jangan menumpuk. "
     "Jangan pakai heading (#, ##), tautan, blok kode, JSON, atau HTML mentah; tabel ringan boleh. "
-    "Jangan pernah mengisi jawaban dengan kata 'str', '...', atau placeholder; tulis kalimat sebenarnya. "
-    "Keluarkan HANYA jawaban markdown itu sendiri, tanpa kalimat pembuka atau penutup."
+    "Jangan pernah mengisi jawaban dengan kata 'str', '...', atau placeholder; tulis kalimat "
+    "sebenarnya. Keluarkan HANYA jawaban markdown itu sendiri, tanpa kalimat pembuka atau penutup."
 )
 
 STYLE_INSTRUCTIONS = {
@@ -129,73 +101,46 @@ STYLE_INSTRUCTIONS = {
     ),
 }
 
-
-def _system_prompt(style: str) -> str:
-    return f"{SYSTEM_PROMPT}\n{STYLE_INSTRUCTIONS.get(style, STYLE_INSTRUCTIONS['general'])}"
-
-
-CORRECTIVE_PROMPT = (
-    "Jawaban sebelumnya tidak valid. Tulis ulang HANYA jawaban dalam Bahasa Indonesia alami "
-    "berformat markdown ringan sesuai gaya yang diminta. "
-    "Jangan keluarkan JSON, jangan pakai kata 'str' atau placeholder."
-)
-
-HINT_PRIORITY = ("add_new_stop", "improve_existing_stop", "increase_frequency")
-
-AUTO_INSIGHT_PROMPT = (
-    "Berikan analisis singkat dan tepat satu rekomendasi intervensi ASI untuk koridor ini "
-    "berdasarkan konteks yang diberikan. Sebut nama subjek pada context.subject secara eksplisit. "
-    "Halte pada context.bus_stops dihubungkan lewat kedekatan dalam radius buffer (bukan berarti berada "
-    "tepat di koridor); sebut sebagai 'halte terdekat' beserta jarak distance_to_segment_m bila ada."
-)
-
-_RANKING_QUERY = re.compile(
-    r"\b(tersibuk|tertinggi|terbesar|terbanyak|terburuk|terbaik|terjelek|terbersih|"
-    r"paling\s+(sibuk|tinggi|besar|banyak|baik|buruk|jelek|bersih)|top|ranking|peringkat)\b",
-    re.IGNORECASE,
-)
-
-# General/whole-dataset questions: plural or list phrasing, low/median superlatives.
-_OVERVIEW_QUERY = re.compile(
-    r"\b(koridor|jalan|segmen|segment)\s+(apa\s+saja|mana\s+saja|mana|semua|seluruh|daftar|list)\b"
-    r"|\b(semua|seluruh|daftar|list)\s+(koridor|jalan|segmen|segment)\b"
-    r"|\b(terendah|terkecil|tersedikit)\b"
-    r"|\bpaling\s+(rendah|kecil|sedikit)\b"
-    r"|\bnormal\b|\brata-rata\b",
-    re.IGNORECASE,
-)
-
-# "koridor ini/itu/tersebut" points at the current map selection, not the whole
-# dataset. "apa itu X" is a definition question, not a referential, so it is
-# excluded here.
-_REFERENTIAL = re.compile(r"(?<!\bapa\s)(?<!\bapakah\s)\b(ini|itu|tersebut)\b", re.IGNORECASE)
-
-# A named/selected road wins over the whole-dataset ranking.
-_SEGMENT_NOUN = re.compile(r"\b(koridor|jalan|segmen|segment|ruas)\b", re.IGNORECASE)
-
-# A referential ("ini/itu") must answer for the kind of object the user names;
-# when that object is not selected, ask instead of narrating a different one.
-_CLARIFY = {
-    "segment": "Pilih dulu koridor/segmen jalan di peta, lalu tanyakan lagi tentang koridor itu.",
-    None: "Pilih koridor di peta lalu tanyakan lagi.",
+LANGUAGE_INSTRUCTIONS = {
+    "id": "Jawab dalam Bahasa Indonesia yang alami.",
+    "en": "Answer in natural English (the user chose English).",
 }
 
 
-def _referential_target(message: str) -> str | None:
-    text = message or ""
-    if _SEGMENT_NOUN.search(text):
-        return "segment"
-    return None
+def _system_prompt(style: str, language: str = "id") -> str:
+    language_line = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["id"])
+    return f"{SYSTEM_PROMPT}\n{language_line}\n{STYLE_INSTRUCTIONS.get(style, STYLE_INSTRUCTIONS['general'])}"
+
+
+CORRECTIVE_PROMPT = (
+    "Jawaban sebelumnya tidak valid. Tulis ulang HANYA jawaban dalam bahasa yang diminta "
+    "(Bahasa Indonesia untuk language='id', English untuk language='en') berformat markdown "
+    "ringan sesuai gaya yang diminta. Jangan keluarkan JSON, jangan pakai kata 'str' atau placeholder."
+)
+
+_RANKING_QUERY = re.compile(
+    r"\b(tersibuk|tertinggi|terbesar|terbanyak|terburuk|terbaik|terendah|terkecil|tersedikit|"
+    r"paling\s+(sibuk|tinggi|besar|banyak|baik|buruk|rendah|kecil|sedikit)|top|ranking|peringkat)\b",
+    re.IGNORECASE,
+)
+
+# Whole-dataset questions: summary phrasing rather than one measurement.
+_OVERVIEW_QUERY = re.compile(
+    r"\b(ringkasan|keseluruhan|seluruh data|semua data|total|dataset|rekap|summary)\b"
+    r"|\bjumlah\s+(kamera|segmen|cctv|sampel|data)\b"
+    r"|\bberapa\s+(kamera|segmen|cctv)\b",
+    re.IGNORECASE,
+)
 
 # Requests that should get the structured ASI recommendation format.
 _INTERVENTION_QUERY = re.compile(
     r"\b(intervensi|prioritas|asi|avoid|shift|improve|rekomendasi|saran|solusi|atasi|mengatasi|"
-    r"perbaiki|perbaikan|cakupan|armada|frekuensi|strategi|langkah)\b",
+    r"perbaiki|perbaikan|strategi|langkah)\b",
     re.IGNORECASE,
 )
 
 # Explanatory follow-ups ("kenapa ...", "kok ...") expect a conversational answer,
-# not the structured report, even when they mention a topic noun like "halte".
+# not the structured report.
 _EXPLANATORY_QUERY = re.compile(r"^\s*(kenapa|mengapa|kok|gimana|bagaimana)\b", re.IGNORECASE)
 
 # Explicit recommendation/analysis intent words (no bare topic nouns), used to keep
@@ -206,13 +151,6 @@ _EXPLICIT_RECOMMENDATION = re.compile(
     re.IGNORECASE,
 )
 
-# Colloquial corridor names -> canonical normalized name. Extend as needed.
-_ALIAS_MAP = {
-    "malioboro": "jalan malioboro",
-    "jogja": "yogyakarta",
-    "ugm": "universitas gadjah mada",
-}
-
 
 class HistoryTurn(BaseModel):
     role: str
@@ -222,24 +160,8 @@ class HistoryTurn(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     road_segment_id: str | None = None
-    hex_id: int | None = None
-    stop_id: str | None = None
-    hour: str | None = None
-    hour_label: str | None = None
-    # "live" reads the newest observed fact per segment; anything else is the
-    # static 24h profile addressed by ``hour``.
-    time_mode: str | None = None
+    language: Literal["id", "en"] = "id"
     history: list[HistoryTurn] = Field(default_factory=list)
-
-
-def _normalize_name(name: str) -> str:
-    text = (name or "").casefold()
-    text = re.sub(r"\b(?:jl|jln)\.?\s+", "jalan ", text)
-    text = re.sub(r"\bgg\.?\s+", "gang ", text)
-    text = re.sub(r"\bkor\.?\s+", "koridor ", text)
-    text = re.sub(r"[^\w\s]+", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return _ALIAS_MAP.get(text, text)
 
 
 def _is_ranking_query(message: str) -> bool:
@@ -247,11 +169,7 @@ def _is_ranking_query(message: str) -> bool:
 
 
 def _is_overview_query(message: str) -> bool:
-    """Whole-dataset question, not one about the selected/referred corridor."""
-    text = message or ""
-    if _REFERENTIAL.search(text):
-        return False
-    return bool(_OVERVIEW_QUERY.search(text) or _RANKING_QUERY.search(text))
+    return bool(_OVERVIEW_QUERY.search(message or "") or _RANKING_QUERY.search(message or ""))
 
 
 def _is_intervention_query(message: str) -> bool:
@@ -276,124 +194,13 @@ def _is_meta_query(message: str) -> bool:
     return bool(settings.BANGJO_META_SCOPE_ENABLED and is_meta_query(message or ""))
 
 
-async def _dispatch_referential(db: AsyncSession, payload: "ChatRequest") -> dict:
-    """Resolve a referential ("ini/itu/tersebut") to the selected corridor."""
-    target = _referential_target(payload.message)
-    if target == "segment":
-        if payload.road_segment_id:
-            return {"kind": "segment", "segment_ids": [payload.road_segment_id]}
-        return {"kind": "clarify", "detail": _CLARIFY["segment"]}
-    if payload.road_segment_id:
-        return {"kind": "segment", "segment_ids": [payload.road_segment_id]}
-    return {"kind": "clarify", "detail": _CLARIFY[None]}
-
-
-def _candidate_list(groups: list[list[dict]]) -> list[dict]:
-    return [
-        {"road_segment_id": members[0]["road_segment_id"], "name": members[0]["name"], "count": len(members)}
-        for members in groups
-    ]
-
-
-async def _resolve_segment(
-    db: AsyncSession, message: str, rows=None
-) -> tuple[list[str] | None, list[dict]]:
-    if rows is None:
-        rows = (await db.execute(select(RoadSegment.road_segment_id, RoadSegment.name))).all()
-    lower = _normalize_name(message)
-    groups: dict[str, list[dict]] = {}
-    for rid, name in rows:
-        key = _normalize_name(name)
-        if key:
-            groups.setdefault(key, []).append({"road_segment_id": rid, "name": name})
-    named = [members for key, members in groups.items() if key in lower or (lower and lower in key)]
-    if len(named) == 1:
-        return [member["road_segment_id"] for member in named[0]], []
-    if len(named) > 1:
-        return None, _candidate_list(named)
-    tokens = {token for token in re.findall(r"[a-z0-9]+", lower) if len(token) > 3}
-    scored = sorted(
-        ((len(tokens & set(re.findall(r"[a-z0-9]+", key))), members) for key, members in groups.items()),
-        key=lambda item: item[0],
-        reverse=True,
-    )
-    if scored and scored[0][0] >= 2:
-        return [member["road_segment_id"] for member in scored[0][1]], []
-    return None, _candidate_list([members for _, members in scored[:5]])
-
-
-async def _resolve_segment_cascade(
-    db: AsyncSession, message: str
-) -> tuple[list[str] | None, list[dict], str]:
-    """Layer A (id/normalized name/alias) -> Layer B (embeddings) -> string fallback."""
-    rows = (await db.execute(select(RoadSegment.road_segment_id, RoadSegment.name))).all()
-    lower = _normalize_name(message)
-    id_hits = [
-        (rid, name)
-        for rid, name in rows
-        if _normalize_name(rid or "") and _normalize_name(rid) in lower
-    ]
-    if len(id_hits) == 1:
-        return [id_hits[0][0]], [], "id"
-    if len(id_hits) > 1:
-        return None, [
-            {"road_segment_id": rid, "name": name, "count": 1} for rid, name in id_hits
-        ], "ambiguous"
-    groups: dict[str, list[dict]] = {}
-    for rid, name in rows:
-        key = _normalize_name(name)
-        if key:
-            groups.setdefault(key, []).append({"road_segment_id": rid, "name": name})
-    named = [members for key, members in groups.items() if key in lower or (lower and lower in key)]
-    if len(named) == 1:
-        return [member["road_segment_id"] for member in named[0]], [], "alias"
-    if len(named) > 1:
-        return None, _candidate_list(named), "ambiguous"
-    embedded = await resolve_by_embedding(db, message)
-    if embedded:
-        return embedded, [], "embedding"
-    ids, candidates = await _resolve_segment(db, message, rows)
-    return ids, candidates, "string"
-
-
-async def _dispatch_scope_ex(db: AsyncSession, payload: "ChatRequest") -> tuple[dict, bool]:
-    """Decide which context to retrieve for a chat turn.
-
-    Precedence: whole-dataset corridor overview -> named corridor -> active map
-    selection -> overview. Referential wording ("ini", "itu", "tersebut")
-    resolves to the active selection instead of name matching, since the user is
-    pointing at the visualization.
-
-    The second value is ``True`` when the current message itself resolved the
-    scope. It is ``False`` for the silent fallbacks to the active selection or a
-    bare overview, which is the signal that question-driven retrieval (the LLM
-    planner) should run instead.
-    """
-    message = payload.message
-    referential = bool(_REFERENTIAL.search(message))
-
-    if _is_overview_query(message):
-        return {"kind": "overview"}, True
-    if _is_meta_query(message):
-        return {"kind": "meta"}, True
-
-    if referential:
-        return await _dispatch_referential(db, payload), True
-
-    ids, candidates, method = await _resolve_segment_cascade(db, message)
-    if ids:
-        return {"kind": "segment", "segment_ids": ids}, True
-    if method == "ambiguous" and candidates:
-        return {"kind": "ambiguous", "candidates": candidates}, True
-
-    if payload.road_segment_id:
-        return {"kind": "segment", "segment_ids": [payload.road_segment_id]}, False
-    return {"kind": "overview"}, False
-
-
-async def _dispatch_scope(db: AsyncSession, payload: "ChatRequest") -> dict:
-    scope, _ = await _dispatch_scope_ex(db, payload)
-    return scope
+def _dispatch_scope(payload: "ChatRequest") -> dict:
+    """One monitored location: meta knowledge or the single segment/overview."""
+    if _is_meta_query(payload.message):
+        return {"kind": "meta"}
+    if _is_overview_query(payload.message):
+        return {"kind": "overview"}
+    return {"kind": "segment", "segment_ids": [SEGMENT_ID]}
 
 
 async def _build_scope_context(
@@ -402,28 +209,22 @@ async def _build_scope_context(
     """Build the prompt context + label for a resolved scope.
 
     Returns ``(context, label, None)`` on success, or ``(None, None, response)``
-    when the requested object does not exist (caller returns ``response`` as-is).
-    Shared by the deterministic router and the LLM planner so both paths narrate
-    the exact same evidence.
+    when the monitored segment does not exist (caller returns ``response`` as-is).
     """
     kind = scope["kind"]
     if kind == "overview":
         context = overview_payload(await build_overview_context(db))
-        label = f"Ringkasan {context.get('jumlah_koridor')} koridor"
+        label = f"Ringkasan {CAMERA_ID}"
     elif kind == "meta":
         context = build_meta_context(payload.message)
         label = "Pengetahuan proyek"
     else:
-        segment_ids = scope["segment_ids"]
-        contexts = [context for context in [await build_context(db, sid) for sid in segment_ids] if context]
-        if not contexts:
+        context = await build_context(db, SEGMENT_ID)
+        if not context:
             return None, None, {"needs_selection": True, "candidates": [], "answer": None, "context_label": None,
-                                "detail": f"Segmen '{segment_ids[0]}' tidak ditemukan.",
+                                "detail": f"Segmen '{SEGMENT_ID}' tidak ditemukan.",
                                 "blocked": False, "message": None}
-        context = _merge_contexts(contexts)
-        chunk_count = context["segment"]["chunk_count"]
-        label = (f"{context['segment']['name']} ({chunk_count} segmen)" if chunk_count > 1
-                 else f"{context['segment']['name']} ({segment_ids[0]})")
+        label = f"{context['segment']['name']} ({SEGMENT_ID})"
     return context, label, None
 
 
@@ -456,10 +257,9 @@ async def _cache_set(key: str, value: str, ttl_seconds: int) -> None:
 
 
 def _chat_cache_key(message: str, scope: dict, history: list[dict]) -> str:
-    """Cache identity includes the resolved scope and active filters (hour), so a
-    cached answer can never describe a different selection than the one on screen."""
+    """Cache identity includes the resolved scope and answer language."""
     digest = hashlib.sha256()
-    digest.update(_normalize_name(message).encode("utf-8"))
+    digest.update((message or "").casefold().encode("utf-8"))
     digest.update(json.dumps(scope, sort_keys=True, default=str).encode("utf-8"))
     for turn in history[-4:]:
         digest.update(f"{turn['role']}:{turn['content']}".encode("utf-8"))
@@ -542,7 +342,7 @@ def _estimate_tokens(text: str) -> int:
 # Prompt headroom kept free beyond the output reservation, for provider-side drift.
 BANGJO_SAFETY_TOKENS = 200
 _TREND_QUERY = re.compile(
-    r"\b(tren|trend|per jam|tiap jam|sepanjang hari|naik|turun|puncak|jam sibuk|pola)\b",
+    r"\b(tren|trend|per jam|tiap jam|sepanjang hari|naik|turun|puncak|jam sibuk|pola|histori|history)\b",
     re.IGNORECASE,
 )
 
@@ -556,7 +356,7 @@ def _input_budget() -> int:
 
 
 def _series_summary(series: list[dict] | None) -> dict | None:
-    """One-line summary of a 24h series so it doesn't dominate every prompt."""
+    """One-line summary of the time series so it doesn't dominate every prompt."""
     points = series or []
     if not points:
         return None
@@ -585,45 +385,17 @@ def _series_summary(series: list[dict] | None) -> dict | None:
 def _compact_context(context: dict, message: str, minimal: bool = False) -> dict:
     """Shrink the context for the prompt only; the full context is still built.
 
-    ``minimal`` drops the series and stop list entirely (last-resort fit). Full
-    hourly series is kept only when the question is time/trend-shaped.
+    Full time series is kept only when the question is time/trend-shaped.
     """
     compact = dict(context)
     compact.pop("generated_at", None)
-
-    def shrink(inner: dict) -> dict:
-        out = dict(inner)
-        series = out.pop("hourly_series", None)
-        if series and _TREND_QUERY.search(message or ""):
-            out["hourly_series"] = series
-        else:
-            summary = _series_summary(series)
-            if summary:
-                out["hourly_series_ringkasan"] = summary
-        stops = out.get("bus_stops")
-        if stops:
-            ordered = sorted(stops, key=lambda stop: stop.get("distance_to_segment_m") or 1e9)
-            out["bus_stops"] = [] if minimal else ordered[:5]
-        potential = out.get("activity_potential")
-        if isinstance(potential, dict):
-            potential = dict(potential)
-            potential.pop("hex_ids", None)
-            out["activity_potential"] = potential
-        return out
-
-    if any(key in compact for key in ("segment", "bus_stops", "hourly_series")):
-        compact = shrink(compact)
-    hex_cell = compact.get("hex_cell")
-    if isinstance(hex_cell, dict):
-        hex_cell = dict(hex_cell)
-        breakdown = hex_cell.get("poi_breakdown")
-        if isinstance(breakdown, dict):
-            top = sorted(breakdown.items(), key=lambda item: item[1] or 0, reverse=True)[:8]
-            hex_cell["poi_breakdown"] = dict(top)
-        compact["hex_cell"] = hex_cell
-    corridors = compact.get("corridors")
-    if isinstance(corridors, dict):
-        compact["corridors"] = shrink(corridors)
+    series = compact.pop("hourly_series", None)
+    if series and not minimal and _TREND_QUERY.search(message or ""):
+        compact["hourly_series"] = series
+    else:
+        summary = _series_summary(series)
+        if summary:
+            compact["hourly_series_ringkasan"] = summary
     return compact
 
 
@@ -660,10 +432,10 @@ def _fit_messages(
 
 
 def _fit_context_conversation(
-    message: str, context: dict, history: list[dict], style: str
+    message: str, context: dict, history: list[dict], style: str, language: str
 ) -> tuple[list[dict], dict]:
     """Pick the smallest context that fits, then fit history around it."""
-    system = _system_prompt(style)
+    system = _system_prompt(style, language)
     minimal = _compact_context(context, message, minimal=True)
     for candidate in (context, _compact_context(context, message), minimal):
         conversation = _fit_messages(system, _user_turn(message, candidate), history)
@@ -674,13 +446,14 @@ def _fit_context_conversation(
 
 
 async def _ask_llm(
-    message: str, context: dict, history, timings: dict | None = None, style: str = "general"
+    message: str, context: dict, history, timings: dict | None = None,
+    style: str = "general", language: str = "id",
 ) -> dict:
     if not settings.GROQ_API_KEY:
         raise BangJoLLMError("no_api_key")
     turns = _history_turns(history)
-    system = _system_prompt(style)
-    conversation, used_context = _fit_context_conversation(message, context, turns, style)
+    system = _system_prompt(style, language)
+    conversation, used_context = _fit_context_conversation(message, context, turns, style, language)
     # Output allowance stays at the configured maximum; input is what shrinks.
     max_tokens = settings.BANGJO_MAX_TOKENS
     estimated_input = sum(_estimate_tokens(turn.get("content") or "") for turn in conversation)
@@ -763,6 +536,7 @@ async def _ask_llm(
                 "output_tokens": result["usage"].get("completion_tokens"),
                 "finish_reason": result["finish_reason"],
                 "model": attempt["model"],
+                "language": language,
                 "llm_ms": llm_ms,
                 "parse_ms": parse_ms,
                 "estimated_input_tokens": estimated_input,
@@ -812,280 +586,6 @@ async def _ask_llm(
     raise BangJoLLMError(reason)
 
 
-# --- question-driven retrieval (tool-calling planner) -----------------------
-# When the deterministic router falls through to the active map selection (a
-# stale object from the previous turn), the model picks what to fetch based on
-# the latest question. It only selects a retrieval target; the existing context
-# builders still produce every number, so numeric grounding is unchanged.
-
-_PLANNER_SYSTEM = (
-    "Anda adalah router pengambilan data untuk Bang Jo (WebGIS EcoTraffic Yogyakarta). "
-    "Panggil TEPAT SATU fungsi yang mengambil data untuk menjawab PERTANYAAN TERBARU pengguna. "
-    "Fokus HANYA pada pertanyaan terbaru: bila pengguna menyebut koridor/jalan yang baru, "
-    "abaikan topik sebelumnya. Gunakan riwayat hanya untuk memahami rujukan seperti 'itu', 'yang tadi', atau 'lainnya'. "
-    "get_segment dipakai untuk nama jalan ('Jalan Kenari') maupun ID segmen ('SEG-0137'). "
-    "list_corridors untuk peringkat seluruh koridor. "
-    "get_project_info untuk pertanyaan tentang proyek/dashboard itu sendiri (apa itu EcoTraffic, cara "
-    "kerja skor aktivitas atau emisi, sumber data, beda live vs replay, kemampuan Bang Jo). "
-    "Jangan mengarang angka dan jangan menjawab pertanyaan; hanya panggil fungsi."
-)
-
-_PLANNER_TOOLS = [
-    {"type": "function", "function": {
-        "name": "get_segment",
-        "description": "Ambil data satu koridor/segmen jalan dari nama atau ID (contoh: 'Jalan Kenari', 'SEG-0137').",
-        "parameters": {"type": "object", "properties": {
-            "query": {"type": "string", "description": "Nama jalan atau ID segmen yang ditanyakan"}},
-            "required": ["query"]}}},
-    {"type": "function", "function": {
-        "name": "list_corridors",
-        "description": "Ambil ringkasan peringkat seluruh koridor (emisi, kebutuhan intervensi).",
-        "parameters": {"type": "object", "properties": {}}}},
-    {"type": "function", "function": {
-        "name": "get_project_info",
-        "description": "Ambil penjelasan tentang proyek EcoTraffic-GIS: apa itu, cara kerja skor aktivitas/emisi, sumber data, mode live vs replay, dan kemampuan Bang Jo.",
-        "parameters": {"type": "object", "properties": {}}}},
-]
-
-
-def _parse_tool_calls(message: dict) -> list[dict]:
-    calls: list[dict] = []
-    for call in message.get("tool_calls") or []:
-        function = call.get("function") or {}
-        name = function.get("name")
-        if not name:
-            continue
-        raw = function.get("arguments") or "{}"
-        try:
-            arguments = json.loads(raw) if isinstance(raw, str) else dict(raw)
-        except (TypeError, ValueError):
-            arguments = {}
-        calls.append({"name": name, "arguments": arguments})
-    return calls
-
-
-async def _plan_retrieval(message: str, history) -> list[dict] | None:
-    """Ask the model which single dataset to fetch; ``None`` on any failure."""
-    return await _planner_call(message, history, _PLANNER_SYSTEM)
-
-
-async def _plan_repair(
-    message: str, history, failure_reason: str, candidates: list[str] | None
-) -> list[dict] | None:
-    """The single bounded re-pick: tell the planner what failed and why.
-
-    Kept separate from :func:`_plan_retrieval` so the normal path stays a plain
-    two-argument call and test doubles keep working.
-    """
-    hint = f"Percobaan sebelumnya gagal ({failure_reason}). "
-    if candidates:
-        hint += f"Kandidat yang mungkin: {', '.join(candidates)}. "
-    hint += (
-        "Pilih ulang fungsi yang paling tepat, atau get_project_info bila pertanyaannya "
-        "tentang proyek/dashboard."
-    )
-    return await _planner_call(message, history, f"{_PLANNER_SYSTEM}\n{hint}")
-
-
-async def _planner_call(message: str, history, system: str) -> list[dict] | None:
-    if not settings.BANGJO_TOOL_ROUTING_ENABLED or not settings.GROQ_API_KEY:
-        return None
-    planner_turns = [
-        {"role": "system", "content": system},
-        *_history_turns(history),
-        {"role": "user", "content": message},
-    ]
-    for attempt in _llm_attempts():
-        headers = {"Authorization": f"Bearer {attempt['api_key']}", "Content-Type": "application/json"}
-        body = {
-            "model": attempt["model"],
-            "max_tokens": settings.BANGJO_PLANNER_MAX_TOKENS,
-            "messages": planner_turns,
-            "tools": _PLANNER_TOOLS,
-            "tool_choice": "auto",
-        }
-        try:
-            async with httpx.AsyncClient(timeout=settings.BANGJO_TIMEOUT_SECONDS) as client:
-                response = await client.post(attempt["base_url"], headers=headers, json=body)
-                response.raise_for_status()
-                data = response.json()
-            choice = (data.get("choices") or [{}])[0]
-            calls = _parse_tool_calls(choice.get("message") or {})
-            if calls:
-                return calls
-            return None
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code if exc.response is not None else None
-            if status in _RETRYABLE_LLM_STATUS:
-                continue
-            logger.warning("bangjo_planner_failed", extra={"status": status})
-            return None
-        except Exception:
-            logger.warning("bangjo_planner_failed", exc_info=True)
-            return None
-    return None
-
-
-async def _tool_calls_to_scope(db: AsyncSession, calls: list[dict], payload: "ChatRequest") -> dict | None:
-    """Resolve the planner's single tool call into a retrieval scope.
-
-    One subject per turn keeps the existing single-context prompt contract; the
-    planner prompt is explicit about calling exactly one function.
-    """
-    call = calls[0]
-    name = call["name"]
-    args = call["arguments"] or {}
-    if name == "get_segment":
-        query = str(args.get("query") or "").strip()
-        if not query:
-            return None
-        ids, candidates, method = await _resolve_segment_cascade(db, query)
-        if ids:
-            return {"kind": "segment", "segment_ids": ids}
-        if method == "ambiguous" and candidates:
-            return {"kind": "ambiguous", "candidates": candidates}
-        return None
-    if name == "list_corridors":
-        return {"kind": "overview"}
-    if name == "get_project_info":
-        return {"kind": "meta"}
-    return None
-
-
-def _merge_hourly_series(contexts: list[dict]) -> list[dict]:
-    """Sum each chunk's REPLAY hours; an hour is interpolated if any chunk is."""
-    merged: dict[str, dict] = {}
-    for context in contexts:
-        for point in context.get("hourly_series") or []:
-            hour = point["hour"]
-            current = merged.get(hour)
-            if current is None:
-                merged[hour] = {
-                    "hour": hour,
-                    "emissions_kg_h": dict(point.get("emissions_kg_h") or {}),
-                    "volume_per_hour": dict(point.get("volume_per_hour") or {}),
-                    "is_interpolated": bool(point.get("is_interpolated")),
-                    "interpolation_method": point.get("interpolation_method"),
-                }
-                continue
-            emissions = current["emissions_kg_h"]
-            for pollutant, value in (point.get("emissions_kg_h") or {}).items():
-                if value is not None:
-                    emissions[pollutant] = (emissions.get(pollutant) or 0) + value
-            volume = current["volume_per_hour"]
-            for category, value in (point.get("volume_per_hour") or {}).items():
-                if value is not None:
-                    volume[category] = (volume.get(category) or 0) + value
-            current["is_interpolated"] = current["is_interpolated"] or bool(point.get("is_interpolated"))
-            if point.get("interpolation_method") and not current["interpolation_method"]:
-                current["interpolation_method"] = point["interpolation_method"]
-    return [merged[hour] for hour in sorted(merged)]
-
-
-def _merge_contexts(contexts: list[dict]) -> dict:
-    """Aggregate same-name road chunks into one corridor context."""
-    segments = [context["segment"] for context in contexts]
-    potentials = [context["activity_potential"] for context in contexts]
-    primary = max(
-        segments,
-        key=lambda segment: segment.get("activity_score") if segment.get("activity_score") is not None else -1,
-    )
-    totals: dict[str, float] = {}
-    for segment in segments:
-        for pollutant, value in (segment.get("pollutant_totals") or {}).items():
-            if isinstance(value, (int, float)):
-                totals[pollutant] = totals.get(pollutant, 0) + value
-    poi: dict[str, int] = {}
-    for potential in potentials:
-        for item in potential.get("dominant_poi_categories") or []:
-            poi[item["category"]] = poi.get(item["category"], 0) + int(item["count"])
-    averages = [value for value in (p.get("avg_skor_total_ahp") for p in potentials) if value is not None]
-    stops: dict[str, dict] = {}
-    for context in contexts:
-        for stop in context["bus_stops"]:
-            current = stops.get(stop["source_id"])
-            distance = stop.get("distance_to_segment_m")
-            if current is None or (distance or float("inf")) < (current.get("distance_to_segment_m") or float("inf")):
-                stops[stop["source_id"]] = stop
-    observed = [segment["observed_at"] for segment in segments if segment.get("observed_at")]
-    stop_assessments = [context.get("stop_assessment") or {} for context in contexts]
-    class_counts: dict[str, int] = {}
-    for assessment in stop_assessments:
-        for label, count in (assessment.get("class_counts") or {}).items():
-            class_counts[label] = class_counts.get(label, 0) + int(count)
-    mins = [a["min_ahp_total_score"] for a in stop_assessments if a.get("min_ahp_total_score") is not None]
-    avgs = [a["avg_ahp_total_score"] for a in stop_assessments if a.get("avg_ahp_total_score") is not None]
-    hints = [context.get("intervention_hint") for context in contexts if context.get("intervention_hint")]
-    return {
-        "generated_at": max(context["generated_at"] for context in contexts),
-        "segment": {
-            "road_segment_id": primary["road_segment_id"],
-            "road_segment_ids": [segment["road_segment_id"] for segment in segments],
-            "chunk_count": len(contexts),
-            "name": primary["name"],
-            "length_km": round(sum(segment.get("length_km") or 0 for segment in segments), 3),
-            "activity_class": primary.get("activity_class"),
-            "activity_score": primary.get("activity_score"),
-            "pollutant_totals": totals or None,
-            "data_source": primary.get("data_source"),
-            "observed_at": max(observed) if observed else None,
-            "data_status": primary.get("data_status"),
-            "is_estimated": any(segment.get("is_estimated") for segment in segments),
-            "borrowed_from": primary.get("borrowed_from"),
-            "is_static": any(segment.get("is_static") for segment in segments),
-            "is_interpolated": any(segment.get("is_interpolated") for segment in segments),
-        },
-        "activity_potential": {
-            "hex_count": sum(p.get("hex_count") or 0 for p in potentials),
-            "hex_ids": [hex_id for p in potentials for hex_id in (p.get("hex_ids") or [])],
-            "avg_skor_total_ahp": round(sum(averages) / len(averages), 4) if averages else None,
-            "max_skor_total_ahp": max(
-                (p["max_skor_total_ahp"] for p in potentials if p.get("max_skor_total_ahp") is not None), default=None
-            ),
-            "klasifikasi_potensi": sorted({c for p in potentials for c in (p.get("klasifikasi_potensi") or [])}) or None,
-            "dominant_poi_categories": [
-                {"category": category, "count": count}
-                for category, count in sorted(poi.items(), key=lambda item: item[1], reverse=True)
-            ],
-        },
-        "bus_stops": list(stops.values()),
-        "stop_assessment": {
-            "count": sum(a.get("count") or 0 for a in stop_assessments),
-            "scored_count": sum(a.get("scored_count") or 0 for a in stop_assessments),
-            "class_counts": class_counts,
-            "weak_stop_count": sum(a.get("weak_stop_count") or 0 for a in stop_assessments),
-            "min_ahp_total_score": min(mins) if mins else None,
-            "avg_ahp_total_score": round(sum(avgs) / len(avgs), 4) if avgs else None,
-        },
-        "coverage_gap": any(context["coverage_gap"] for context in contexts),
-        "intervention_hint": next((hint for hint in HINT_PRIORITY if hint in hints), None),
-        "hourly_series": _merge_hourly_series(contexts),
-    }
-
-
-def _repair_candidates(context: dict) -> list[str]:
-    """Short, context-derived name list for the one bounded repair re-pick."""
-    names: list[str] = []
-    for key in ("emisi_tertinggi", "emisi_terendah", "halte_terbaik", "halte_terburuk"):
-        for row in context.get(key) or []:
-            name = row.get("nama")
-            if name and name not in names:
-                names.append(name)
-    return names[:5]
-
-
-def _deterministic_repair(scope: dict, verdict: str) -> dict | None:
-    """Free fallback scope for an empty result, tried before any repair LLM call.
-
-    Only a whole-dataset overview can rescue an empty ranked scope; a degenerate
-    per-entity result is left to the bounded LLM repair, since guessing another
-    entity would silently answer a different question.
-    """
-    if verdict != "empty":
-        return None
-    return None
-
-
 @router.post("/bangjo")
 async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
     started = time.monotonic()
@@ -1104,20 +604,17 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
 
     history = sanitize_history(payload.history)
     style = "intervention" if _classify_intent(payload.message) == "analysis" else "general"
-    scope, confident = await _dispatch_scope_ex(db, payload)
-    if scope["kind"] == "ambiguous":
-        # Several corridors match by name; only a real ambiguity asks the user.
+    scope = _dispatch_scope(payload)
+    if gate.get("reason") == NO_SCOPE_MATCH and scope["kind"] != "meta":
+        # Project-shaped question with the project-knowledge path disabled:
+        # decline instead of narrating unrelated traffic data.
         timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
-        return {"needs_selection": True, "candidates": scope["candidates"], "answer": None,
-                "context_label": None, "blocked": False, "message": None}
-    if scope["kind"] == "clarify":
-        # A referential pointed at an object the user has not selected.
-        timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
-        return {"needs_selection": True, "candidates": [], "answer": None, "context_label": None,
-                "detail": scope["detail"], "blocked": False, "message": None}
+        logger.info("bangjo_llm_call", extra={**timings, "source": "declined"})
+        return {"needs_selection": False, "answer": None, "context_label": None,
+                "blocked": True, "message": DECLINE_MESSAGE}
     timings["resolve_ms"] = round((time.monotonic() - started) * 1000, 2)
 
-    cache_scope = {**scope, "hour": payload.hour, "hour_label": payload.hour_label, "time_mode": payload.time_mode}
+    cache_scope = {**scope, "language": payload.language}
     cache_key = _chat_cache_key(payload.message, cache_scope, history)
     cached = await _cache_get(cache_key)
     if cached:
@@ -1132,121 +629,21 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
             pass
 
     context_started = time.monotonic()
-    planner_used = False
-    # Retrieval-side LLM calls (initial plan + one repair) are capped at two per
-    # question; answer generation is separate and unchanged.
-    planner_calls = 0
-    if not confident and _classify_intent(payload.message) != "greeting":
-        # Deterministic routing only reached the active map selection, which may
-        # be the previous turn's object. Let the model choose the dataset the
-        # latest question actually asks about before narrating.
-        calls = await _plan_retrieval(payload.message, history)
-        planner_calls += 1
-        planned_scope = await _tool_calls_to_scope(db, calls, payload) if calls else None
-        if planned_scope and planned_scope["kind"] == "ambiguous":
-            timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
-            return {"needs_selection": True, "candidates": planned_scope["candidates"], "answer": None,
-                    "context_label": None, "blocked": False, "message": None}
-        if planned_scope:
-            scope = planned_scope
-            planner_used = True
-    if not confident and not planner_used and gate.get("reason") == NO_SCOPE_MATCH:
-        # On-topic but neither the data scopes nor the planner found anything:
-        # decline as a last resort instead of narrating an unrelated fallback.
-        timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
-        logger.info("bangjo_llm_call", extra={**timings, "source": "declined"})
-        return {"needs_selection": False, "answer": None, "context_label": None,
-                "blocked": True, "message": DECLINE_MESSAGE}
-    timings["planner_used"] = planner_used
     context, label, error = await _build_scope_context(db, scope, payload)
     if error is not None:
         timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
         return error
     verdict = verify_context_result(context, scope)
     timings["verify"] = verdict
-    if verdict != "ok":
-        # Deterministic repair first (free): a whole-dataset overview can rescue
-        # an empty ranked scope without another LLM call.
-        fallback = _deterministic_repair(scope, verdict)
-        if fallback and fallback != scope:
-            fallback_context, fallback_label, fallback_error = await _build_scope_context(db, fallback, payload)
-            if fallback_error is None:
-                context, label, scope, planner_used = fallback_context, fallback_label, fallback, True
-                verdict = verify_context_result(context, scope)
-    if verdict != "ok" and planner_calls < 2:
-        # One bounded repair: re-pick a scope once, then stop. Never loops.
-        calls = await _plan_repair(
-            payload.message, history, failure_reason=verdict, candidates=_repair_candidates(context)
-        )
-        planner_calls += 1
-        repaired = await _tool_calls_to_scope(db, calls, payload) if calls else None
-        if repaired and repaired.get("kind") != "ambiguous" and repaired != scope:
-            repaired_context, repaired_label, repaired_error = await _build_scope_context(db, repaired, payload)
-            if repaired_error is None:
-                context, label, scope, planner_used = repaired_context, repaired_label, repaired, True
-    timings["planner_calls"] = planner_calls
     timings["context_ms"] = round((time.monotonic() - context_started) * 1000, 2)
     try:
-        answer = await _ask_llm(payload.message, context, history, timings, style=style)
+        answer = await _ask_llm(
+            payload.message, context, history, timings, style=style, language=payload.language
+        )
     except BangJoLLMError as exc:
         logger.warning("bangjo_llm_unavailable", extra={**timings, "reason": exc.reason})
         raise HTTPException(status_code=502, detail=f"Maaf, Bang Jo tidak dapat dihubungi ({exc.reason}). Coba lagi.")
     response = {"needs_selection": False, "answer": answer, "context_label": label,
                 "blocked": False, "message": None}
     await _cache_set(cache_key, json.dumps(response), settings.BANGJO_CACHE_TTL_SECONDS)
-    return response
-
-
-class AutoInsightRequest(BaseModel):
-    road_segment_id: str | None = None
-    hex_id: int | None = None
-    stop_id: str | None = None
-    hour: str | None = None
-    hour_label: str | None = None
-    time_mode: str | None = None
-
-
-async def _entity_segment_ids(db: AsyncSession, payload: AutoInsightRequest) -> tuple[list[str], dict | None]:
-    if payload.road_segment_id:
-        return [payload.road_segment_id], {"type": "segment", "id": payload.road_segment_id}
-    return [], None
-
-
-@router.post("/bangjo/auto-insight")
-async def bangjo_auto_insight(payload: AutoInsightRequest, db: AsyncSession = Depends(get_db)):
-    if payload.road_segment_id:
-        entity = {"type": "segment", "id": payload.road_segment_id}
-    else:
-        return {"needs_selection": True, "answer": None, "context_label": None, "entity": None,
-                "cached": False, "detail": "Pilih segmen terlebih dahulu."}
-
-    cache_key = f"bangjo:autoinsight:{entity['type']}:{entity['id']}:{payload.hour or ''}:{payload.time_mode or ''}"
-    cached = await _cache_get(cache_key)
-    if cached:
-        try:
-            response = json.loads(cached)
-            response["cached"] = True
-            return response
-        except ValueError:
-            pass
-
-    ids, _ = await _entity_segment_ids(db, payload)
-    contexts = [context for context in [await build_context(db, sid) for sid in ids] if context]
-    if not contexts:
-        return {"needs_selection": True, "answer": None, "context_label": None, "entity": entity,
-                "cached": False, "detail": "Entitas ini belum memiliki konteks segmen."}
-    context = {"subject": entity, **_merge_contexts(contexts)}
-    prompt = AUTO_INSIGHT_PROMPT
-    chunk_count = context["segment"]["chunk_count"]
-    label = (f"{context['segment']['name']} ({chunk_count} segmen)" if chunk_count > 1
-             else f"{context['segment']['name']} ({ids[0]})")
-
-    try:
-        answer = await _ask_llm(prompt, context, [], style="intervention")
-    except BangJoLLMError as exc:
-        logger.warning("bangjo_llm_unavailable", extra={"reason": exc.reason, "source": "auto_insight"})
-        raise HTTPException(status_code=502, detail=f"Maaf, Bang Jo tidak dapat dihubungi ({exc.reason}). Coba lagi.")
-    response = {"needs_selection": False, "answer": answer, "context_label": label,
-                "entity": entity, "cached": False}
-    await _cache_set(cache_key, json.dumps(response), settings.BANGJO_AUTOINSIGHT_TTL_SECONDS)
     return response

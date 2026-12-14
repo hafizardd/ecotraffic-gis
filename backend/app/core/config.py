@@ -11,7 +11,6 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""
 
     DEPLOY_MODE: str = "full"  # "full" (Redis + workers) or "lite" (no Redis/workers, free hosting)
-    LIVE_ONLY_MODE: bool = True  # Scope APIs to TRACK_CAMS live camera(s) and their road segment(s)
     EMBEDDED_TRACKER: bool = False  # Run YOLO ByteTrack worker in-process (auto-enabled on HF Spaces)
     DEBUG: bool = False
     SECRET_KEY: str = "changeme"
@@ -58,20 +57,6 @@ class Settings(BaseSettings):
     SEGMENT_OBSERVATION_WINDOW_SECONDS: int = Field(default=60, gt=0)
     SEGMENT_MAPPING_CACHE_TTL_SECONDS: int = Field(default=300, gt=0)
     SEGMENT_LATEST_STATE_TTL_SECONDS: int = Field(default=3600, gt=0)
-    K3_BUFFER_DISTANCE_M: int = Field(default=400, gt=0)
-    K4_BUFFER_DISTANCE_M: int = Field(default=500, gt=0)
-    K5_BUFFER_DISTANCE_M: int = Field(default=500, gt=0)
-
-    # Historical snapshot sampler: one frame per camera per cycle, batched.
-    # Priority intervals default to the relaxed cadence; boost via env during
-    # the first ~24h backfill (SNAPSHOT_HIGH/MEDIUM/LOW_INTERVAL_SECONDS).
-    SNAPSHOT_HIGH_INTERVAL_SECONDS: int = Field(default=900, gt=0)
-    SNAPSHOT_MEDIUM_INTERVAL_SECONDS: int = Field(default=1800, gt=0)
-    SNAPSHOT_LOW_INTERVAL_SECONDS: int = Field(default=3600, gt=0)
-    SNAPSHOT_CLAIM_BATCH_SIZE: int = Field(default=12, gt=0)
-    SNAPSHOT_CHUNK_SIZE: int = Field(default=10, gt=0)
-    SNAPSHOT_FAILURES_BEFORE_OFFLINE: int = Field(default=5, gt=0)
-    SNAPSHOT_DRY_RUN: bool = False
 
     # Bang Jo assistant (Groq, OpenAI-compatible). Answers are always
     # LLM-authored markdown; when the model is unavailable the route returns a
@@ -89,13 +74,8 @@ class Settings(BaseSettings):
     BANGJO_MIN_TOKENS: int = Field(default=512, gt=0)
     BANGJO_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
     BANGJO_DEBUG_RAW: bool = False
-    # Question-driven retrieval: when the deterministic router cannot confidently
-    # resolve the question, ask the model (tool-calling) which data to fetch
-    # before narrating. Off = keep the old regex-only routing.
-    BANGJO_TOOL_ROUTING_ENABLED: bool = True
-    BANGJO_PLANNER_MAX_TOKENS: int = Field(default=300, gt=0)
-    # Kill-switch for the new project-knowledge scope: off = revert to the old
-    # strict guardrail path for on-topic-but-not-data questions.
+    # Kill-switch for the project-knowledge scope: off = decline project-shaped
+    # questions instead of answering them from static knowledge.
     BANGJO_META_SCOPE_ENABLED: bool = True
 
     # Groq reasoning controls. Leave both unset for a plain instruct model (the
@@ -114,14 +94,6 @@ class Settings(BaseSettings):
     BANGJO_FALLBACK_BASE_URL: str | None = None
     BANGJO_FALLBACK_API_KEY: str | None = None
 
-    # Entity-resolution embeddings (OpenRouter-compatible /embeddings) still use
-    # OpenRouter + httpx; every failure falls back to string matching.
-    OPENROUTER_API_KEY: str | None = None
-    BANGJO_EMBEDDINGS_ENABLED: bool = True
-    BANGJO_EMBEDDING_MODEL: str = "openai/text-embedding-3-small"
-    BANGJO_EMBEDDINGS_URL: str = "https://openrouter.ai/api/v1/embeddings"
-    BANGJO_RESOLUTION_THRESHOLD: float = Field(default=0.82, ge=0.0, le=1.0)
-    BANGJO_AUTOINSIGHT_TTL_SECONDS: int = Field(default=300, gt=0)
     BANGJO_CACHE_TTL_SECONDS: int = Field(default=300, gt=0)
 
     # Deployments may define settings for adjacent services; they should not

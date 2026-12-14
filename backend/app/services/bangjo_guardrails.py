@@ -18,15 +18,15 @@ MAX_TURN_CHARS = 1000
 MIN_SCOPE_WORDS = 4
 
 REJECT_MESSAGE = (
-    "Maaf, saya hanya bisa membantu pertanyaan seputar lalu lintas, emisi, koridor, "
-    "halte, dan intervensi pada dashboard EcoTraffic."
+    "Maaf, saya hanya bisa membantu pertanyaan seputar lalu lintas, kendaraan, emisi, dan "
+    "kamera CCTV Simpang Balaikota pada dashboard EcoTraffic."
 )
 
-# The last-resort decline, used only when even the project-knowledge and planner
-# fallbacks found nothing: on-topic but unanswerable, not clearly off-topic.
+# The last-resort decline, used only when the project-knowledge path is disabled
+# and the question is project-shaped rather than a data lookup.
 DECLINE_MESSAGE = (
-    "Aku belum bisa menjawab itu. Aku bisa bantu soal emisi, koridor, halte, "
-    "potensi aktivitas, atau cara kerja dashboard ini."
+    "Aku belum bisa menjawab itu. Aku bisa bantu soal arus kendaraan, VKT, emisi delapan "
+    "polutan, data live/historis, atau cara kerja dashboard ini."
 )
 
 # A hard reject ends the turn immediately. ``no_scope_match`` is on-topic but not
@@ -38,13 +38,12 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _WORDS = re.compile(r"[a-zA-Z]+")
 
 _TOPIC = re.compile(
-    r"\b(lalu ?lintas|traffic|emisi|emission|koridor|segmen|segment|seg|kor|halte|bus ?stop|"
-    r"asi|avoid|shift|improve|intervensi|dashboard|volume|kendaraan|vkt|polusi|polutan|"
-    r"pencemaran|kemacetan|macet|kecepatan|kepadatan|kapasitas|waktu\s*tempuh|transportasi|"
-    r"parkir|rute|angkutan|moda|pejalan|sepeda|mobil|motor|bus|"
-    r"co2|co\b|nox|so2|sox|pm|pm10|pm2\.?5|hc|"
-    r"malioboro|jalan|jl|gang|gg|peta|wilayah|"
-    r"aktivitas|activity|potensi|daerah|kawasan|zona|grid|sel|hex|ruas)\b",
+    r"\b(lalu ?lintas|traffic|emisi|emission|kamera|camera|cctv|segmen|segment|seg|vkt|volume|arus|"
+    r"dashboard|kendaraan|polusi|polutan|pollutant|pencemaran|kemacetan|macet|kecepatan|"
+    r"kepadatan|kapasitas|waktu\s*tempuh|transportasi|parkir|rute|angkutan|moda|pejalan|"
+    r"sepeda|mobil|motor|bus|truk|truck|vehicle|"
+    r"co2|co\b|nox|so2|sox|pm|pm10|pm2\.?5|hc|ch4|n2o|tsp|"
+    r"balaikota|kenari|simpang|jalan|jl|gang|gg|peta|wilayah|ruas)\b",
     re.IGNORECASE,
 )
 _GREETING = re.compile(

@@ -11,40 +11,38 @@ from datetime import datetime, timezone
 
 PROJECT_KNOWLEDGE: dict[str, str] = {
     "tentang": (
-        "EcoTraffic-GIS adalah dasbor perencanaan transportasi publik berbasis WebGIS "
-        "untuk Yogyakarta. Tujuannya membantu memilih prioritas intervensi lalu lintas "
-        "lewat analisis emisi kendaraan dan potensi aktivitas kawasan, bukan sekadar "
-        "menampilkan peta."
+        "EcoTraffic-GIS adalah dasbor WebGIS pemantauan emisi lalu lintas untuk satu kamera "
+        "CCTV ATCS Balaikota Timur di Simpang Balaikota, Jalan Kenari (segmen SEG-0137), "
+        "Yogyakarta. Dasbor menampilkan arus kendaraan, VKT, dan emisi delapan polutan dari "
+        "kamera tersebut."
     ),
-    "live_replay": (
-        "Peta aktivitas punya dua mode. Mode 'Live' membaca pembacaan terbaru dari kamera, "
-        "jadi angkanya mengikuti kondisi terkini. Mode 'Replay' memakai profil statis 24 jam "
-        "prakomputasi; pilih jam tertentu untuk melihat pola khas jam itu. Nilai replay bisa "
-        "merupakan hasil interpolasi, jadi sifatnya perkiraan, bukan pengamatan langsung."
-    ),
-    "skor_aktivitas": (
-        "Skor potensi aktivitas (skor_total_ahp, rentang 0-100) menggabungkan tiga faktor: "
-        "kepadatan POI, jumlah penduduk, dan volume lalu lintas. Skor diklasifikasikan ke lima "
-        "kelas, dari 'Sangat Rendah' sampai 'Sangat Tinggi'. Makin tinggi skor, makin tinggi "
-        "potensi aktivitas sel grid tersebut."
+    "live_histori": (
+        "Data live adalah pembacaan terbaru dari pelacakan kendaraan pada frame CCTV terkini. "
+        "Data historis adalah fakta tersimpan dari pemrosesan sebelumnya, dipakai untuk tabel "
+        "riwayat, tren, dan ekspor. Nilai historis yang ditandai interpolasi atau perkiraan "
+        "bukan pengamatan langsung; data live adalah hasil pengamatan pada jendela observasi."
     ),
     "emisi": (
-        "Emisi dihitung dari jumlah kendaraan yang terdeteksi kamera dikalikan faktor emisi "
-        "tiap polutan per satuan waktu, lalu dijumlahkan per segmen jalan dan per kamera. "
-        "Satuannya gram per jam dan ditampilkan sebagai kg per jam. Polutan mencakup CO2, NOx, "
-        "SO2, CO, PM, dan HC."
+        "Emisi dihitung dari jumlah kendaraan yang dilacak kamera (mobil, motor, bus, truk) "
+        "dikalikan faktor emisi tiap polutan, lalu dinyatakan sebagai laju kg per jam. Delapan "
+        "polutan yang tersedia: CO2, CO, NOx, SO2, HC, CH4, N2O, dan TSP (partikulat)."
+    ),
+    "kendaraan": (
+        "Volume kendaraan dinyatakan sebagai arus kendaraan per jam. VKT (vehicle kilometres "
+        "travelled) menggabungkan arus itu dengan panjang segmen Jalan Kenari dan dinyatakan "
+        "dalam km per jam. Keduanya dihitung dari lintasan kendaraan yang melewati ROI kamera."
     ),
     "sumber_data": (
-        "Data berasal dari hitungan kendaraan CCTV + YOLO, survei POI dan penduduk, serta skor "
-        "AHP turunannya. Nilai yang tidak punya kamera langsung diambil dari segmen terdekat "
-        "dan ditandai sebagai perkiraan; data profil statis 24 jam ditandai terpisah agar tidak "
-        "disangka arus langsung."
+        "Data berasal dari satu kamera CCTV ATCS Balaikota Timur yang diproses dengan YOLO dan "
+        "pelacakan ByteTrack. Hasilnya disimpan sebagai fakta segmen ber-versi di PostgreSQL "
+        "dan status live terbaru di Redis. Kesegaran data ditandai segar/menua/basi; nilai "
+        "perkiraan selalu ditandai sebagai perkiraan, bukan pengukuran."
     ),
     "kemampuan": (
-        "Bang Jo bisa menjelaskan emisi per koridor, peringkat potensi aktivitas sel grid, "
-        "kualitas halte, kebutuhan intervensi ASI (Avoid/Shift/Improve), dan cara kerja proyek "
-        "ini. Bang Jo TIDAK bisa menjawab topik di luar transportasi, emisi, dan dashboard ini, "
-        "dan tidak bisa mengubah data."
+        "Bang Jo bisa menjelaskan kondisi kamera, arus kendaraan, VKT, dan emisi delapan "
+        "polutan di Simpang Balaikota/Jalan Kenari - baik data live maupun historis - serta "
+        "cara kerja dasbor ini. Bang Jo menjawab dalam Bahasa Indonesia atau Inggris, tidak "
+        "bisa menjawab topik di luar transportasi/emisi/dasbor, dan tidak bisa mengubah data."
     ),
 }
 
@@ -58,21 +56,20 @@ _META_KEYWORDS: list[tuple[str, str]] = [
     ),
     ("tentang", r"\beco ?traffic\b"),
     (
-        "live_replay",
+        "live_histori",
         r"\b(apa bedanya|bedanya|beda|perbedaan|difference)\b.*\b"
-        r"(live|replay|real ?time|histori|historis|riwayat|mode)\b",
+        r"(live|histori|historis|riwayat|replay|real ?time|mode)\b",
     ),
-    ("live_replay", r"\b(mode)\s+(live|replay)\b"),
-    (
-        "skor_aktivitas",
-        r"\b(apa itu|apakah|what is|cara hitung|gimana cara|bagaimana cara|dari apa|terdiri dari|komponen|unsur)\b"
-        r".*\b(skor|ranking|peringkat|potensi|aktivitas|activity|ahp)\b",
-    ),
-    ("skor_aktivitas", r"\b(klasifikasi|kelas|tier|tingkatan)\b.*\b(potensi|aktivitas|ahp)\b"),
+    ("live_histori", r"\b(mode|data)\s+(live|histori|historis|replay)\b"),
     (
         "emisi",
         r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus|how)\b"
-        r".*\b(emisi|emission|kg ?/ ?jam|gram per jam)\b",
+        r".*\b(emisi|emission|polutan|pollutant|kg ?/ ?jam|gram per jam)\b",
+    ),
+    (
+        "kendaraan",
+        r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus)\b"
+        r".*\b(vkt|volume|arus|kendaraan|vehicle|flow)\b",
     ),
     ("sumber_data", r"\b(data|datanya)\b.*\b(dari mana|dari|bersumber|sumber|source|asal)\b"),
     ("sumber_data", r"\b(sumber|source)\b.*\b(data)\b"),

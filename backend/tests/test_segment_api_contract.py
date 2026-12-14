@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.routes import analytics_emissions, bangjo
 from app.api.routes.segment_emissions import _iso
 from app.core.database import get_db
 from app.schemas.segment_emission import SegmentEmissionMapItem
@@ -29,3 +30,18 @@ def test_geojson_temporal_fields_serialize_as_iso_strings_or_null():
     assert _iso(moment) == "2026-09-06T13:00:00+00:00"
     assert _iso(None) is None
     assert isinstance(_iso(moment), str)
+
+
+def test_removed_multi_camera_routes_return_404():
+    app = FastAPI()
+    app.include_router(analytics_emissions.router)
+    app.include_router(bangjo.router)
+    client = TestClient(app)
+
+    for path in (
+        "/api/analytics/emissions/top-corridors",
+        "/api/analytics/emissions/historical-cameras",
+        "/api/analytics/emissions/options",
+    ):
+        assert client.get(path).status_code == 404, path
+    assert client.post("/api/chat/bangjo/auto-insight", json={}).status_code == 404

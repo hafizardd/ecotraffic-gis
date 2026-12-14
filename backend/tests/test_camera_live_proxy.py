@@ -1,3 +1,10 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+import uuid
+
+import pytest
+from sqlalchemy.dialects import postgresql
+
 from app.api.routes import cameras
 
 
@@ -39,3 +46,41 @@ def test_live_allowlist_matches_track_cams(monkeypatch):
     monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
     assert cameras._is_live_cam("atcs_balaikota_timur") is True
     assert cameras._is_live_cam("atcs_mirota") is False
+
+
+class _Rows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return self._rows
+
+
+class _CameraDB:
+    def __init__(self, rows):
+        self._rows = rows
+        self.statements = []
+
+    async def execute(self, statement):
+        self.statements.append(statement)
+        return _Rows(self._rows)
+
+
+@pytest.mark.asyncio
+async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
+    monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
+    moment = datetime(2026, 9, 10, 0, 0, tzinfo=timezone.utc)
+    camera = SimpleNamespace(
+        id=uuid.uuid4(), name="Simpang Balaikota View Timur",
+        camera_id="atcs_balaikota_timur", stream_url="https://up.example/live.m3u8",
+        is_active=True, data_source="LIVE", status="active", failure_count=0,
+        last_sample_at=moment, last_success_at=moment, last_error_at=None, created_at=moment,
+    )
+    db = _CameraDB([(camera, {"coordinates": [110.37, -7.79]})])
+
+    collection = await cameras.get_cameras(db)
+
+    assert len(collection.features) == 1
+    assert collection.features[0].properties.camera_id == "atcs_balaikota_timur"
+    sql = str(db.statements[0].compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    assert "'atcs_balaikota_timur'" in sql
