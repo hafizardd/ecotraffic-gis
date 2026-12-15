@@ -54,9 +54,11 @@ export async function fetchBangJoReply(
     focus: BangJoChatFocus,
     history: { role: string; content: string }[],
     language?: "id" | "en",
+    signal?: AbortSignal,
 ): Promise<BangJoReply> {
     const response = await observedFetch(`${API_BASE}/api/chat/bangjo`, {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, ...focus, history, language: language ?? "id" }),
     });

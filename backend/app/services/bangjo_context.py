@@ -5,7 +5,10 @@ The system monitors one camera (``atcs_balaikota_timur``) and one road segment
 ``None`` - nothing is fabricated.
 """
 
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import json
+import logging
 
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +17,7 @@ from app.core.config import settings
 from app.models.camera import Camera
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
+from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from app.services.bangjo_retrieval import SEGMENT_ID
 from app.services.data_freshness import FreshnessPolicy, classify_freshness
 from app.services.emission_analytics import VEHICLE_KEYS, rate, source_mode_expression
@@ -21,6 +25,8 @@ from app.services.segment_estimate import OBSERVED, build_display_fact
 from cv.proposal_emission_factors import POLLUTANTS
 
 SERIES_WINDOW_HOURS = 24
+WIB = timezone(timedelta(hours=7))
+logger = logging.getLogger(__name__)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -117,6 +123,84 @@ async def _history_summary(db: AsyncSession, segment_db_id) -> dict | None:
     }
 
 
+async def live_camera_now() -> dict | None:
+    """What the Live page shows right now: vehicles in the camera area and the
+    instantaneous emission estimate. Read from Redis or the in-process hub."""
+    camera_id = settings.track_cams_list[0] if settings.track_cams_list else None
+    if not camera_id:
+        return None
+    try:
+        if settings.REDIS_URL:
+            import redis.asyncio as aioredis
+            from app.services.latest_emission_state import LatestEmissionStateStore
+
+            client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1)
+            try:
+                raw = await client.get(LatestEmissionStateStore.key_for(camera_id))
+            finally:
+                await client.aclose()
+            state = json.loads(raw) if raw else None
+        else:
+            from app.services.live_hub import live_hub
+
+            state = live_hub.get_many_emissions([camera_id]).get(camera_id)
+    except Exception:
+        logger.warning("bangjo_live_state_unavailable", exc_info=True)
+        return None
+    if not state:
+        return None
+    instant = state.get("instant_emission") or {}
+    return {
+        "observed_at": state.get("captured_at") or state.get("timestamp"),
+        "vehicles_in_view": state.get("occupancy"),
+        "instant_co2_kg_h": instant.get("total_co2_kg_per_hr") if isinstance(instant, dict) else None,
+        "catatan": "kendaraan yang sedang terlihat di area pantau kamera saat ini, bukan arus per jam",
+    }
+
+
+async def _today_counts(db: AsyncSession, segment_db_id, now: datetime) -> dict | None:
+    """Vehicles that actually crossed the monitored area today (WIB), per type and hour."""
+    midnight_wib = now.astimezone(WIB).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = (
+        await db.execute(
+            select(
+                SegmentTrafficObservationRecord.captured_at,
+                SegmentTrafficObservationRecord.raw_detected_count,
+                SegmentTrafficObservationRecord.observation_duration_seconds,
+            ).where(
+                SegmentTrafficObservationRecord.road_segment_id == segment_db_id,
+                SegmentTrafficObservationRecord.captured_at >= midnight_wib.astimezone(timezone.utc),
+                SegmentTrafficObservationRecord.vehicle_count_semantics == "interval_count",
+            )
+        )
+    ).all()
+    if not rows:
+        return None
+    totals: dict[str, int] = defaultdict(int)
+    hourly: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    observed_seconds = 0.0
+    for captured_at, counts, duration in rows:
+        hour = captured_at.astimezone(WIB).hour
+        observed_seconds += float(duration or 0)
+        for key, value in (counts or {}).items():
+            totals[key] += int(value or 0)
+            hourly[hour][key] += int(value or 0)
+    per_hour = [
+        {"jam_wib": f"{hour:02d}:00", "total": sum(counts.values()), **dict(counts)}
+        for hour, counts in sorted(hourly.items())
+    ]
+    busiest = max(per_hour, key=lambda item: item["total"]) if per_hour else None
+    return {
+        "tanggal_wib": midnight_wib.date().isoformat(),
+        "kendaraan_terhitung": dict(totals),
+        "total_kendaraan": sum(totals.values()),
+        "menit_teramati": round(observed_seconds / 60, 1),
+        "per_jam_wib": per_hour,
+        "jam_tersibuk_wib": busiest["jam_wib"] if busiest else None,
+        "catatan": "jumlah kendaraan unik yang melintas sejak 00:00 WIB selama kamera aktif",
+    }
+
+
 async def build_context(db: AsyncSession, road_segment_id: str = SEGMENT_ID) -> dict | None:
     segment = (
         await db.execute(select(RoadSegment).where(RoadSegment.road_segment_id == road_segment_id))
@@ -147,6 +231,8 @@ async def build_context(db: AsyncSession, road_segment_id: str = SEGMENT_ID) -> 
             "history": await _history_summary(db, segment_db_id),
         },
         "hourly_series": await _hourly_series(db, segment_db_id, emission.period_end if emission else None),
+        "today": await _today_counts(db, segment.id, now),
+        "live_now": await live_camera_now(),
     }
 
 
@@ -182,6 +268,8 @@ def overview_payload(context: dict) -> dict:
         "jumlah_sampel_historis": history.get("sample_count"),
         "volume_rata_rata_per_jam": history.get("avg_volume_per_hour"),
         "vkt_rata_rata_km_jam": history.get("avg_vkt_km_h"),
+        "hari_ini": context.get("today"),
+        "live_sekarang": context.get("live_now"),
     }
 
 
@@ -205,7 +293,8 @@ def verify_context_result(context: dict | None, scope: dict | None = None) -> st
     if kind == "meta":
         return VERIFY_OK
     if kind == "overview":
-        if context.get("total_emisi_kg_h") is not None or context.get("jumlah_sampel_historis"):
+        if (context.get("total_emisi_kg_h") is not None or context.get("jumlah_sampel_historis")
+                or context.get("hari_ini") or context.get("live_sekarang")):
             return VERIFY_OK
         return VERIFY_DEGENERATE
     if kind == "segment":
@@ -213,6 +302,8 @@ def verify_context_result(context: dict | None, scope: dict | None = None) -> st
         if any(isinstance(value, (int, float)) and value for value in (segment.get("emissions_kg_h") or {}).values()):
             return VERIFY_OK
         if context.get("hourly_series") or (segment.get("history") or {}).get("sample_count"):
+            return VERIFY_OK
+        if context.get("today") or context.get("live_now"):
             return VERIFY_OK
         return VERIFY_DEGENERATE
     return VERIFY_OK

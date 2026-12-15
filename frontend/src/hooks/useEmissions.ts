@@ -40,6 +40,7 @@ export default function useEmissions() {
     const [error, setError] = useState<string | null>(null);
     const latestRef = useRef(new Map<string, number>());
     const segmentLatestRef = useRef(new Map<string, number>());
+    const lastStampRef = useRef(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -82,7 +83,15 @@ export default function useEmissions() {
                 if (cancelled) return;
                 try {
                     const data = JSON.parse(event.data) as SegmentUpdate | EmissionUpdate;
-                    const messageTime = new Date().toISOString();
+                    // The "last update" stamp re-renders every consumer of this context;
+                    // one tick per second is all the header clock can show anyway.
+                    const nowMs = Date.now();
+                    const messageTime = new Date(nowMs).toISOString();
+                    const stamp = (value: string) => {
+                        if (nowMs - lastStampRef.current < 1000) return;
+                        lastStampRef.current = nowMs;
+                        setLastMessageAt(value);
+                    };
                     if (validSegmentMessage(data)) {
                         const segment = data as SegmentUpdate;
                         const analytical = { ...segment.data, segment_id: segment.segment_id };
@@ -92,7 +101,7 @@ export default function useEmissions() {
                         }
                         const time = segmentTimestampOf(segment.data);
                         if (!Number.isFinite(time) || time <= 0 || time < (segmentLatestRef.current.get(segment.segment_id) ?? 0)) {
-                            setLastMessageAt(messageTime);
+                            stamp(messageTime);
                             return;
                         }
                         if (time > 0) segmentLatestRef.current.set(segment.segment_id, time);
@@ -102,13 +111,12 @@ export default function useEmissions() {
                             return new Map(prev).set(segment.segment_id, merged);
                         });
                     } else if ((data as { type?: string }).type === "track_update") {
-                        // Tracking overlays are delivered on the same WebSocket,
-                        // but are not emission state and must not replace it.
-                        setLastMessageAt(messageTime);
+                        // Older backends still fan out per-frame tracks; boxes come from
+                        // the MJPEG stream, so ignore them without touching React state.
                         return;
                     } else if (validCameraMessage(data)) {
                         const time = timestampOf(data);
-                        if (time < (latestRef.current.get(data.camera_id) ?? 0)) { setLastMessageAt(messageTime); return; }
+                        if (time < (latestRef.current.get(data.camera_id) ?? 0)) { stamp(messageTime); return; }
                         latestRef.current.set(data.camera_id, time);
                         setEmissionMap((prev) => new Map(prev).set(data.camera_id, data));
                     } else if ((data as { type?: string }).type !== "system_status"
@@ -118,7 +126,7 @@ export default function useEmissions() {
                         setError("Pesan realtime tidak valid");
                         return;
                     }
-                    setLastMessageAt(messageTime);
+                    stamp(messageTime);
                 } catch { setError("Pesan realtime tidak valid"); }
             };
             ws.onclose = () => { if (!cancelled) { setConnectionStatus("disconnected"); timer = setTimeout(() => { backoff = Math.min(backoff * 2, MAX_BACKOFF); connect(); }, backoff); } };

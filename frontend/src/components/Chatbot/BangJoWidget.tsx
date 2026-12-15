@@ -8,7 +8,7 @@ import { subscribeBangJoOpen, subscribeBangJoQuestion } from "@/utils/selectionS
 export default function BangJoWidget() {
     const [open, setOpen] = useState(false);
     const [minimized, setMinimized] = useState(false);
-    const { messages, isTyping, sendMessage } = useBangJoChat();
+    const { messages, isTyping, sendMessage, clearChat } = useBangJoChat();
 
     useEffect(
         () => subscribeBangJoOpen(() => {
@@ -41,6 +41,7 @@ export default function BangJoWidget() {
             isTyping={isTyping}
             minimized={minimized}
             onSend={sendMessage}
+            onClear={clearChat}
             onMinimize={toggleMinimize}
             onClose={closePanel}
         />

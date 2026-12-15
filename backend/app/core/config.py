@@ -51,12 +51,18 @@ class Settings(BaseSettings):
 
     EMISSION_AGGREGATION_WINDOW_SECONDS: int = Field(default=60, gt=0)
     LATEST_EMISSION_STATE_TTL_SECONDS: int = Field(default=3600, gt=0)
+    # Minimum seconds between live camera emission pushes to browsers.
+    LIVE_EMISSION_PUBLISH_SECONDS: float = Field(default=1.0, ge=0)
 
     # Deprecated compatibility setting. Beat follows the observation window.
     SEGMENT_CALCULATION_PERIOD_MINUTES: int = Field(default=1, gt=0)
     SEGMENT_OBSERVATION_WINDOW_SECONDS: int = Field(default=60, gt=0)
     SEGMENT_MAPPING_CACHE_TTL_SECONDS: int = Field(default=300, gt=0)
     SEGMENT_LATEST_STATE_TTL_SECONDS: int = Field(default=3600, gt=0)
+    # The tracker reconciles closed windows into the analytics ledger right after it
+    # stores an observation, so Emisi/Kendaraan/Riwayat fill without Celery beat
+    # (embedded tracker, Hugging Face Spaces). Beat stays a harmless backup.
+    SEGMENT_INLINE_RECONCILE: bool = True
 
     # Bang Jo assistant (Groq, OpenAI-compatible). Answers are always
     # LLM-authored markdown; when the model is unavailable the route returns a

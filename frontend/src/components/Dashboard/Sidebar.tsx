@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { CarFront, ChevronsLeft, ChevronsRight, History, MonitorPlay, TrendingUp, X } from "lucide-react";
 import type { ActiveView } from "./DashboardShell";
 import { useLanguage } from "@/context/LanguageContext";
+import BrandLogo from "@/components/ui/BrandLogo";
 
 interface SidebarProps {
     open: boolean;
@@ -77,13 +78,7 @@ export default function Sidebar({ open, mobileOpen, onToggle, onMobileClose, act
             >
                 <div className="brand-row">
                     <span className="brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 32 32" fill="none">
-                            <path d="M6 26V13a4 4 0 0 1 4-4h16" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                            <path d="M26 19a4 4 0 0 1-4 4H6" stroke="var(--selection)" strokeWidth="1.6" strokeLinecap="round" opacity=".75" />
-                            <circle cx="6" cy="26" r="2.4" fill="currentColor" />
-                            <circle cx="26" cy="9" r="2.4" fill="var(--selection)" />
-                            <circle cx="26" cy="23" r="1.3" fill="currentColor" />
-                        </svg>
+                        <BrandLogo size={30} />
                     </span>
                     <div className="brand-copy">
                         <strong>EcoTraffic GIS</strong>

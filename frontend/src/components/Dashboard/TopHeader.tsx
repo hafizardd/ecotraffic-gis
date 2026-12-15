@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import { formatTimeWib } from "@/i18n/format";
 import { requestBangJoOpen } from "@/utils/selectionStore";
+import BangJoAvatar from "@/components/Chatbot/BangJoAvatar";
 
 export default function TopHeader({ onMenuClick, menuOpen, section, title }: { onMenuClick: () => void; menuOpen: boolean; section: string; title: string }) {
     const { connectionStatus, lastMessageAt } = useEmissionsContext();
@@ -105,11 +106,7 @@ export default function TopHeader({ onMenuClick, menuOpen, section, title }: { o
                     aria-haspopup="dialog"
                     onClick={() => requestBangJoOpen()}
                 >
-                    <svg className="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M12 3a9 9 0 1 1-8.3 5.5" />
-                        <path d="M12 21a5.5 5.5 0 1 1 4.7-7.4" />
-                        <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
-                    </svg>
+                    <BangJoAvatar size="sm" />
                     <span className="chat-btn-label">{t("bangjo.open")}</span>
                 </button>
             </div>
