@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Minus, X } from "lucide-react";
+import { Minus, SquarePen, X } from "lucide-react";
 import { BangJoMessage } from "@/types";
 import { useLanguage } from "@/context/LanguageContext";
 import BangJoMessageBubble from "./BangJoMessage";
-import BangJoComposer from "./BangJoComposer";
+import BangJoComposer, { type BangJoComposerHandle } from "./BangJoComposer";
+import BangJoAvatar from "./BangJoAvatar";
+import BrandLogo from "@/components/ui/BrandLogo";
 import BangJoQuickQuestions from "./BangJoQuickQuestions";
 import BangJoSuggestedQuestions from "./BangJoSuggestedQuestions";
 
@@ -15,14 +17,16 @@ interface BangJoPanelProps {
     isTyping: boolean;
     minimized: boolean;
     onSend: (text: string) => void;
+    onClear: () => void;
     onMinimize: () => void;
     onClose: () => void;
 }
 
-export default function BangJoPanel({ open, messages, isTyping, minimized, onSend, onMinimize, onClose }: BangJoPanelProps) {
+export default function BangJoPanel({ open, messages, isTyping, minimized, onSend, onClear, onMinimize, onClose }: BangJoPanelProps) {
     const { t } = useLanguage();
     const panelRef = useRef<HTMLElement>(null);
-    const closeRef = useRef<HTMLButtonElement>(null);
+    const logRef = useRef<HTMLDivElement>(null);
+    const composerRef = useRef<BangJoComposerHandle>(null);
     const [mobile, setMobile] = useState(false);
     const started = messages.length > 0;
 
@@ -34,11 +38,20 @@ export default function BangJoPanel({ open, messages, isTyping, minimized, onSen
         return () => query.removeEventListener("change", update);
     }, []);
 
+    // Typing is the main action: focus the composer when the panel opens.
     useEffect(() => {
         if (!open || minimized) return;
-        const frame = window.requestAnimationFrame(() => closeRef.current?.focus());
+        const frame = window.requestAnimationFrame(() => composerRef.current?.focus());
         return () => window.cancelAnimationFrame(frame);
     }, [open, minimized]);
+
+    // Keep the newest message in view.
+    useEffect(() => {
+        const log = logRef.current;
+        if (!log || !open || minimized) return;
+        const frame = window.requestAnimationFrame(() => log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }));
+        return () => window.cancelAnimationFrame(frame);
+    }, [messages.length, isTyping, open, minimized]);
 
     useEffect(() => {
         const node = panelRef.current;
@@ -78,16 +91,23 @@ export default function BangJoPanel({ open, messages, isTyping, minimized, onSen
                 inert={!open ? true : undefined}
             >
                 <div className="chat-head">
-                    <svg className="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M12 3a9 9 0 1 1-8.3 5.5" />
-                        <path d="M12 21a5.5 5.5 0 1 1 4.7-7.4" />
-                        <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
-                    </svg>
+                    <span className="chat-logo" aria-hidden="true"><BrandLogo size={30} /></span>
                     <div className="chat-title">
                         <strong id="chat-title">{t("chat.title")}</strong>
                         <span>{t("chat.sub")}</span>
                     </div>
                     <div className="chat-head-actions">
+                        {started && !minimized && (
+                            <button
+                                type="button"
+                                className="icon-btn chat-close"
+                                onClick={() => { onClear(); composerRef.current?.focus(); }}
+                                aria-label={t("chat.newChat")}
+                                title={t("chat.newChat")}
+                            >
+                                <SquarePen size={16} aria-hidden="true" />
+                            </button>
+                        )}
                         <button
                             type="button"
                             className="icon-btn chat-close"
@@ -97,7 +117,7 @@ export default function BangJoPanel({ open, messages, isTyping, minimized, onSen
                         >
                             <Minus size={16} aria-hidden="true" />
                         </button>
-                        <button ref={closeRef} type="button" className="icon-btn chat-close" onClick={onClose} aria-label={t("chat.close")}>
+                        <button type="button" className="icon-btn chat-close" onClick={onClose} aria-label={t("chat.close")}>
                             <X size={16} aria-hidden="true" />
                         </button>
                     </div>
@@ -105,17 +125,25 @@ export default function BangJoPanel({ open, messages, isTyping, minimized, onSen
                 {!minimized && (
                     <>
                         <div className="chat-context" id="chat-context">{t("chat.context")}</div>
-                        <div className="chat-log" role="log" aria-live="polite" aria-label={t("chat.logAria")}>
+                        <div ref={logRef} className="chat-log" role="log" aria-live="polite" aria-label={t("chat.logAria")}>
+                            {!started && (
+                                <div className="chat-welcome">
+                                    <BangJoAvatar size="lg" />
+                                    <strong>{t("chat.welcomeTitle")}</strong>
+                                    <p>{t("chat.welcomeBody")}</p>
+                                </div>
+                            )}
                             {!started && <BangJoSuggestedQuestions onSelect={onSend} />}
-                            {messages.map((message) => <BangJoMessageBubble key={message.id} message={message} />)}
+                            {messages.map((message) => <BangJoMessageBubble key={message.id} message={message} onRetry={isTyping ? undefined : onSend} />)}
                             {isTyping && (
-                                <div className="typing-dots" role="status" aria-label={t("chat.typing")}>
-                                    <i /><i /><i />
+                                <div className="msg msg--assistant msg--typing" role="status" aria-label={t("chat.typing")}>
+                                    <BangJoAvatar size="sm" />
+                                    <div className="typing-dots"><i /><i /><i /></div>
                                 </div>
                             )}
                         </div>
-                        <BangJoQuickQuestions onSelect={onSend} />
-                        <BangJoComposer disabled={isTyping} onSend={onSend} />
+                        {started && <BangJoQuickQuestions onSelect={onSend} disabled={isTyping} />}
+                        <BangJoComposer ref={composerRef} disabled={isTyping} onSend={onSend} />
                     </>
                 )}
             </aside>

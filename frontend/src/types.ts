@@ -284,6 +284,9 @@ export interface BangJoMessage {
     citations?: { label: string; source?: string }[];
     contextLabel?: string;
     timestamp: string;
+    /** Assistant turn that failed; `retryOf` is the user question to resend. */
+    error?: boolean;
+    retryOf?: string;
 }
 
 export interface ChartPoint {

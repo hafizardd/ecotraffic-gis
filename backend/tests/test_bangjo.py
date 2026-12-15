@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -453,12 +453,23 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
     async def fake_display(db, road_segment_id):
         return display
 
+    async def fake_live():
+        return {"vehicles_in_view": {"car": 2, "motorcycle": 5}, "instant_co2_kg_h": 1.2}
+
     monkeypatch.setattr(bangjo_context, "build_display_fact", fake_display)
+    monkeypatch.setattr(bangjo_context, "live_camera_now", fake_live)
+    wib = timezone(timedelta(hours=7))
+    today_start = moment.astimezone(wib).replace(hour=0, minute=0, second=0, microsecond=0)
     db = _FakeDB([
         _FakeResult(rows=[segment]),
         _FakeResult(rows=[camera]),
         _FakeResult(mapping=[history]),
         _FakeResult(rows=[series_row]),
+        _FakeResult(rows=[
+            (today_start + timedelta(hours=7, minutes=1), {"car": 3, "motorcycle": 10}, 60.0),
+            (today_start + timedelta(hours=7, minutes=2), {"car": 1, "motorcycle": 4}, 60.0),
+            (today_start + timedelta(hours=8, minutes=1), {"car": 2, "motorcycle": 1}, 60.0),
+        ]),
     ])
 
     context = await build_context(db)
@@ -472,6 +483,11 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
     assert context["segment"]["history"]["sample_count"] == 3
     assert context["hourly_series"][0]["emissions_kg_h"]["co2"] == 1.0
     assert context["hourly_series"][0]["is_interpolated"] is True
+    assert context["today"]["kendaraan_terhitung"] == {"car": 6, "motorcycle": 15}
+    assert context["today"]["total_kendaraan"] == 21
+    assert context["today"]["jam_tersibuk_wib"] == "07:00"
+    assert context["today"]["menit_teramati"] == 3.0
+    assert context["live_now"]["vehicles_in_view"]["motorcycle"] == 5
 
 
 @pytest.mark.asyncio

@@ -50,7 +50,12 @@ SYSTEM_PROMPT = (
     "observed_at, data_status, is_estimated, is_static, is_interpolated, vehicle_count_semantics, "
     "emissions_kg_h (delapan polutan), volume_per_hour, vkt_km_h, raw_counts, dan 'history' "
     "(sample_count serta rata-rata historis volume, VKT, dan emisi); (c) 'hourly_series' berisi "
-    "deret waktu yang tersedia; (d) scope='overview' berisi ringkasan segmen dan kameranya. "
+    "deret waktu yang tersedia; (d) scope='overview' berisi ringkasan segmen dan kameranya; "
+    "(e) 'today' berisi jumlah kendaraan unik yang benar-benar melintas sejak 00:00 WIB per jenis "
+    "dan per jam WIB serta jam_tersibuk_wib - pakai ini untuk pertanyaan 'hari ini', 'berapa motor', "
+    "atau 'jam paling padat'; (f) 'live_now' berisi kendaraan yang sedang terlihat di kamera saat ini "
+    "dan perkiraan CO2 sesaat - pakai ini untuk 'sekarang'/'saat ini'. "
+    "Bedakan jumlah kendaraan terhitung (today) dari laju per jam (volume_per_hour). "
     "Satuan: emisi kg/jam, volume kendaraan/jam, VKT km/jam. "
     "Konversi semua waktu UTC di konteks ke WIB (UTC+7) dan sebut 'WIB'. "
     "Jika konteks memuat scope='meta', itu adalah PENGETAHUAN PROYEK statis: jawab pertanyaan "
@@ -230,6 +235,8 @@ async def _build_scope_context(
 
 
 async def _cache_get(key: str) -> str | None:
+    if not settings.REDIS_URL:
+        return None
     try:
         import redis.asyncio as aioredis
 
@@ -245,6 +252,8 @@ async def _cache_get(key: str) -> str | None:
 
 
 async def _cache_set(key: str, value: str, ttl_seconds: int) -> None:
+    if not settings.REDIS_URL:
+        return None
     try:
         import redis.asyncio as aioredis
 
@@ -255,6 +264,17 @@ async def _cache_set(key: str, value: str, ttl_seconds: int) -> None:
             await client.aclose()
     except Exception:
         logger.warning("bangjo_cache_set_failed", exc_info=True)
+
+
+def _context_digest(context: dict | None) -> str:
+    """Stable fingerprint of the data an answer is grounded in (timestamps excluded)."""
+    stable = {key: value for key, value in (context or {}).items() if key != "generated_at"}
+    live = stable.get("live_now")
+    if isinstance(live, dict):
+        # Live occupancy flickers every second; only its counts change the answer.
+        stable["live_now"] = {"vehicles_in_view": live.get("vehicles_in_view")}
+    encoded = json.dumps(stable, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()[:16]
 
 
 def _chat_cache_key(message: str, scope: dict, history: list[dict]) -> str:
@@ -615,7 +635,15 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
                 "blocked": True, "message": DECLINE_MESSAGE}
     timings["resolve_ms"] = round((time.monotonic() - started) * 1000, 2)
 
-    cache_scope = {**scope, "language": payload.language}
+    context_started = time.monotonic()
+    context, label, error = await _build_scope_context(db, scope, payload)
+    if error is not None:
+        timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
+        return error
+
+    # The key includes the data itself, so a repeated question is served from cache
+    # only while the numbers behind it are unchanged; new live data re-asks the LLM.
+    cache_scope = {**scope, "language": payload.language, "data": _context_digest(context)}
     cache_key = _chat_cache_key(payload.message, cache_scope, history)
     cached = await _cache_get(cache_key)
     if cached:
@@ -628,12 +656,6 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
             return response
         except ValueError:
             pass
-
-    context_started = time.monotonic()
-    context, label, error = await _build_scope_context(db, scope, payload)
-    if error is not None:
-        timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
-        return error
     verdict = verify_context_result(context, scope)
     timings["verify"] = verdict
     timings["context_ms"] = round((time.monotonic() - context_started) * 1000, 2)
