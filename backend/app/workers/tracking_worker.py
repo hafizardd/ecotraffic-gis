@@ -47,6 +47,7 @@ from cv.track_emission import FlowCounter, FlowObservationWindow, occupancy_coun
 logger = logging.getLogger(__name__)
 
 TRACK_CHANNEL_PREFIX = "tracks:"
+
 SNAPSHOT_KEY_PREFIX = "tracks:snapshot:"
 
 
@@ -114,6 +115,29 @@ def _persist_segment_flow(camera_id: str, camera_database_id: str, counts: dict,
     logger.info("tracking_flow_window", extra={"camera_id": camera_id, "segment_id": mapping.road_segment_id,
         "observation_duration_seconds": duration, "flow_count": counts, "vehicle_count_semantics": "interval_count"})
     return "observation_stored"
+
+
+_reconcile_running = threading.Event()
+
+
+def _reconcile_in_background() -> None:
+    """Fill the analytics ledger from stored observations without blocking inference."""
+    if not settings.SEGMENT_INLINE_RECONCILE or _reconcile_running.is_set():
+        return
+    _reconcile_running.set()
+
+    def run() -> None:
+        try:
+            from app.workers.segment_calculation_worker import reconcile_segment_emissions
+            result = reconcile_segment_emissions()
+            if result.get("calculated"):
+                logger.info("tracking_inline_reconcile", extra=result)
+        except Exception:
+            logger.exception("tracking_inline_reconcile_failed")
+        finally:
+            _reconcile_running.clear()
+
+    threading.Thread(target=run, name="segment-reconcile", daemon=True).start()
 
 
 def _build_tracker(camera_id: str) -> VehicleDetector:
@@ -214,6 +238,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                                         max_gap_seconds=max(5, interval * 3))
     pending_windows = deque()
     last_flow_frame_at = None
+    last_emission_publish = float("-inf")
 
     cap = _open_capture(cv2, camera.stream_url, camera.referer)
     if cap is None:
@@ -286,11 +311,16 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                     logger.error("tracking_flow_retry_buffer_full", extra={"camera_id": camera_id})
                     pending_windows.popleft()
                 pending_windows.append(completed_flow)
+                stored = False
                 while pending_windows:
                     counts, duration, observed_at = pending_windows[0]
-                    if _persist_segment_flow(camera_id, str(camera.id), counts, observed_at, duration) == "failed":
+                    status = _persist_segment_flow(camera_id, str(camera.id), counts, observed_at, duration)
+                    if status == "failed":
                         break
+                    stored = stored or status == "observation_stored"
                     pending_windows.popleft()
+                if stored:
+                    _reconcile_in_background()
             current = aggregator.add(
                 EmissionObservation(
                     camera_id=camera_id,
@@ -310,25 +340,30 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 "instant_emission": instant_emission,
                 "calculation_mode": "live_occupancy_estimate",
             })
-            try:
-                serialized = json.dumps(latest, separators=(",", ":"))
-                if redis_client is not None:
-                    redis_client.setex(
-                        latest_state_store.key_for(camera_id),
-                        settings.LATEST_EMISSION_STATE_TTL_SECONDS,
-                        serialized,
-                    )
-                    redis_client.publish(f"emissions:{camera_id}", serialized)
-                else:
-                    live_hub.set_latest_emission(
-                        camera_id,
-                        latest,
-                        ttl_seconds=settings.LATEST_EMISSION_STATE_TTL_SECONDS,
-                    )
-                    live_hub.publish(serialized)
-            except Exception:
-                metrics.TRACK_ERRORS.labels(camera_id, "emission_publish").inc()
-                logger.exception("tracking_emission_publish_failed", extra={"camera_id": camera_id})
+            now_mono = time.monotonic()
+            # Detection runs at TRACK_FPS, but browsers only need ~1 numeric update a
+            # second; per-frame publishes re-rendered every client 8x/s for nothing.
+            if now_mono - last_emission_publish >= settings.LIVE_EMISSION_PUBLISH_SECONDS or current.completed:
+                last_emission_publish = now_mono
+                try:
+                    serialized = json.dumps(latest, separators=(",", ":"))
+                    if redis_client is not None:
+                        redis_client.setex(
+                            latest_state_store.key_for(camera_id),
+                            settings.LATEST_EMISSION_STATE_TTL_SECONDS,
+                            serialized,
+                        )
+                        redis_client.publish(f"emissions:{camera_id}", serialized)
+                    else:
+                        live_hub.set_latest_emission(
+                            camera_id,
+                            latest,
+                            ttl_seconds=settings.LATEST_EMISSION_STATE_TTL_SECONDS,
+                        )
+                        live_hub.publish(serialized)
+                except Exception:
+                    metrics.TRACK_ERRORS.labels(camera_id, "emission_publish").inc()
+                    logger.exception("tracking_emission_publish_failed", extra={"camera_id": camera_id})
             for completed in current.completed:
                 try:
                     historical_store.save_many((completed,))
@@ -343,25 +378,24 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
             except Exception:
                 metrics.TRACK_ERRORS.labels(camera_id, "snapshot").inc()
                 logger.warning("tracking_snapshot_store_failed", extra={"camera_id": camera_id})
-            payload = {
-                "type": "track_update",
-                "camera_id": camera_id,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "tracks": tracks,
-                "occupancy": occupancy,
-                "flow_exits": flow_exits,
-                "instant_emission": instant_emission,
-                "roi": to_normalized(camera_id),
-            }
-            try:
-                track_msg = json.dumps(payload, separators=(",", ":"))
-                if redis_client is not None:
-                    redis_client.publish(f"{TRACK_CHANNEL_PREFIX}{camera_id}", track_msg)
-                else:
-                    live_hub.publish(track_msg)
-            except Exception:
-                metrics.TRACK_ERRORS.labels(camera_id, "publish").inc()
-                logger.warning("tracking_publish_failed", extra={"camera_id": camera_id})
+            # Per-frame tracks are for backend consumers on Redis only; browsers draw
+            # boxes from the MJPEG stream, so in-process mode skips them entirely.
+            if redis_client is not None:
+                payload = {
+                    "type": "track_update",
+                    "camera_id": camera_id,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "tracks": tracks,
+                    "occupancy": occupancy,
+                    "flow_exits": flow_exits,
+                    "instant_emission": instant_emission,
+                    "roi": to_normalized(camera_id),
+                }
+                try:
+                    redis_client.publish(f"{TRACK_CHANNEL_PREFIX}{camera_id}", json.dumps(payload, separators=(",", ":")))
+                except Exception:
+                    metrics.TRACK_ERRORS.labels(camera_id, "publish").inc()
+                    logger.warning("tracking_publish_failed", extra={"camera_id": camera_id})
             next_deadline += interval
             delay = next_deadline - time.monotonic()
             if delay > 0:

@@ -4,12 +4,14 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import logging
+import threading
+from contextlib import contextmanager
 
 import redis
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core.config import settings
-from app.core.database import get_sync_db
+from app.core.database import get_sync_db, get_sync_engine
 from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
@@ -22,7 +24,42 @@ from app.services.segment_observation import SegmentTrafficObservation, VehicleC
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
-redis_client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2)
+# Single-container deployments (Hugging Face Spaces, local uvicorn with the
+# embedded tracker) run without Redis; realtime fan-out then uses the in-memory hub.
+redis_client = (
+    redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2)
+    if settings.REDIS_URL else None
+)
+
+# Cross-process guard: the tracker reconciles inline and Celery beat reconciles on a
+# schedule. Only one may write the ledger at a time, or both insert the same window.
+_ADVISORY_LOCK_KEY = 0x5E6E_0137
+_local_lock = threading.Lock()
+
+
+@contextmanager
+def _reconciliation_lock():
+    """Yield True when this caller owns the reconciliation; never blocks."""
+    if not _local_lock.acquire(blocking=False):
+        yield False
+        return
+    try:
+        engine = get_sync_engine()
+        if engine.dialect.name != "postgresql":
+            yield True
+            return
+        # A dedicated connection holds the session-level advisory lock for the whole
+        # run; ORM sessions may hop pooled connections between commits.
+        with engine.connect() as connection:
+            acquired = connection.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": _ADVISORY_LOCK_KEY}).scalar()
+            try:
+                yield bool(acquired)
+            finally:
+                if acquired:
+                    connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": _ADVISORY_LOCK_KEY})
+                connection.commit()
+    finally:
+        _local_lock.release()
 
 
 def _record_to_observation(record, segment_id):
@@ -62,6 +99,11 @@ def _publish(segment, emission, store):
     primary = population.get("primary") or {}
     payload.update(population_context=population, population=primary.get("population"), population_district=primary.get("district_name"))
     try:
+        if redis_client is None or store is None:
+            from app.services.live_hub import live_hub
+            state = {"segment_id": segment.road_segment_id, **payload}
+            live_hub.publish(json.dumps({**state, "type": "segment_update", "data": state}, default=str))
+            return
         state = store.save(segment.road_segment_id, payload)
         redis_client.publish(f"emissions:segment:{segment.road_segment_id}",
             json.dumps({**state, "type": "segment_update", "data": state}))
@@ -71,11 +113,24 @@ def _publish(segment, emission, store):
 
 @celery_app.task(name="app.workers.segment_calculation_worker.recalculate_segment_emissions")
 def recalculate_segment_emissions():
+    return reconcile_segment_emissions()
+
+
+def reconcile_segment_emissions():
+    """Turn closed observation windows into ledger rows. Safe to call from any process."""
+    with _reconciliation_lock() as owned:
+        if not owned:
+            return {"calculated": 0, "skipped": 0, "reasons": {"locked": 1}}
+        return _reconcile_segment_emissions()
+
+
+def _reconcile_segment_emissions():
     seconds = settings.SEGMENT_OBSERVATION_WINDOW_SECONDS
     closed_end = _window_start(datetime.now(timezone.utc), seconds)
     calculated = skipped = 0
     reasons = Counter()
-    store = SegmentLatestStateStore(redis_client, settings.SEGMENT_LATEST_STATE_TTL_SECONDS)
+    store = (SegmentLatestStateStore(redis_client, settings.SEGMENT_LATEST_STATE_TTL_SECONDS)
+        if redis_client is not None else None)
     with get_sync_db() as db:
         segments = db.execute(select(RoadSegment).where(RoadSegment.id.in_(
             select(CameraRoadSegment.road_segment_id).where(CameraRoadSegment.is_active.is_(True))

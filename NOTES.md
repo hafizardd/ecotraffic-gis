@@ -36,10 +36,10 @@ docker compose exec backend python -m app.core.seed
 5. For live data, start the live profile and let the tracker and segment worker run:
 
 ```bash
-docker compose --profile live-cv up -d tracker segment-worker
+docker compose --profile live-cv up -d tracker beat segment-worker
 ```
 
-History starts empty by design. The tracker writes camera aggregates and segment observations; the segment worker turns closed observation windows into the ledger rows used by the analytics pages and Riwayat.
+History starts empty by design. The tracker writes camera aggregates and segment observations and, right after each stored observation, reconciles closed 60-second windows into the ledger rows used by Emisi, Kendaraan and Riwayat (`SEGMENT_INLINE_RECONCILE=true`, the default). Beat + segment worker run the same reconciliation on a schedule as a backup; a Postgres advisory lock keeps the two from writing the same window. Expect the first rows 1–2 minutes after the tracker starts. This also covers single-process deployments (Hugging Face Space, `EMBEDDED_TRACKER=true`), which have no Celery.
 
 To run the segment reconciliation manually after local observations exist:
 

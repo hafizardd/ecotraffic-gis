@@ -244,8 +244,10 @@ async def redis_subscriber():
                 decode_responses=True,
             )
             pubsub = client.pubsub()
-            await pubsub.psubscribe("emissions:*", "tracks:*")
-            logger.info("Subscribed to patterns: emissions:*, tracks:*")
+            # Per-frame track payloads stay on Redis for backend consumers; the
+            # browser draws boxes from the MJPEG stream, so they are not fanned out.
+            await pubsub.psubscribe("emissions:*")
+            logger.info("Subscribed to patterns: emissions:*")
 
             async for message in pubsub.listen():
                 if message["type"] == "pmessage":
