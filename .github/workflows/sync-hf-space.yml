@@ -1,0 +1,77 @@
+name: Sync backend to Hugging Face Space
+
+# Mirrors backend/ into the Space repo on every push to main that touches the
+# backend, so the deployed API never lags behind GitHub.
+# Requires the repository secret HF_TOKEN (a Hugging Face token with write
+# access to the Space).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "deploy/hf-space/**"
+      - ".github/workflows/sync-hf-space.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: hf-space-sync
+  cancel-in-progress: false
+
+env:
+  HF_SPACE: lituldust/ecotraffic-gis
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          # The YOLO weights live in LFS and are never touched by this sync.
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Repository secret HF_TOKEN is not set."
+            exit 1
+          fi
+          git clone --depth 1 "https://hf:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" space
+
+      - name: Mirror backend into Space
+        run: |
+          # Excluded paths are also protected from --delete, so the Space keeps
+          # its LFS weights and .gitattributes.
+          rsync -a --delete \
+            --exclude '/.git/' \
+            --exclude '/.gitattributes' \
+            --exclude '/README.md' \
+            --exclude '/requirements.txt' \
+            --exclude '/yolo/' \
+            --exclude '/tests/' \
+            --exclude '/api/' \
+            --exclude '/logs/' \
+            --exclude '/.venv/' \
+            --exclude '/Dockerfile*' \
+            --exclude '.env' \
+            --exclude '.env.local' \
+            --exclude '__pycache__/' \
+            --exclude '*.pyc' \
+            backend/ space/
+          # Space-specific files (Gradio frontmatter, combined requirements).
+          cp deploy/hf-space/README.md deploy/hf-space/requirements.txt space/
+
+      - name: Commit and push
+        working-directory: space
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Space already up to date."
+            exit 0
+          fi
+          git commit -m "Sync backend from GitHub ${GITHUB_SHA::7}" \
+            -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          git push origin HEAD:main
