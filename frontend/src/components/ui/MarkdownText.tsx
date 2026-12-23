@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import ReactMarkdown from "react-markdown";
 
 // Only http(s) links survive; javascript:/data: become inert.
@@ -35,7 +36,10 @@ export default function MarkdownText({
 }) {
   return (
     <div
-      className={`block [&>p]:mt-0 [&>p]:mb-1.5 [&>:last-child]:mb-0 [&>ul]:mt-0 [&>ul]:mb-1.5 [&>ul]:pl-4 [&>ol]:mt-0 [&>ol]:mb-1.5 [&>ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-[#e2eefb] [&_code]:rounded [&_code]:bg-[#102238] [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[10px] [&_a]:text-(--tsp) [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_table]:text-[10px] [&_th]:border [&_th]:border-(--border) [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-(--border) [&_td]:px-2 [&_td]:py-1${className ? ` ${className}` : ""}`}
+      className={cn(
+        "leading-relaxed *:mb-2 *:last:mb-0 [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-caption [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_table]:block [&_table]:overflow-x-auto [&_table]:text-caption [&_td]:border-b [&_td]:py-1.5 [&_td]:pr-4 [&_th]:border-b [&_th]:py-1.5 [&_th]:pr-4 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5",
+        className,
+      )}
     >
       <ReactMarkdown
         allowedElements={ALLOWED_ELEMENTS}

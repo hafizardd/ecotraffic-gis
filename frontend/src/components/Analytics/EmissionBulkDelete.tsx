@@ -1,17 +1,45 @@
 "use client";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { NumberInput, NumberInputStepper } from "@/components/ui/number-input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "@/components/ui/toast";
 import { useLanguage } from "@/context/LanguageContext";
-import { deleteEmissionHistory } from "@/services/api";
 import { formatLocalizedNumber } from "@/i18n/format";
+import { deleteEmissionHistory } from "@/services/api";
 import type { AnalyticsQuery } from "@/types";
 
-type Scope = "beyond" | "page";
+const SCOPES = ["beyond", "page"] as const;
+type Scope = (typeof SCOPES)[number];
 
 export default function EmissionBulkDelete({
   query,
   page,
-  pageSize = 8,
+  pageSize,
   totalPages,
   sort,
   order,
@@ -20,7 +48,7 @@ export default function EmissionBulkDelete({
 }: {
   query: AnalyticsQuery;
   page: number;
-  pageSize?: number;
+  pageSize: number;
   totalPages: number;
   sort: string;
   order: "asc" | "desc";
@@ -28,236 +56,198 @@ export default function EmissionBulkDelete({
   disabled?: boolean;
 }) {
   const { t, lang } = useLanguage();
-  const panelId = useId();
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [scope, setScope] = useState<Scope>("beyond");
-  const [targetText, setTargetText] = useState(String(page));
-  const [lastPage, setLastPage] = useState(page);
+  const [target, setTarget] = useState(page);
   const [matched, setMatched] = useState<number | null>(null);
-  const [result, setResult] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (page !== lastPage) {
-    setLastPage(page);
-    setTargetText(String(page));
-    setMatched(null);
+  const [failed, setFailed] = useState(false);
+
+  function changeOpen(next: boolean) {
+    if (next) {
+      setTarget(page);
+      setMatched(null);
+      setFailed(false);
+    }
+    setOpen(next);
   }
 
-  function clamp(value: number): number {
-    const candidate =
-      Number.isFinite(value) && value >= 1 ? Math.floor(value) : 1;
-    return scope === "page" ? Math.min(candidate, totalPages) : candidate;
-  }
-  function commitTarget(): number {
-    const target = clamp(parseInt(targetText, 10));
-    setTargetText(String(target));
-    return target;
-  }
-  function step(delta: number) {
-    setTargetText(String(clamp((parseInt(targetText, 10) || 1) + delta)));
-    setMatched(null);
-    setResult(null);
-  }
-  function toggle() {
-    setOpen((value) => !value);
-    setError(null);
-  }
-  async function preview() {
-    const target = commitTarget();
+  const request = (dryRun: boolean) =>
+    deleteEmissionHistory(query, {
+      page: target,
+      page_size: pageSize,
+      sort,
+      order,
+      scope,
+      dry_run: dryRun,
+    });
+
+  async function count(): Promise<number | null> {
     setBusy(true);
-    setError(null);
-    setResult(null);
+    setFailed(false);
     try {
-      setMatched(
-        (
-          await deleteEmissionHistory(query, {
-            page: target,
-            page_size: pageSize,
-            sort,
-            order,
-            scope,
-            dry_run: true,
-          })
-        ).matched ?? 0,
-      );
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("delete.previewError"),
-      );
+      const found = (await request(true)).matched ?? 0;
+      setMatched(found);
+      return found;
+    } catch {
+      setFailed(true);
+      return null;
     } finally {
       setBusy(false);
     }
   }
+
+  async function review() {
+    // Always recount: rows may have arrived since the last preview.
+    if (await count()) {
+      setOpen(false);
+      setConfirming(true);
+    }
+  }
+
   async function remove() {
-    const target = commitTarget();
     setBusy(true);
-    setError(null);
-    setResult(null);
     try {
-      const count =
-        matched ??
-        (
-          await deleteEmissionHistory(query, {
-            page: target,
-            page_size: pageSize,
-            sort,
-            order,
-            scope,
-            dry_run: true,
-          })
-        ).matched ??
-        0;
-      setMatched(count);
-      if (!count) return;
-      if (
-        !window.confirm(
-          t("delete.confirm", { n: formatLocalizedNumber(count, lang, 0) }),
-        )
-      )
-        return;
-      const response = await deleteEmissionHistory(query, {
-        page: target,
-        page_size: pageSize,
-        sort,
-        order,
-        scope,
-        dry_run: false,
-      });
-      setResult(response.deleted ?? 0);
-      setMatched(null);
-      onDeleted();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("delete.deleteError"),
+      const { deleted = 0 } = await request(false);
+      toast.success(
+        t("delete.deleted", { n: formatLocalizedNumber(deleted, lang, 0) }),
       );
+      onDeleted();
+    } catch {
+      toast.error(t("delete.deleteError"));
     } finally {
       setBusy(false);
+      setConfirming(false);
     }
   }
+
+  const scopes = SCOPES.map((value) => ({
+    value,
+    label: t(`delete.scope.${value}`),
+  }));
+  const matchedText = formatLocalizedNumber(matched, lang, 0);
 
   return (
     <>
-      <button
-        type="button"
-        className="btn btn-danger"
-        aria-expanded={open}
-        aria-controls={panelId}
-        disabled={disabled || busy}
-        onClick={toggle}
-      >
-        <Trash2 size={15} aria-hidden="true" />
-        {t("delete.trigger")}
-      </button>
-      {open && (
-        <div
-          className="delete-panel"
-          id={panelId}
-          role="region"
-          aria-label={t("delete.panelAria")}
+      <Popover open={open} onOpenChange={changeOpen}>
+        <PopoverTrigger
+          render={<Button variant="destructive" disabled={disabled} />}
         >
-          <label>
-            {t("delete.scope")}
-            <select
+          <Trash2 aria-hidden="true" />
+          {t("delete.trigger")}
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-80">
+          <PopoverTitle className="font-heading text-base">
+            {t("delete.panelAria")}
+          </PopoverTitle>
+          <Field>
+            <FieldLabel>{t("delete.scope")}</FieldLabel>
+            <Select
+              items={scopes}
               value={scope}
               disabled={busy}
-              onChange={(event) => {
-                setScope(event.target.value as Scope);
+              onValueChange={(value) => {
+                const next = SCOPES.find((item) => item === value);
+                if (!next) return;
+                setScope(next);
+                setTarget(
+                  next === "page" ? Math.min(target, totalPages) : target,
+                );
                 setMatched(null);
-                setResult(null);
               }}
             >
-              <option value="beyond">{t("delete.scope.beyond")}</option>
-              <option value="page">{t("delete.scope.page")}</option>
-            </select>
-          </label>
-          <div className="delete-field">
-            <span>{t("delete.page")}</span>
-            <div className="delete-stepper">
-              <button
-                type="button"
-                className="page-btn"
-                disabled={busy}
-                aria-label={t("delete.prevPage")}
-                onClick={() => step(-1)}
-              >
-                −
-              </button>
-              <input
-                type="number"
-                min={1}
-                max={scope === "page" ? totalPages : undefined}
-                value={targetText}
-                disabled={busy}
-                aria-label={t("delete.pageAria")}
-                onChange={(event) => {
-                  setTargetText(event.target.value);
-                  setMatched(null);
-                  setResult(null);
-                }}
-                onBlur={() => commitTarget()}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitTarget();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="page-btn"
-                disabled={busy}
-                aria-label={t("delete.nextPage")}
-                onClick={() => step(1)}
-              >
-                +
-              </button>
-              <small>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {scopes.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <NumberInput
+              className="flex flex-col gap-1.5"
+              value={target}
+              min={1}
+              max={scope === "page" ? totalPages : undefined}
+              disabled={busy}
+              onValueChange={(value) => {
+                setTarget(value ?? 1);
+                setMatched(null);
+              }}
+            >
+              <FieldLabel>
+                {t("delete.page")}{" "}
                 {t("delete.of", {
                   total: formatLocalizedNumber(totalPages, lang, 0),
                 })}
-              </small>
-            </div>
-          </div>
-          <div className="delete-actions">
-            <button
-              type="button"
-              className="btn"
+              </FieldLabel>
+              <NumberInputStepper
+                decrementLabel={t("delete.prevPage")}
+                incrementLabel={t("delete.nextPage")}
+              />
+            </NumberInput>
+          </Field>
+          <p className="text-caption text-muted-foreground">
+            {t("delete.note")}
+          </p>
+          {matched !== null && (
+            <p role="status" className="font-medium">
+              {t("delete.matched", { n: matchedText })}
+            </p>
+          )}
+          {failed && (
+            <p role="alert" className="text-destructive">
+              {t("delete.previewError")}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
               disabled={busy}
-              onClick={() => void preview()}
+              onClick={() => void count()}
             >
               {t("delete.preview")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => void review()}
+            >
+              {t("delete.action")}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("delete.confirm", { n: matchedText })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("delete.confirmMeta")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>
+              {t("action.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
               disabled={busy}
               onClick={() => void remove()}
             >
-              {t("delete.action")}
-            </button>
-          </div>
-          <p className="delete-note">{t("delete.note")}</p>
-          {matched !== null && (
-            <small role="status">
-              {t("delete.matched", {
-                n: formatLocalizedNumber(matched, lang, 0),
-              })}
-            </small>
-          )}
-          {result !== null && (
-            <small role="status">
-              {t("delete.deleted", {
-                n: formatLocalizedNumber(result, lang, 0),
-              })}
-            </small>
-          )}
-          {error && (
-            <span role="alert" className="toolbar-error">
-              {error}
-            </span>
-          )}
-        </div>
-      )}
+              {t("delete.confirmAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

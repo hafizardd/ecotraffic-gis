@@ -1,27 +1,21 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
+import { cn } from "cn";
+import { Swatch } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
+import { Panel } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
+import StateNotice from "@/components/ui/state-notice";
 import { useEmissionsContext } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { EMISSION_DEFINITIONS } from "@/constants/emissions";
+import {
+  EMISSION_DEFINITIONS,
+  ORDERED_POLLUTANTS,
+} from "@/constants/emissions";
 import { fetchLatestSegmentEmissions } from "@/services/api";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
-import { EMPTY_VALUE, formatG, formatKg, formatTimeWib } from "@/i18n/format";
+import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
 import type { LatestSegmentEmissionsResponse } from "@/types";
-import Skeleton from "@/components/ui/Skeleton";
-
-const DISPLAY_ORDER = [
-  "co2",
-  "co",
-  "nox",
-  "tsp",
-  "so2",
-  "hc",
-  "ch4",
-  "n2o",
-] as const;
-const ORDERED_POLLUTANTS = [...EMISSION_DEFINITIONS].sort(
-  (a, b) => DISPLAY_ORDER.indexOf(a.key) - DISPLAY_ORDER.indexOf(b.key),
-);
 
 export default function RealtimePollutants() {
   const { segmentEmissionMap } = useEmissionsContext();
@@ -83,85 +77,79 @@ export default function RealtimePollutants() {
   const observed = formatTimeWib(summary?.observed_at, lang);
 
   return (
-    <section aria-label={t("emisi.pollutants.aria")} aria-busy={isLoading}>
-      <p className="poll-meta-line">
-        <span>{t("emisi.latestMeta")}</span>
-        {observed && hasRates && (
-          <span>{t("emisi.latestObserved", { t: observed })}</span>
-        )}
-      </p>
-      {isLoading ? (
-        <div className="pollutant-grid" aria-hidden="true">
-          {ORDERED_POLLUTANTS.map(({ key: pollutant }) => (
-            <div className="poll-card" key={pollutant}>
-              <Skeleton height={10} width="45%" />
-              <div className="mt-2.5">
-                <Skeleton height={25} width="62%" />
-              </div>
-              <div className="mt-2.5">
-                <Skeleton height={10} width="100%" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : result.error && !matches ? (
-        <div
-          className="state-panel state-panel--inline state-panel--error"
-          role="alert"
-        >
-          <strong className="state-title">{t("emisi.latestErrorTitle")}</strong>
-          <p className="state-meta">{t("emisi.latestErrorMeta")}</p>
-          <div className="state-actions">
-            <button
-              type="button"
-              className="btn"
+    <Panel
+      title={t("emisi.latestTitle")}
+      aside={observed && hasRates && t("emisi.latestObserved", { t: observed })}
+      aria-busy={isLoading}
+    >
+      {result.error && !matches ? (
+        <StateNotice
+          error
+          title={t("emisi.latestErrorTitle")}
+          description={t("emisi.latestErrorMeta")}
+          action={
+            <Button
+              variant="outline"
               onClick={() => setReload((value) => value + 1)}
             >
               {t("action.retry")}
-            </button>
-          </div>
-        </div>
-      ) : !hasRates ? (
-        <div className="state-panel state-panel--inline" role="status">
-          <strong className="state-title">{t("emisi.latestEmptyTitle")}</strong>
-          <p className="state-meta">{t("emisi.latestEmptyMeta")}</p>
-        </div>
+            </Button>
+          }
+        />
+      ) : !isLoading && !hasRates ? (
+        <StateNotice
+          title={t("emisi.latestEmptyTitle")}
+          description={t("emisi.latestEmptyMeta")}
+        />
       ) : (
-        <div className="pollutant-grid">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border @3xl:grid-cols-5">
           {ORDERED_POLLUTANTS.map(({ key: pollutant, label }) => {
             const kgH = rates?.[pollutant];
-            const gMin =
-              typeof kgH === "number" && Number.isFinite(kgH)
-                ? (kgH * 1000) / 60
-                : null;
-            const kg =
-              typeof kgH === "number" && Number.isFinite(kgH) ? kgH : null;
+            const lead = pollutant === "co2";
             return (
-              <article
+              <div
                 key={pollutant}
-                className={`poll-card${pollutant === "co2" ? " poll-card--headline" : ""}`}
-                style={{ "--pc": `var(--c-${pollutant})` } as CSSProperties}
-                aria-label={label}
+                className={cn(
+                  "flex flex-col bg-background p-4",
+                  lead &&
+                    "col-span-2 justify-between bg-surface @3xl:col-span-1 @3xl:row-span-2",
+                  pollutant === "n2o" && "col-span-2 @3xl:col-span-2",
+                )}
               >
-                <div className="poll-card-top">
-                  <span className="p-dot" aria-hidden="true" />
-                  <span className="p-name">{label}</span>
-                </div>
-                <div className="poll-value num">
-                  {gMin == null ? EMPTY_VALUE : formatG(gMin, lang)}
-                  <small>{t("unit.gmin")}</small>
-                </div>
-                <div className="poll-kg">
-                  <span>{t("unit.kgH")}</span>
-                  <strong className="num">
-                    {kg == null ? EMPTY_VALUE : formatKg(kg, lang)}
-                  </strong>
-                </div>
-              </article>
+                <dt className="flex items-center gap-2.5 font-medium">
+                  <Swatch color={`var(--c-${pollutant})`} />
+                  {label}
+                </dt>
+                <dd className="mt-3">
+                  {isLoading ? (
+                    <>
+                      <Skeleton className="my-1 h-6 w-20" />
+                      <Skeleton className="my-1 h-3 w-16" />
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className={cn(
+                          "block font-heading font-medium",
+                          lead ? "text-title @3xl:text-title-lg" : "text-2xl",
+                        )}
+                      >
+                        {formatG(kgH == null ? null : (kgH * 1000) / 60, lang)}
+                        <small className="ml-1.5 font-sans text-caption font-normal tracking-normal text-muted-foreground">
+                          {t("unit.gmin")}
+                        </small>
+                      </span>
+                      <span className="text-caption text-muted-foreground">
+                        {formatKg(kgH, lang)} {t("unit.kgH")}
+                      </span>
+                    </>
+                  )}
+                </dd>
+              </div>
             );
           })}
-        </div>
+        </dl>
       )}
-    </section>
+    </Panel>
   );
 }

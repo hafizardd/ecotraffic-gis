@@ -1,141 +1,94 @@
 "use client";
 
-import { MapPin, Menu, Moon, Sun } from "lucide-react";
-import { useEmissionsContext } from "@/context/EmissionsContext";
+import { Bot, Moon, PanelLeft, Sun } from "lucide-react";
+import BrandLogo from "@/components/ui/BrandLogo";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
-import { formatTimeWib } from "@/i18n/format";
+import { LOCATION_LINE } from "@/constants/location";
 import { requestBangJoOpen } from "@/utils/selectionStore";
-import BangJoAvatar from "@/components/Chatbot/BangJoAvatar";
+import ConnectionStatus from "./ConnectionStatus";
+import MobileNav from "./MobileNav";
+import type { ActiveView } from "./navigation";
+
+const CELL =
+  "flex shrink-0 items-center justify-center border-l font-heading text-sm font-medium transition-colors duration-150 -outline-offset-2!";
 
 export default function TopHeader({
-  onMenuClick,
-  menuOpen,
-  section,
-  title,
+  activeView,
+  onViewChange,
+  sidebarOpen,
+  onSidebarToggle,
 }: {
-  onMenuClick: () => void;
-  menuOpen: boolean;
-  section: string;
-  title: string;
+  activeView: ActiveView;
+  onViewChange: (view: ActiveView) => void;
+  sidebarOpen: boolean;
+  onSidebarToggle: () => void;
 }) {
-  const { connectionStatus, lastMessageAt } = useEmissionsContext();
   const { t, lang, setLang } = useLanguage();
-  const { theme, setTheme } = useTheme();
-
-  const status =
-    connectionStatus === "connected"
-      ? { tone: "live", key: "status.live" }
-      : connectionStatus === "connecting"
-        ? { tone: "connecting", key: "status.connecting" }
-        : { tone: "offline", key: "status.offline" };
-  const updatedAt = lastMessageAt ? formatTimeWib(lastMessageAt, lang) : null;
-  const updatedLabel = updatedAt
-    ? t("status.lastFrame", { t: updatedAt })
-    : t("status.waiting");
+  const { theme, toggleTheme } = useTheme();
+  const themeLabel = t(theme === "dark" ? "theme.light" : "theme.dark");
+  const sidebarLabel = t(sidebarOpen ? "nav.collapse" : "nav.expand");
+  const nextLang = lang === "id" ? "en" : "id";
 
   return (
-    <header className="app-header">
-      <button
-        id="mobile-menu-trigger"
-        type="button"
-        className="menu-btn"
-        onClick={onMenuClick}
-        aria-label={t("nav.open")}
-        aria-controls="primary-navigation"
-        aria-expanded={menuOpen}
-      >
-        <Menu className="icon" strokeWidth={1.8} aria-hidden="true" />
-      </button>
-      <div className="view-head">
-        <span className="eyebrow">{section}</span>
-        <strong>{title}</strong>
-      </div>
-      <div className="camera-ident">
-        <span className="pin" aria-hidden="true">
-          <MapPin />
-        </span>
-        <div className="camera-id-copy">
-          <div className="camera-id-top">
-            <strong>{t("camera.name")}</strong>
-          </div>
-          <div className="camera-id-sub">
-            <span
-              className="status-badge"
-              data-status={status.tone}
-              role="status"
-              aria-live="polite"
-            >
-              <span className="dot" aria-hidden="true" />
-              <b>{t(status.key)}</b>
-            </span>
-            <span className="sep" aria-hidden="true">
-              ·
-            </span>
-            <span>{updatedLabel}</span>
-          </div>
-        </div>
-      </div>
-      <div className="header-actions">
-        <span className="header-sep" aria-hidden="true" />
-        <div
-          className="toggle-group"
-          role="group"
-          aria-label={t("theme.group")}
-        >
-          <button
-            type="button"
-            className="tgl"
-            aria-pressed={theme === "light"}
-            aria-label={t("theme.light")}
-            title={t("theme.light")}
-            onClick={() => setTheme("light")}
-          >
-            <Sun aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="tgl"
-            aria-pressed={theme === "dark"}
-            aria-label={t("theme.dark")}
-            title={t("theme.dark")}
-            onClick={() => setTheme("dark")}
-          >
-            <Moon aria-hidden="true" />
-          </button>
-        </div>
-        <div className="toggle-group" role="group" aria-label={t("lang.group")}>
-          <button
-            type="button"
-            className="tgl"
-            aria-pressed={lang === "id"}
-            aria-label={t("lang.id")}
-            onClick={() => setLang("id")}
-          >
-            ID
-          </button>
-          <button
-            type="button"
-            className="tgl"
-            aria-pressed={lang === "en"}
-            aria-label={t("lang.en")}
-            onClick={() => setLang("en")}
-          >
-            EN
-          </button>
-        </div>
-        <span className="header-sep" aria-hidden="true" />
+    <header className="shrink-0 border-b">
+      <div className="flex h-12 items-stretch">
+        <MobileNav activeView={activeView} onViewChange={onViewChange} />
         <button
           type="button"
-          className="chat-open-btn"
-          aria-label={t("bangjo.open")}
-          aria-haspopup="dialog"
-          onClick={() => requestBangJoOpen()}
+          className="hidden w-12 shrink-0 place-items-center border-r transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:grid"
+          aria-label={sidebarLabel}
+          title={sidebarLabel}
+          aria-expanded={sidebarOpen}
+          aria-controls="sidebar"
+          onClick={onSidebarToggle}
         >
-          <BangJoAvatar size="sm" />
-          <span className="chat-btn-label">{t("bangjo.open")}</span>
+          <PanelLeft className="size-4" aria-hidden="true" />
         </button>
+        <div className="flex shrink-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap lg:w-48 lg:border-r lg:px-4">
+          <BrandLogo size={24} />
+          EcoTraffic GIS
+        </div>
+        <div className="hidden min-w-0 flex-1 items-center gap-6 px-5 md:flex">
+          <span className="truncate text-sm">{LOCATION_LINE}</span>
+          <ConnectionStatus className="min-w-0" />
+        </div>
+        <div className="ml-auto flex items-stretch">
+          <button
+            type="button"
+            className={`${CELL} w-12 hover:bg-accent`}
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? (
+              <Moon className="size-4" aria-hidden="true" />
+            ) : (
+              <Sun className="size-4" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className={`${CELL} w-12 hover:bg-accent`}
+            aria-label={t(`lang.${nextLang}`)}
+            title={t(`lang.${nextLang}`)}
+            onClick={() => setLang(nextLang)}
+          >
+            {lang.toUpperCase()}
+          </button>
+          <button
+            type="button"
+            className={`${CELL} w-12 gap-2 border-l-0 bg-primary text-primary-foreground hover:bg-primary/85 md:w-auto md:px-4`}
+            aria-label={t("bangjo.open")}
+            aria-haspopup="dialog"
+            onClick={requestBangJoOpen}
+          >
+            <Bot className="size-4" aria-hidden="true" />
+            <span className="hidden md:inline">{t("bangjo.open")}</span>
+          </button>
+        </div>
       </div>
+      <ConnectionStatus className="h-9 border-t px-4 md:hidden" />
     </header>
   );
 }

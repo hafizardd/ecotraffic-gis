@@ -1,8 +1,17 @@
 import type { Metadata } from "next";
+import { Inter, Onest, Space_Mono } from "next/font/google";
 import "./globals.css";
 import BrowserTelemetry from "@/components/BrowserTelemetry";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { LanguageProvider } from "@/context/LanguageContext";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const onest = Onest({ subsets: ["latin"], variable: "--font-onest" });
+const spaceMono = Space_Mono({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-space-mono",
+});
 
 export const metadata: Metadata = {
   title: "EcoTraffic GIS",
@@ -19,7 +28,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html
+      lang="id"
+      className={`${inter.variable} ${onest.variable} ${spaceMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>

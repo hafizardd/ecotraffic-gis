@@ -12,22 +12,22 @@ import {
 } from "recharts";
 import { fetchCameraEmissions } from "@/services/api";
 import { EmissionUpdate } from "@/types";
-import { ChartSkeleton } from "@/components/ui/Skeleton";
 import {
-  CHART_GRID_STROKE,
-  CHART_TOOLTIP_CURSOR,
-  CHART_TOOLTIP_LABEL_STYLE,
-  CHART_TOOLTIP_STYLE,
+  CHART_AXIS_LINE,
+  CHART_CURSOR,
+  CHART_GRID,
+  CHART_TICK,
+  ChartPending,
+  ChartTooltip,
   entranceProps,
   useChartEntrance,
 } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Panel } from "@/components/ui/panel";
+import StateNotice from "@/components/ui/state-notice";
 import { useLanguage } from "@/context/LanguageContext";
-import {
-  EMPTY_VALUE,
-  formatG,
-  formatLocalizedNumber,
-  formatTimeWib,
-} from "@/i18n/format";
+import { formatG, formatLocalizedNumber, formatTimeWib } from "@/i18n/format";
 
 interface EmissionChartProps {
   cameraId: string | null;
@@ -46,23 +46,6 @@ function toPoint(timestamp: string, co2: unknown): Co2Point | null {
   const value = Number(co2);
   if (!Number.isFinite(value)) return null;
   return { timestamp, co2: value };
-}
-
-function medianSampleMinutes(points: Co2Point[]): number | null {
-  if (points.length < 2) return null;
-  const times = points
-    .map((point) => Date.parse(point.timestamp))
-    .filter(Number.isFinite)
-    .sort((a, b) => a - b);
-  if (times.length < 2) return null;
-  const gaps = times
-    .slice(1)
-    .map((time, index) => time - times[index])
-    .filter((gap) => gap > 0)
-    .sort((a, b) => a - b);
-  if (!gaps.length) return null;
-  const median = gaps[Math.floor(gaps.length / 2)];
-  return median > 0 ? median / 60000 : null;
 }
 
 export default function EmissionChart({
@@ -151,120 +134,103 @@ export default function EmissionChart({
     ? values.reduce((sum, value) => sum + value, 0) / values.length
     : null;
   const peak = values.length ? Math.max(...values) : null;
-  const sampleMinutes = medianSampleMinutes(visibleData);
-  const metaText =
-    sampleMinutes != null
-      ? t("live.roll.meta", {
-          n: formatLocalizedNumber(sampleMinutes, lang, 1),
-        })
-      : t("live.roll.metaUnknown");
   const showError = error || (unavailable && !rows.length);
   const showLoading = loading && !showError;
   const showEmpty = !loading && !showError && !visibleData.length;
-  const showChart = !loading && !showError && visibleData.length > 0;
 
   return (
-    <section
-      className="card"
-      aria-label={t("live.roll.title")}
-      aria-busy={showLoading}
-    >
-      <div className="card-head">
-        <div className="card-head-main">
-          <span className="card-title">{t("live.roll.title")}</span>
-          <span className="card-meta">{metaText}</span>
-        </div>
-        {showChart && average != null && (
-          <div className="card-aside">
-            <span className="meta-plain">
-              {t("live.roll.avg", { v: formatG(average, lang) })}
-            </span>
-          </div>
-        )}
-      </div>
-      <div className="card-body">
-        {showError ? (
-          <div className="inline-empty inline-empty--error" role="status">
-            <strong>{t("live.roll.errorTitle")}</strong>
-            <span>{t("live.roll.errorMeta")}</span>
-            <button
-              type="button"
-              className="btn"
+    <Panel title={t("live.roll.title")} aria-busy={showLoading}>
+      {showError ? (
+        <StateNotice
+          error
+          title={t("live.roll.errorTitle")}
+          description={t("live.roll.errorMeta")}
+          action={
+            <Button
+              variant="outline"
               onClick={() => setReloadToken((value) => value + 1)}
             >
-              {t("live.roll.retry")}
-            </button>
-          </div>
-        ) : showLoading ? (
-          <div role="status" aria-label={t("live.roll.loading")}>
-            <ChartSkeleton bars={8} height={146} />
-          </div>
-        ) : showEmpty ? (
-          <div className="inline-empty" role="status">
-            <strong>{t("live.roll.emptyTitle")}</strong>
-            <span>{t("live.roll.emptyMeta")}</span>
-          </div>
-        ) : showChart ? (
-          <>
-            <div
-              className="chart-wrap"
-              role="img"
-              aria-label={t("live.roll.aria")}
-            >
+              {t("action.retry")}
+            </Button>
+          }
+        />
+      ) : showEmpty ? (
+        <StateNotice
+          title={t("live.roll.emptyTitle")}
+          description={t("live.roll.emptyMeta")}
+        />
+      ) : (
+        <>
+          <dl className="flex gap-8 tabular-nums">
+            {[
+              { label: t("live.roll.avg"), value: average },
+              { label: t("live.roll.peak"), value: peak },
+            ].map((item) => (
+              <div key={item.label}>
+                <dt className="text-caption text-muted-foreground">
+                  {item.label}
+                </dt>
+                <dd className="font-medium">
+                  {showLoading ? (
+                    <Skeleton className="my-1 h-3 w-20" />
+                  ) : (
+                    `${formatG(item.value, lang)} ${t("unit.gmin")}`
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="h-44" role="img" aria-label={t("live.roll.aria")}>
+            {showLoading ? (
+              <ChartPending label={t("live.roll.loading")} />
+            ) : (
               <ResponsiveContainer
                 width="100%"
-                height={150}
-                initialDimension={{ width: 300, height: 150 }}
+                height="100%"
+                initialDimension={{ width: 300, height: 176 }}
               >
                 <AreaChart
                   data={visibleData}
-                  margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
+                  margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
                 >
-                  <CartesianGrid
-                    stroke={CHART_GRID_STROKE}
-                    strokeDasharray="2 5"
-                    vertical={false}
-                  />
+                  <CartesianGrid {...CHART_GRID} />
                   <XAxis
                     dataKey="timestamp"
-                    axisLine={false}
+                    axisLine={CHART_AXIS_LINE}
                     tickLine={false}
-                    tickMargin={6}
-                    minTickGap={28}
-                    tick={{
-                      fill: "var(--muted)",
-                      fontFamily: "var(--font-data)",
-                      fontSize: 9,
-                    }}
+                    tickMargin={8}
+                    minTickGap={32}
+                    tick={CHART_TICK}
                     tickFormatter={(value) =>
                       formatTimeWib(String(value), lang) ?? ""
                     }
                   />
                   <YAxis
-                    width={44}
+                    width={52}
                     axisLine={false}
                     tickLine={false}
-                    tickMargin={4}
-                    tick={{
-                      fill: "var(--muted)",
-                      fontFamily: "var(--font-data)",
-                      fontSize: 9,
-                    }}
+                    tickCount={4}
+                    tick={CHART_TICK}
                     tickFormatter={(value) =>
                       formatLocalizedNumber(Number(value), lang, 0)
                     }
                   />
                   <Tooltip
-                    cursor={CHART_TOOLTIP_CURSOR}
-                    contentStyle={CHART_TOOLTIP_STYLE}
-                    labelStyle={CHART_TOOLTIP_LABEL_STYLE}
-                    labelFormatter={(value) =>
-                      `${formatTimeWib(String(value), lang) ?? ""} WIB`
+                    cursor={CHART_CURSOR}
+                    content={({ active, payload, label }) =>
+                      active && payload.length ? (
+                        <ChartTooltip
+                          label={`${formatTimeWib(String(label), lang) ?? ""} WIB`}
+                          rows={[
+                            {
+                              name: "CO₂",
+                              value: `${formatG(Number(payload[0].value), lang)} ${t("unit.gmin")}`,
+                              color: "var(--c-co2)",
+                            },
+                          ]}
+                        />
+                      ) : null
                     }
-                    formatter={(value) => [
-                      `${formatG(Number(value), lang)} g/min`,
-                      "CO₂",
-                    ]}
                   />
                   <Area
                     type="monotone"
@@ -273,30 +239,18 @@ export default function EmissionChart({
                     stroke="var(--c-co2)"
                     strokeWidth={2}
                     fill="var(--c-co2)"
-                    fillOpacity={0.09}
+                    fillOpacity={0.1}
                     dot={false}
-                    activeDot={{ r: 3 }}
+                    activeDot={{ r: 4 }}
                     connectNulls={false}
                     {...entranceProps(entrance.active)}
                   />
                 </AreaChart>
               </ResponsiveContainer>
-            </div>
-            <div className="chart-foot">
-              <span>
-                {t("live.roll.footAvg", {
-                  v: average == null ? EMPTY_VALUE : formatG(average, lang),
-                })}
-              </span>
-              <span>
-                {t("live.roll.footPeak", {
-                  v: peak == null ? EMPTY_VALUE : formatG(peak, lang),
-                })}
-              </span>
-            </div>
-          </>
-        ) : null}
-      </div>
-    </section>
+            )}
+          </div>
+        </>
+      )}
+    </Panel>
   );
 }

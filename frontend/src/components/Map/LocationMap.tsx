@@ -3,13 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Map, { Layer, Source, type MapRef } from "react-map-gl/maplibre";
 import maplibregl from "maplibre-gl";
-import { TriangleAlert } from "lucide-react";
 import useCameras from "@/hooks/useCameras";
 import useSegments from "@/hooks/useSegments";
 import { useTheme } from "@/context/ThemeContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { Panel } from "@/components/ui/panel";
 import { resolveBasemapStyle } from "@/utils/basemap";
-import { LOCATION_LINE } from "@/constants/location";
 
 const FALLBACK_VIEW = { longitude: 110.3923, latitude: -7.7995, zoom: 16 };
 
@@ -36,8 +35,8 @@ export default function LocationMap() {
   const mapStyleUrl = resolveBasemapStyle(theme, basemapFallback);
   const palette =
     theme === "light"
-      ? { brand: "#0f7a44", casing: "#bdb5a3", surface: "#fffdf9" }
-      : { brand: "#22c55e", casing: "#3a606b", surface: "#122b35" };
+      ? { road: "#ff5229", camera: "#09090b", halo: "#fbfbf8" }
+      : { road: "#ff5229", camera: "#fafaf4", halo: "#101013" };
 
   const cameraGeoJSON = useMemo(
     () => ({
@@ -76,112 +75,83 @@ export default function LocationMap() {
   const dataSettled = !camerasLoading && !segmentsLoading;
   const noData = dataSettled && cameras.length === 0 && segments.length === 0;
   const dataError = noData && Boolean(camerasError || segmentsError);
+  const notice = basemapError
+    ? { title: t("map.error"), meta: t("map.errorMeta"), error: true }
+    : !mapReady
+      ? { title: t("map.loading"), meta: t("map.loadingMeta"), error: false }
+      : dataError
+        ? {
+            title: t("map.dataError"),
+            meta: t("map.dataErrorMeta"),
+            error: true,
+          }
+        : noData
+          ? { title: t("map.empty"), meta: t("map.emptyMeta"), error: false }
+          : null;
 
   return (
-    <section className="card map-card" aria-label={t("map.aria")}>
-      <div className="card-head">
-        <div className="card-head-main">
-          <span className="card-title">{t("map.title")}</span>
-          <span className="card-meta">{LOCATION_LINE}</span>
-        </div>
-      </div>
-      <div className="card-body map-body">
-        <div className="map-figure">
-          <Map
-            ref={mapRef}
-            mapLib={maplibregl}
-            mapStyle={mapStyleUrl}
-            initialViewState={FALLBACK_VIEW}
-            style={{ width: "100%", height: "100%" }}
-            onLoad={() => {
-              mapReadyRef.current = true;
-              setMapReady(true);
-              setBasemapError(false);
-            }}
-            onError={() => {
-              if (mapReadyRef.current) return;
-              if (!basemapFallback) setBasemapFallback(true);
-              else setBasemapError(true);
-            }}
+    <Panel title={t("map.title")} className="order-last flex-1 @5xl:order-none">
+      <div className="relative min-h-60 flex-1 overflow-hidden rounded-xl border bg-surface">
+        <Map
+          ref={mapRef}
+          mapLib={maplibregl}
+          mapStyle={mapStyleUrl}
+          cooperativeGestures
+          attributionControl={{ compact: true }}
+          initialViewState={FALLBACK_VIEW}
+          style={{ width: "100%", height: "100%" }}
+          onLoad={() => {
+            mapReadyRef.current = true;
+            setMapReady(true);
+            setBasemapError(false);
+          }}
+          onError={() => {
+            if (mapReadyRef.current) return;
+            if (!basemapFallback) setBasemapFallback(true);
+            else setBasemapError(true);
+          }}
+        >
+          {segments.length > 0 && (
+            <Source id="location-segments" type="geojson" data={segmentGeoJSON}>
+              <Layer
+                id="location-segment"
+                type="line"
+                layout={{ "line-cap": "round", "line-join": "round" }}
+                paint={{
+                  "line-color": palette.road,
+                  "line-width": 6,
+                  "line-opacity": 0.95,
+                }}
+              />
+            </Source>
+          )}
+          {cameras.length > 0 && (
+            <Source id="location-camera" type="geojson" data={cameraGeoJSON}>
+              <Layer
+                id="location-camera-dot"
+                type="circle"
+                paint={{
+                  "circle-color": palette.camera,
+                  "circle-radius": 8,
+                  "circle-stroke-color": palette.halo,
+                  "circle-stroke-width": 3,
+                }}
+              />
+            </Source>
+          )}
+        </Map>
+        {notice && (
+          <div
+            role={notice.error ? "alert" : "status"}
+            className="absolute inset-0 grid place-content-center gap-1 bg-surface p-6 text-center"
           >
-            {segments.length > 0 && (
-              <Source
-                id="location-segments"
-                type="geojson"
-                data={segmentGeoJSON}
-              >
-                <Layer
-                  id="location-segment-casing"
-                  type="line"
-                  layout={{ "line-cap": "round", "line-join": "round" }}
-                  paint={{
-                    "line-color": palette.casing,
-                    "line-width": 8,
-                    "line-opacity": 0.85,
-                  }}
-                />
-                <Layer
-                  id="location-segment"
-                  type="line"
-                  layout={{ "line-cap": "round", "line-join": "round" }}
-                  paint={{
-                    "line-color": palette.brand,
-                    "line-width": 4,
-                    "line-opacity": 0.95,
-                  }}
-                />
-              </Source>
-            )}
-            {cameras.length > 0 && (
-              <Source id="location-camera" type="geojson" data={cameraGeoJSON}>
-                <Layer
-                  id="location-camera-ring"
-                  type="circle"
-                  paint={{
-                    "circle-color": palette.brand,
-                    "circle-radius": 14,
-                    "circle-opacity": 0.18,
-                  }}
-                />
-                <Layer
-                  id="location-camera-dot"
-                  type="circle"
-                  paint={{
-                    "circle-color": palette.brand,
-                    "circle-radius": 5,
-                    "circle-stroke-color": palette.surface,
-                    "circle-stroke-width": 2,
-                  }}
-                />
-              </Source>
-            )}
-          </Map>
-          {basemapError ? (
-            <div className="map-overlay map-overlay--error" role="alert">
-              <TriangleAlert aria-hidden="true" />
-              <strong>{t("map.error")}</strong>
-              <span>{t("map.errorMeta")}</span>
-            </div>
-          ) : !mapReady ? (
-            <div className="map-overlay" role="status">
-              <span className="stream-spinner" aria-hidden="true" />
-              <strong>{t("map.loading")}</strong>
-              <span>{t("map.loadingMeta")}</span>
-            </div>
-          ) : dataError ? (
-            <div className="map-overlay map-overlay--error" role="alert">
-              <TriangleAlert aria-hidden="true" />
-              <strong>{t("map.dataError")}</strong>
-              <span>{t("map.dataErrorMeta")}</span>
-            </div>
-          ) : noData ? (
-            <div className="map-overlay" role="status">
-              <strong>{t("map.empty")}</strong>
-              <span>{t("map.emptyMeta")}</span>
-            </div>
-          ) : null}
-        </div>
+            <strong className="font-heading font-medium">{notice.title}</strong>
+            <span className="text-caption text-muted-foreground">
+              {notice.meta}
+            </span>
+          </div>
+        )}
       </div>
-    </section>
+    </Panel>
   );
 }

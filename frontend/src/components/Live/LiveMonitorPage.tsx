@@ -11,8 +11,9 @@ import {
   finiteNumber,
   vehicleCounts,
 } from "@/components/Panel/emissionReading";
-import Skeleton from "@/components/ui/Skeleton";
+import PageHeader from "@/components/Dashboard/PageHeader";
 import useCameras from "@/hooks/useCameras";
+import useNow from "@/hooks/useNow";
 import { useEmissionsContext } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchLatestSegmentEmissions } from "@/services/api";
@@ -26,14 +27,10 @@ import type { RealtimeSegmentEmission } from "@/types";
 
 const LocationMap = dynamic(() => import("@/components/Map/LocationMap"), {
   ssr: false,
-  loading: () => (
-    <section className="card map-card" aria-hidden="true">
-      <div className="card-body map-body">
-        <Skeleton height={210} radius={0} />
-      </div>
-    </section>
-  ),
 });
+
+// Matches the backend's DATA_AGING_THRESHOLD_SECONDS.
+const CURRENT_MS = 90000;
 
 function sumFinite(values: unknown[]): number | null {
   const numbers = values.filter(
@@ -52,6 +49,7 @@ export default function LiveMonitorPage() {
   } = useCameras();
   const { emissionMap, segmentEmissionMap, connectionStatus } =
     useEmissionsContext();
+  const now = useNow();
   const [latestSegment, setLatestSegment] =
     useState<RealtimeSegmentEmission | null>(null);
 
@@ -85,7 +83,14 @@ export default function LiveMonitorPage() {
       )
     : null;
 
-  const reading = liveEmission ? emissionReading(liveEmission) : null;
+  // The strip under the feed claims "now", so an old reading shows as missing
+  // here. The panels beside it keep the reading, labelled with its time.
+  const current =
+    liveEmission &&
+    (now == null || now - Date.parse(liveEmission.timestamp) < CURRENT_MS)
+      ? liveEmission
+      : null;
+  const reading = current ? emissionReading(current) : null;
   const co2G = reading ? finiteNumber(reading["total_co2_g_per_min"]) : null;
   const co2Kg = reading ? finiteNumber(reading["total_co2_kg_per_hr"]) : null;
   const co2 =
@@ -95,12 +100,12 @@ export default function LiveMonitorPage() {
         ? { value: formatG(co2G, lang), unit: t("unit.gmin") }
         : { value: EMPTY_VALUE, unit: "" };
 
-  const counts = vehicleCounts(liveEmission);
+  const counts = vehicleCounts(current);
   const onScreen = counts
     ? sumFinite([counts.car, counts.motorcycle, counts.bus, counts.truck])
     : null;
-  const frameLatency = finiteNumber(liveEmission?.frame_acquisition_latency_s);
-  const cycleDuration = finiteNumber(liveEmission?.cycle_duration_s);
+  const frameLatency = finiteNumber(current?.frame_acquisition_latency_s);
+  const cycleDuration = finiteNumber(current?.cycle_duration_s);
   const latencyValue = frameLatency ?? cycleDuration;
   const latencyLabel =
     frameLatency == null && cycleDuration != null
@@ -139,40 +144,34 @@ export default function LiveMonitorPage() {
   ];
 
   return (
-    <div className="live-scroll">
-      <div className="page-intro">
-        <div className="title-block">
-          <span className="eyebrow">{t("view.live.eyebrow")}</span>
-          <h1>{t("view.live.title")}</h1>
-          <p className="page-meta">{t("view.live.meta")}</p>
-        </div>
-      </div>
-
-      <div className="live-grid">
-        <div className="live-main">
-          <article className="card feed-card" aria-label={t("feed.aria")}>
-            <VideoFeed cameraId={cameraId} unavailable={cameraUnavailable} />
-            <div
-              className="feed-summary"
-              role="group"
-              aria-label={t("metrics.aria")}
-            >
-              {metrics.map((metric) => (
-                <div key={metric.key} className="fs-cell">
-                  <div className="fs-label">{metric.label}</div>
-                  <div className="fs-value">
-                    <span className="num">{metric.value}</span>
-                    {metric.unit && <small>{metric.unit}</small>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </article>
-
+    <>
+      <PageHeader title={t("nav.live")} />
+      <div className="flex flex-col @5xl:grid @5xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="contents min-w-0 flex-col @5xl:flex @5xl:border-r">
+          <VideoFeed cameraId={cameraId} unavailable={cameraUnavailable} />
+          <dl
+            aria-label={t("metrics.aria")}
+            className="grid grid-cols-2 gap-px border-b bg-border @2xl:grid-cols-4"
+          >
+            {metrics.map((metric) => (
+              <div key={metric.key} className="bg-background p-4 md:px-6">
+                <dt className="text-caption text-muted-foreground">
+                  {metric.label}
+                </dt>
+                <dd className="mt-1 font-heading text-2xl font-medium whitespace-nowrap">
+                  {metric.value}
+                  {metric.unit && (
+                    <small className="ml-1.5 font-sans text-caption font-normal text-muted-foreground">
+                      {metric.unit}
+                    </small>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <LocationMap />
         </div>
-
-        <div className="live-rail">
+        <div className="min-w-0">
           <VehicleCount
             emission={liveEmission}
             unavailable={Boolean(
@@ -190,6 +189,6 @@ export default function LiveMonitorPage() {
           />
         </div>
       </div>
-    </div>
+    </>
   );
 }

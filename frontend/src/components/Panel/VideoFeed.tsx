@@ -1,15 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Pause, Play, TriangleAlert, X } from "lucide-react";
+import { cn } from "cn";
+import { Maximize2, Pause, Play, X } from "lucide-react";
 import { API_BASE } from "@/services/api";
 import { readMjpeg } from "@/services/mjpeg";
 import { reportTelemetry } from "@/services/telemetry";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatTimeWib } from "@/i18n/format";
-import { LOCATION_LINE } from "@/constants/location";
 
 export type StreamStatus = "loading" | "streaming" | "delayed" | "error";
+
+// The feed is dark in both themes, so its status colours are fixed.
+const STATUS_DOT = {
+  live: "bg-[#6cd2a7]",
+  connecting: "bg-[#fec63a]",
+  delayed: "bg-[#fec63a]",
+  offline: "bg-[#ff6660]",
+  paused: "bg-white/60",
+} as const;
 
 export default function VideoFeed({
   cameraId,
@@ -50,7 +59,8 @@ export default function VideoFeed({
         dialog.close();
       };
     }
-    dialog.show();
+    // Not show(): that would move focus into the feed on page load.
+    dialog.open = true;
   }, [expanded]);
 
   // Reset the retained image only when the camera changes; pausing keeps it.
@@ -214,8 +224,11 @@ export default function VideoFeed({
   const showLoading =
     !paused && !unavailable && !hasFrame && effectiveStatus !== "error";
 
+  const tool =
+    "grid size-10 place-items-center rounded-md bg-black/70 text-white transition-colors duration-150 hover:bg-black [&_svg]:size-4";
+
   return (
-    <div className="feed-dialog-wrap">
+    <div className="relative aspect-video w-full border-b bg-black">
       <dialog
         ref={dialogRef}
         aria-label={t("feed.aria")}
@@ -226,38 +239,36 @@ export default function VideoFeed({
         onClick={(event) => {
           if (expanded && event.target === event.currentTarget) close();
         }}
-        className={
-          expanded ? "feed-dialog feed-dialog--expanded" : "feed-dialog"
-        }
+        className={cn(
+          "m-0 size-full max-h-none max-w-none border-0 bg-black p-0 text-white",
+          expanded ? "fixed inset-0" : "absolute inset-0",
+        )}
       >
-        <div className="feed-frame" data-paused={paused} data-status={tone}>
+        <div className="relative size-full">
           <canvas
             ref={canvasRef}
             aria-label={t("feed.alt")}
             role="img"
-            className="feed-canvas"
+            className={cn(
+              "size-full object-contain",
+              (paused || showOffline) && "opacity-40",
+            )}
           />
-          <div className="feed-shade" aria-hidden="true" />
-          {hasFrame && !paused && !showOffline && (
-            <span className="feed-area-tag">
-              <span className="dot" aria-hidden="true" />
-              {t("feed.roiTag")}
-            </span>
-          )}
-          <div className="feed-topbar">
+          <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
             <span
-              className="feed-live"
-              data-label={tone}
               role="status"
-              aria-live="polite"
+              className="flex h-8 items-center gap-2 rounded-md bg-black/70 px-3 text-caption font-medium"
             >
-              <span className="dot" aria-hidden="true" />
-              <span>{badgeLabel}</span>
+              <span
+                className={cn("size-2", STATUS_DOT[tone])}
+                aria-hidden="true"
+              />
+              {badgeLabel}
             </span>
-            <div className="feed-tools">
+            <div className="flex gap-1">
               <button
                 type="button"
-                className="feed-tool"
+                className={tool}
                 aria-pressed={paused}
                 aria-label={paused ? t("feed.play") : t("feed.pause")}
                 title={paused ? t("feed.play") : t("feed.pause")}
@@ -273,7 +284,7 @@ export default function VideoFeed({
                 <button
                   type="button"
                   autoFocus
-                  className="feed-tool"
+                  className={tool}
                   onClick={close}
                   aria-label={t("feed.exitFullscreen")}
                   title={t("feed.exitFullscreen")}
@@ -284,7 +295,7 @@ export default function VideoFeed({
                 <button
                   ref={expandRef}
                   type="button"
-                  className="feed-tool"
+                  className={tool}
                   onClick={() => setExpanded(true)}
                   aria-label={t("feed.fullscreen")}
                   title={t("feed.fullscreen")}
@@ -294,33 +305,39 @@ export default function VideoFeed({
               )}
             </div>
           </div>
-          <div className="f-media">
-            <div className="f-left">
-              <b>{frameTime ? t("feed.imageTime", { t: frameTime }) : ""}</b>
-            </div>
-            <span>{LOCATION_LINE}</span>
-          </div>
-          {showLoading && (
-            <div className="stream-layer stream-loading" role="status">
-              <span className="stream-spinner" aria-hidden="true" />
-              <strong>{t("stream.loading")}</strong>
-              <span>{t("stream.loadingMeta")}</span>
-            </div>
+          {frameTime && (
+            <span className="absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1 font-mono text-xs">
+              {t("feed.imageTime", { t: frameTime })}
+            </span>
           )}
-          {showOffline && (
-            <div className="stream-layer stream-offline" role="alert">
-              <TriangleAlert className="stream-icon" aria-hidden="true" />
-              <strong>{t("stream.offline")}</strong>
-              <span>
-                {unavailable
-                  ? t("stream.unavailableMeta")
-                  : t("stream.offlineMeta")}
+          {showLoading && (
+            <div
+              role="status"
+              className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
+            >
+              <strong className="font-heading text-base font-medium">
+                {t("stream.loading")}
+              </strong>
+              <span className="text-caption text-white/70">
+                {t("stream.loadingMeta")}
               </span>
             </div>
           )}
-          {paused && (
-            <div className="stream-layer stream-paused" role="status">
-              <strong>{t("feed.status.paused")}</strong>
+          {showOffline && (
+            <div
+              role="alert"
+              className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
+            >
+              <strong className="font-heading text-base font-medium">
+                {t("stream.offline")}
+              </strong>
+              <span className="text-caption text-white/80">
+                {unavailable
+                  ? t("stream.unavailableMeta")
+                  : hasFrame
+                    ? t("stream.offlineMeta")
+                    : t("stream.offlineNoImageMeta")}
+              </span>
             </div>
           )}
         </div>
