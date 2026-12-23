@@ -1,4 +1,4 @@
-from app.tracking.domain.flow import FlowCounter, occupancy_counts
+from app.tracking.domain.flow import FlowState, count_exits, occupancy_counts
 
 
 def _track(track_id, vehicle_type="car", inside=True):
@@ -18,27 +18,31 @@ def test_occupancy_counts_unique_ids_and_untracked_boxes():
 
 
 def test_flow_counts_roi_exit_once():
-    counter = FlowCounter(min_frames=2, exit_frames=2)
+    state = FlowState(min_frames=2, exit_frames=2)
 
-    assert counter.update([_track(1)]) == {
+    state, exits = count_exits(state, [_track(1)])
+    assert exits == {
         "car": 0,
         "motorcycle": 0,
         "bus": 0,
         "truck": 0,
     }
-    assert counter.update([_track(1)]) == {
+    state, exits = count_exits(state, [_track(1)])
+    assert exits == {
         "car": 0,
         "motorcycle": 0,
         "bus": 0,
         "truck": 0,
     }
-    assert counter.update([_track(1, inside=False)]) == {
+    state, exits = count_exits(state, [_track(1, inside=False)])
+    assert exits == {
         "car": 1,
         "motorcycle": 0,
         "bus": 0,
         "truck": 0,
     }
-    assert counter.update([_track(1, inside=False)]) == {
+    state, exits = count_exits(state, [_track(1, inside=False)])
+    assert exits == {
         "car": 0,
         "motorcycle": 0,
         "bus": 0,
@@ -47,7 +51,9 @@ def test_flow_counts_roi_exit_once():
 
 
 def test_flow_tolerates_short_missing_tracker_gap():
-    counter = FlowCounter(min_frames=1, exit_frames=2)
-    counter.update([_track(1)])
-    assert counter.update([]) == {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}
-    assert counter.update([]) == {"car": 1, "motorcycle": 0, "bus": 0, "truck": 0}
+    state = FlowState(min_frames=1, exit_frames=2)
+    state, _ = count_exits(state, [_track(1)])
+    state, exits = count_exits(state, [])
+    assert exits == {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}
+    state, exits = count_exits(state, [])
+    assert exits == {"car": 1, "motorcycle": 0, "bus": 0, "truck": 0}

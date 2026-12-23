@@ -22,6 +22,7 @@ from app.bangjo.domain.project_knowledge import build_meta_context
 from app.bangjo.repository import BangJoRepository
 from app.core.config import settings
 from app.emissions.service.display_fact import DisplayFactService
+from app.live.domain import FreshnessPolicy
 from app.live.repository.reader import LiveRepository
 from app.segments.domain import SEGMENT_ID
 from app.segments.repository import SegmentRepository
@@ -62,7 +63,9 @@ class ContextService:
         )
         return {
             "generated_at": now.isoformat(),
-            "camera": camera_context(camera, now),
+            "camera": camera_context(
+                camera, now, FreshnessPolicy.from_settings(settings)
+            ),
             "segment": segment_context(segment, display, history_summary(history)),
             "hourly_series": [hourly_point(fact) for fact in series],
             "today": today_counts([tuple(row) for row in crossings], now),
@@ -95,7 +98,14 @@ class ContextService:
                 None,
             )
         if kind == "meta":
-            return build_meta_context(message), "Pengetahuan proyek", None
+            return (
+                {
+                    "generated_at": datetime.now(UTC).isoformat(),
+                    **build_meta_context(message),
+                },
+                "Pengetahuan proyek",
+                None,
+            )
         context = await self.build(SEGMENT_ID)
         if not context:
             return (

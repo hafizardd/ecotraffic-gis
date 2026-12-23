@@ -9,8 +9,6 @@ Decision scoring has moved to the hex activity grid; this pipeline only emits
 volume, VKT and emissions.
 """
 
-from datetime import UTC, datetime
-
 from app.emissions.domain.segment_aggregation import aggregate_segment_observations
 from app.emissions.domain.segment_observation import VehicleCountSemantics
 from app.emissions.domain.tier2_calculator import calculate_tier2_emissions
@@ -40,7 +38,6 @@ def calculate_segment_emission(
         "road_segment_id": aggregation.road_segment_id,
         "period_start": period_start,
         "period_end": period_end,
-        "calculated_at": datetime.now(UTC),
         "raw_counts": aggregation.raw_counts,
         "observation_duration_seconds": duration,
         "vehicle_count_semantics": aggregation.vehicle_count_semantics,

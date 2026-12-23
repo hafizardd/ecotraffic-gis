@@ -5,8 +5,6 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-from app.core.config import settings
-
 CAMERAS = [
     {
         "name": "SIMPANG BALAIKOTA VIEW TIMUR",
@@ -35,8 +33,8 @@ class CameraSource:
     referer: str | None
 
 
-def is_live_cam(camera_id: str) -> bool:
-    return camera_id in settings.track_cams_list
+def is_live_cam(camera_id: str, live_cameras: list[str]) -> bool:
+    return camera_id in live_cameras
 
 
 def upstream_base(stream_url: str) -> str:
@@ -56,25 +54,20 @@ def safe_live_filename(name: str) -> str | None:
 def rewrite_playlist(text: str, camera_id: str) -> str:
     """Rewrite upstream segment URIs to proxied /live/ URLs (Referer+CORS fix)."""
     prefix = f"/api/cameras/{camera_id}/live/"
-    out: list[str] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            out.append(line)
-            continue
-        if stripped.startswith("#"):
+    return "\n".join(_rewrite_line(line, prefix) for line in text.splitlines()) + "\n"
 
-            def _replace(m: "re.Match[str]") -> str:
-                safe = safe_live_filename(m.group(1))
-                if safe is None:
-                    return m.group(0)
-                return f'URI="{prefix}{safe}"'
 
-            out.append(_URI_ATTR.sub(_replace, line))
-            continue
-        safe = safe_live_filename(stripped)
-        out.append(f"{prefix}{safe}" if safe else line)
-    return "\n".join(out) + "\n"
+def _rewrite_line(line: str, prefix: str) -> str:
+    stripped = line.strip()
+    if stripped.startswith("#"):
+        return _URI_ATTR.sub(lambda match: _rewrite_attribute(match, prefix), line)
+    safe = safe_live_filename(stripped)
+    return f"{prefix}{safe}" if safe else line
+
+
+def _rewrite_attribute(match: "re.Match[str]", prefix: str) -> str:
+    safe = safe_live_filename(match.group(1))
+    return f'URI="{prefix}{safe}"' if safe else match.group(0)
 
 
 def segment_media_type(filename: str) -> str:

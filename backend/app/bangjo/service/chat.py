@@ -62,7 +62,9 @@ class ChatService:
             if classify_intent(payload.message) == "analysis"
             else "general"
         )
-        scope = dispatch_scope(payload.message)
+        scope = dispatch_scope(
+            payload.message, meta_enabled=settings.BANGJO_META_SCOPE_ENABLED
+        )
         if gate.get("reason") == NO_SCOPE_MATCH and scope["kind"] != "meta":
             # Project-shaped question with the project-knowledge path disabled:
             # decline instead of narrating unrelated traffic data.

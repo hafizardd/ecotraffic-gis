@@ -7,6 +7,7 @@ rejected. Any internal error also fails open.
 """
 
 import re
+from functools import reduce
 
 from app.bangjo.domain.project_knowledge import is_meta_query
 
@@ -135,16 +136,18 @@ def sanitize_history(
     max_chars: int = MAX_TURN_CHARS,
 ) -> list[dict]:
     """Trust nothing from the client: keep only user/assistant turns, bounded."""
-    turns: list[dict] = []
-    for turn in history or []:
-        role = _field(turn, "role")
-        if role not in ("user", "assistant"):
-            continue
-        content = _CONTROL.sub("", str(_field(turn, "content") or ""))
-        for pattern in _INJECTION:
-            content = pattern.sub("", content)
-        content = content[:max_chars].strip()
-        if not content:
-            continue
-        turns.append({"role": role, "content": content})
+    turns = [
+        {"role": _field(turn, "role"), "content": content}
+        for turn in history or []
+        if _field(turn, "role") in ("user", "assistant")
+        and (content := _clean(str(_field(turn, "content") or ""), max_chars))
+    ]
     return turns[-max_turns:]
+
+
+def _clean(content: str, max_chars: int) -> str:
+    return reduce(
+        lambda text, pattern: pattern.sub("", text),
+        _INJECTION,
+        _CONTROL.sub("", content),
+    )[:max_chars].strip()

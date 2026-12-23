@@ -41,11 +41,10 @@ def to_normalized(camera_id: str | None) -> list[tuple[float, float]] | None:
 
 
 def _to_polygon(w: int, h: int, camera: str) -> list[tuple[int, int]]:
-    pts = []
-    for xr, yr in ROIS[camera]:
-        x = min(w, max(0, int(xr * w)))
-        y = min(h, max(0, int(yr * h)))
-        pts.append((x, y))
+    pts = [
+        (min(w, max(0, int(xr * w))), min(h, max(0, int(yr * h))))
+        for xr, yr in ROIS[camera]
+    ]
     assert len(pts) >= 3, f"ROI needs >=3 points: {camera}"
     return pts
 

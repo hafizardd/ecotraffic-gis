@@ -88,9 +88,9 @@ def vehicle_composition(totals: dict) -> list[dict]:
     ]
 
 
-def serialize_history(row, now: datetime | None = None) -> dict:
+def serialize_history(row, now: datetime, stale_after_seconds: int) -> dict:
     """Curated, user-facing history record. Raw provenance sits under `detail`."""
-    fact = serialize_fact(row, now)
+    fact = serialize_fact(row, now, stale_after_seconds)
     emissions = fact["emissions_kg_h"]
     total_emissions = (
         sum(emissions[p.lower()] for p in POLLUTANTS)
@@ -158,19 +158,21 @@ EXPORT_FIELDS = [
 ]
 
 
-def export_row(record: dict):
-    values = {key: record.get(key) for key in EXPORT_FIELDS}
-    values.update({f"{p}_kg_h": v for p, v in record["emissions_kg_h"].items()})
-    for category in VEHICLE_CATEGORIES:
-        values[f"{category}_vehicles_h"] = (record["volume_per_hour"] or {}).get(
-            category
-        )
-        values[f"{category}_vkt_km_h"] = (record["vkt_km_h"] or {}).get(category)
-    for key, value in values.items():
-        if isinstance(value, (dict, list)):
-            values[key] = json.dumps(value, ensure_ascii=False)
-        elif isinstance(value, str) and value.startswith(
-            ("=", "+", "-", "@", "\t", "\r")
-        ):
-            values[key] = "'" + value
-    return values
+def export_row(record: dict) -> dict:
+    volume, vkt = record["volume_per_hour"] or {}, record["vkt_km_h"] or {}
+    values = {
+        **{key: record.get(key) for key in EXPORT_FIELDS},
+        **{f"{p}_kg_h": value for p, value in record["emissions_kg_h"].items()},
+        **{f"{c}_vehicles_h": volume.get(c) for c in VEHICLE_CATEGORIES},
+        **{f"{c}_vkt_km_h": vkt.get(c) for c in VEHICLE_CATEGORIES},
+    }
+    return {key: _export_cell(value) for key, value in values.items()}
+
+
+def _export_cell(value):
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False)
+    # A leading formula character would run as code in a spreadsheet.
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value

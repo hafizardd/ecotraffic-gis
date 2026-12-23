@@ -101,10 +101,18 @@ class ReconciliationService:
                 period_end=period_start + timedelta(seconds=seconds),
                 road_length_km=segment.length_km,
             )
-            result["calculation_metadata"].update(
-                observation_signature=signature, selection_note=note
+            self.repository.save_segment_emission(
+                segment.id,
+                {
+                    **result,
+                    "calculated_at": datetime.now(UTC),
+                    "calculation_metadata": {
+                        **result["calculation_metadata"],
+                        "observation_signature": signature,
+                        "selection_note": note,
+                    },
+                },
             )
-            self.repository.save_segment_emission(segment.id, result)
             counts["calculated"] += 1
             logger.info(
                 "segment_flow_calculated",
@@ -127,7 +135,9 @@ class ReconciliationService:
             self._publish(segment, latest)
 
     def _publish(self, segment: RoadSegment, emission: SegmentEmission) -> None:
-        payload = serialize_model(segment, emission)
+        payload = serialize_model(
+            segment, emission, datetime.now(UTC), settings.fact_stale_after_seconds
+        )
         payload.update(
             total_emission_g_h=sum((emission.pollutant_totals_g_h or {}).values()),
             total_emission_basis="sum_of_eight_pollutant_mass_rates_g_h",

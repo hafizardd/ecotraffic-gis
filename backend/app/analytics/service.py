@@ -15,6 +15,7 @@ from app.analytics.domain import (
     vehicle_composition,
 )
 from app.analytics.repository import AnalyticsRepository
+from app.core.config import settings
 from app.core.errors import InvalidInput, TooLarge
 from app.emissions.domain.fact_serializer import UNITS, serialize_fact
 from app.emissions.domain.tier2_factors import POLLUTANTS
@@ -60,7 +61,9 @@ class AnalyticsService:
     async def latest(self, filters: AnalyticsFilter) -> dict:
         now = datetime.now(UTC)
         rows = await self.repository.latest_facts(filters)
-        segments = [serialize_fact(row, now) for row in rows]
+        segments = [
+            serialize_fact(row, now, settings.fact_stale_after_seconds) for row in rows
+        ]
         # Bounded by active segments, never historical sample count. Compute the
         # spatial rollup here so React only displays backend rates.
         totals = {
@@ -177,7 +180,12 @@ class AnalyticsService:
             "total": await self.repository.count_history(filters),
             "sort": sort,
             "order": order,
-            "data": [serialize_history(row) for row in rows],
+            "data": [
+                serialize_history(
+                    row, datetime.now(UTC), settings.fact_stale_after_seconds
+                )
+                for row in rows
+            ],
         }
 
     async def delete_history(
@@ -253,7 +261,13 @@ class AnalyticsService:
         writer = csv.DictWriter(output, fieldnames=EXPORT_FIELDS)
         writer.writeheader()
         async for row in self.repository.stream_history(filters):
-            writer.writerow(export_row(serialize_fact(row)))
+            writer.writerow(
+                export_row(
+                    serialize_fact(
+                        row, datetime.now(UTC), settings.fact_stale_after_seconds
+                    )
+                )
+            )
 
     async def _write_json(
         self, output: SpooledTemporaryFile[str], filters: AnalyticsFilter
@@ -263,9 +277,10 @@ class AnalyticsService:
         )
         separator = ""
         async for row in self.repository.stream_history(filters):
-            output.write(
-                separator + json.dumps(serialize_fact(row), ensure_ascii=False)
+            fact = serialize_fact(
+                row, datetime.now(UTC), settings.fact_stale_after_seconds
             )
+            output.write(separator + json.dumps(fact, ensure_ascii=False))
             separator = ","
         output.write("]}")
 

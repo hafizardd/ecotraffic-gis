@@ -7,7 +7,6 @@ factual; numbers that change belong in a context builder, not here.
 """
 
 import re
-from datetime import UTC, datetime
 
 PROJECT_KNOWLEDGE: dict[str, str] = {
     "tentang": (
@@ -121,7 +120,6 @@ def build_meta_context(text: str) -> dict:
     if not topics:
         topics = list(_FALLBACK_TOPICS)
     return {
-        "generated_at": datetime.now(UTC).isoformat(),
         "scope": "meta",
         "topik": topics,
         "pengetahuan": {topic: PROJECT_KNOWLEDGE[topic] for topic in topics},

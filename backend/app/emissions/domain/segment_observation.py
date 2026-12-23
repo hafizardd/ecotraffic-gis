@@ -42,14 +42,15 @@ class SegmentTrafficObservation:
                 "observation_duration_seconds must be finite and greater than zero"
             )
 
-        counts = {}
-        for category in VEHICLE_CATEGORIES:
-            value = float(self.raw_detected_count.get(category, 0))
+        counts = {
+            category: float(self.raw_detected_count.get(category, 0))
+            for category in VEHICLE_CATEGORIES
+        }
+        for category, value in counts.items():
             if not math.isfinite(value) or value < 0:
                 raise ValueError(
                     f"raw count for {category} must be finite and non-negative"
                 )
-            counts[category] = value
         object.__setattr__(self, "raw_detected_count", counts)
 
     def to_payload(self) -> dict:

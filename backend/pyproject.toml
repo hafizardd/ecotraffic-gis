@@ -66,12 +66,20 @@ pythonpath = ["."]
 [tool.ruff.lint]
 # Workers and streams deliberately survive any failure of one camera or cache.
 extend-ignore = ["BLE001", "S110"]
+extend-select = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"datetime.datetime.now".msg = "Domain rules are pure: take `now` as an argument."
+"time.time".msg = "Domain rules are pure: take the time as an argument."
+"time.monotonic".msg = "Domain rules are pure: take the time as an argument."
+"uuid.uuid4".msg = "Domain rules are pure: take the id as an argument."
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["RUF012"]
+"!app/**/domain{.py,/**}" = ["TID251"]
 
 [tool.ty.src]
 # Tests pass fakes and partial objects on purpose; migrations are frozen history.
@@ -108,8 +116,8 @@ forbidden_modules = ["app.*.repository", "app.*.client", "app.*.model"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "Domain rules do no I/O"
+name = "Domain rules do no I/O and read no settings"
 type = "forbidden"
 source_modules = ["app.*.domain"]
-forbidden_modules = ["app.*.repository", "app.*.client", "app.*.service", "sqlalchemy", "redis", "httpx"]
+forbidden_modules = ["app.core.config", "app.*.repository", "app.*.client", "app.*.service", "sqlalchemy", "redis", "httpx"]
 allow_indirect_imports = true

@@ -1,4 +1,6 @@
 from collections.abc import Mapping
+from functools import reduce
+from operator import add
 
 # Fuel consumption g/km
 FUEL_CONSUMPTION: dict[str, float] = {
@@ -96,11 +98,6 @@ def calculate_emission(counts: Mapping[str, int | float]) -> dict:
         A mapping containing the eight ``total_<pollutant>`` rate pairs and
         a per-vehicle breakdown.
     """
-    breakdown = {}
-    totals = {
-        pollutant: 0.0
-        for pollutant in ("tsp", "nox", "so2", "hc", "co", "co2", "ch4", "n2o")
-    }
     factors = {
         "tsp": TSP_EMISSION_FACTORS,
         "nox": NOX_EMISSION_FACTORS,
@@ -112,18 +109,21 @@ def calculate_emission(counts: Mapping[str, int | float]) -> dict:
         "n2o": N2O_EMISSION_FACTORS,
     }
 
-    for vehicle, factor in FUEL_CONSUMPTION_PER_VEHICLE.items():
-        count = counts.get(vehicle, 0)
-        contributions = {
-            pollutant: count * factor * pollutant_factors[vehicle]
+    contributions = {
+        vehicle: {
+            pollutant: counts.get(vehicle, 0) * factor * pollutant_factors[vehicle]
             for pollutant, pollutant_factors in factors.items()
         }
-        breakdown[vehicle] = {
-            f"{pollutant}_g_per_min": round(value, 2)
-            for pollutant, value in contributions.items()
-        }
-        for pollutant, value in contributions.items():
-            totals[pollutant] += value
+        for vehicle, factor in FUEL_CONSUMPTION_PER_VEHICLE.items()
+    }
+    totals = {
+        pollutant: reduce(
+            add,
+            (by_pollutant[pollutant] for by_pollutant in contributions.values()),
+            0.0,
+        )
+        for pollutant in factors
+    }
 
     return {
         **{
@@ -134,5 +134,11 @@ def calculate_emission(counts: Mapping[str, int | float]) -> dict:
             f"total_{pollutant}_kg_per_hr": round(value * 60 / 1000, 4)
             for pollutant, value in totals.items()
         },
-        "breakdown": breakdown,
+        "breakdown": {
+            vehicle: {
+                f"{pollutant}_g_per_min": round(value, 2)
+                for pollutant, value in by_pollutant.items()
+            }
+            for vehicle, by_pollutant in contributions.items()
+        },
     }

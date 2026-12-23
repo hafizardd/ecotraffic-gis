@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime
 
-from app.core.config import settings
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.emissions.model import SegmentEmission
 
@@ -19,9 +18,8 @@ def utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def serialize_fact(row, now: datetime | None = None) -> dict:
+def serialize_fact(row, now: datetime, stale_after_seconds: int) -> dict:
     """One serializer for REST, exports, Redis and WebSocket segment facts."""
-    now = now or datetime.now(UTC)
     metadata = row["ahp_metadata"] or {}
     calc_meta = metadata.get("calculation_metadata") or {}
     observed = metadata.get("observed_at") or row["period_end"]
@@ -29,10 +27,6 @@ def serialize_fact(row, now: datetime | None = None) -> dict:
         observed = datetime.fromisoformat(observed)
     age = max(0, (now - utc(observed)).total_seconds())
     estimated = row["vehicle_count_semantics"] == "snapshot_occupancy"
-    stale_after = max(
-        settings.DATA_AGING_THRESHOLD_SECONDS,
-        settings.SEGMENT_OBSERVATION_WINDOW_SECONDS * 3,
-    )
     totals = row["pollutant_totals_g_h"] or {}
 
     def iso(value):
@@ -55,8 +49,8 @@ def serialize_fact(row, now: datetime | None = None) -> dict:
         or ("live_occupancy_estimate" if estimated else "flow_based_segment"),
         "quality_status": "estimated" if estimated else "observed",
         "freshness_seconds": age,
-        "stale_after_seconds": stale_after,
-        "freshness_status": "fresh" if age <= stale_after else "stale",
+        "stale_after_seconds": stale_after_seconds,
+        "freshness_status": "fresh" if age <= stale_after_seconds else "stale",
         "emissions_kg_h": {
             p.lower(): float(totals[p]) / 1000 if p in totals else None
             for p in POLLUTANTS
@@ -77,24 +71,24 @@ def serialize_fact(row, now: datetime | None = None) -> dict:
     }
 
 
-def serialize_model(segment, emission):
+def serialize_model(segment, emission, now: datetime, stale_after_seconds: int) -> dict:
     spatial = segment.spatial_metadata or {}
     metadata = emission.ahp_metadata or {}
     row = {
-        column.name: getattr(emission, column.name)
-        for column in SegmentEmission.__table__.columns
-    }
-    row.update(
-        segment_id=segment.road_segment_id,
-        segment_name=segment.name,
-        corridor_id=spatial.get("corridor_id") or segment.road_segment_id,
-        corridor_name=spatial.get("corridor_name") or segment.name,
-        source_mode=metadata.get("source_mode")
+        **{
+            column.name: getattr(emission, column.name)
+            for column in SegmentEmission.__table__.columns
+        },
+        "segment_id": segment.road_segment_id,
+        "segment_name": segment.name,
+        "corridor_id": spatial.get("corridor_id") or segment.road_segment_id,
+        "corridor_name": spatial.get("corridor_name") or segment.name,
+        "source_mode": metadata.get("source_mode")
         or (
             "SYNTHETIC"
             if metadata.get("data_source") == "HISTORICAL"
             else metadata.get("data_source")
         )
         or "HISTORICAL",
-    )
-    return serialize_fact(row)
+    }
+    return serialize_fact(row, now, stale_after_seconds)

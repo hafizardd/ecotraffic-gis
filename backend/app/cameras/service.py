@@ -115,7 +115,7 @@ class CameraService:
         if payload is not None:
             return payload
 
-        if not is_live_cam(camera_id):
+        if not is_live_cam(camera_id, settings.track_cams_list):
             raise NotFound(f"No tracking snapshot for '{camera_id}'.")
         camera = await self._active_camera(camera_id)
         jpeg = await self.cctv.capture_jpeg(camera.stream_url, camera.referer)
@@ -139,7 +139,7 @@ class CameraService:
         return camera
 
     async def _live_source(self, camera_id: str) -> Camera:
-        if not is_live_cam(camera_id):
+        if not is_live_cam(camera_id, settings.track_cams_list):
             raise Forbidden(f"Live proxy not enabled for '{camera_id}'.")
         return await self._active_camera(camera_id)
 

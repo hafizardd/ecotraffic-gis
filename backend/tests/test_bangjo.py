@@ -14,12 +14,15 @@ from app.bangjo.domain.context import (
     overview_payload,
     verify_context_result,
 )
-from app.bangjo.domain.conversation import compact_context, fit_messages
+from app.bangjo.domain.conversation import (
+    compact_context,
+    fit_messages,
+    input_budget,
+)
 from app.bangjo.domain.intent import (
     classify_intent,
     dispatch_scope,
     is_intervention_query,
-    is_meta_query,
 )
 from app.bangjo.domain.prompt import system_prompt
 from app.bangjo.repository import AnswerCache, BangJoRepository
@@ -382,21 +385,21 @@ def test_dispatch_scope_resolves_the_single_segment():
     payload = ChatRequest(
         message="Berapa emisi Jalan Kenari?", road_segment_id="SEG-9999"
     )
-    assert dispatch_scope(payload.message) == {
+    assert dispatch_scope(payload.message, meta_enabled=True) == {
         "kind": "segment",
         "segment_ids": ["SEG-0137"],
     }
 
 
 def test_dispatch_scope_overview_and_meta():
-    assert dispatch_scope("ringkasan data")["kind"] == "overview"
-    assert dispatch_scope("Apa itu EcoTraffic?") == {"kind": "meta"}
+    assert dispatch_scope("ringkasan data", meta_enabled=True)["kind"] == "overview"
+    assert dispatch_scope("Apa itu EcoTraffic?", meta_enabled=True) == {"kind": "meta"}
 
 
-def test_meta_scope_can_be_disabled(monkeypatch):
-    monkeypatch.setattr(settings, "BANGJO_META_SCOPE_ENABLED", False)
-    assert is_meta_query("Apa itu EcoTraffic?") is False
-    assert dispatch_scope("Apa itu EcoTraffic?")["kind"] == "segment"
+def test_meta_scope_can_be_disabled():
+    assert (
+        dispatch_scope("Apa itu EcoTraffic?", meta_enabled=False)["kind"] == "segment"
+    )
 
 
 def test_chat_cache_key_varies_with_scope_and_language():
@@ -785,15 +788,15 @@ def test_compact_context_summarizes_series_unless_trend_question():
     assert "hourly_series_ringkasan" in minimal
 
 
-def test_fit_messages_drops_oldest_history_and_reserves_output(monkeypatch):
-    monkeypatch.setattr(settings, "BANGJO_REQUEST_TOKEN_LIMIT", 8000)
-    monkeypatch.setattr(settings, "BANGJO_MAX_TOKENS", 2048)
+def test_fit_messages_drops_oldest_history_and_reserves_output():
     history = [
         {"role": "user", "content": "x" * 2000},
         {"role": "assistant", "content": "y" * 2000},
     ] * 5
 
-    conversation = fit_messages("system", "pertanyaan", history)
+    conversation = fit_messages(
+        "system", "pertanyaan", history, input_budget(8000, 2048)
+    )
 
     assert conversation is not None
     assert conversation[0]["role"] == "system"
@@ -801,11 +804,8 @@ def test_fit_messages_drops_oldest_history_and_reserves_output(monkeypatch):
     assert len(conversation) < 2 + len(history)
 
 
-def test_fit_messages_returns_none_when_user_turn_alone_is_too_big(monkeypatch):
-    monkeypatch.setattr(settings, "BANGJO_REQUEST_TOKEN_LIMIT", 8000)
-    monkeypatch.setattr(settings, "BANGJO_MAX_TOKENS", 2048)
-
-    assert fit_messages("system", "z" * 40000, []) is None
+def test_fit_messages_returns_none_when_user_turn_alone_is_too_big():
+    assert fit_messages("system", "z" * 40000, [], input_budget(8000, 2048)) is None
 
 
 # --- routes --------------------------------------------------------------------

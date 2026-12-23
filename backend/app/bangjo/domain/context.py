@@ -5,13 +5,13 @@ Missing pieces stay ``None`` - nothing is fabricated.
 
 import hashlib
 import json
-from collections import defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import datetime, timedelta, timezone
+from functools import reduce
+from operator import add
 
 from app.analytics.domain import VEHICLE_KEYS
 from app.cameras.model import Camera
-from app.core.config import settings
 from app.emissions.domain.display_fact import OBSERVED, DisplayFact
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.emissions.model import SegmentEmission
@@ -48,12 +48,12 @@ def hourly_point(emission: SegmentEmission) -> dict:
     }
 
 
-def camera_context(camera: Camera | None, now: datetime) -> dict | None:
+def camera_context(
+    camera: Camera | None, now: datetime, policy: FreshnessPolicy
+) -> dict | None:
     if camera is None:
         return None
-    freshness = classify_freshness(
-        camera.last_success_at, now=now, policy=FreshnessPolicy.from_settings(settings)
-    )
+    freshness = classify_freshness(camera.last_success_at, now=now, policy=policy)
     return {
         "camera_id": camera.camera_id,
         "name": camera.name,
@@ -107,28 +107,38 @@ def today_counts(
     """Vehicles that actually crossed the monitored area today (WIB), per type and hour."""
     if not rows:
         return None
-    totals: dict[str, int] = defaultdict(int)
-    hourly: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    observed_seconds = 0.0
-    for captured_at, counts, duration in rows:
-        hour = captured_at.astimezone(WIB).hour
-        observed_seconds += float(duration or 0)
-        for key, value in (counts or {}).items():
-            totals[key] += int(value or 0)
-            hourly[hour][key] += int(value or 0)
+    crossings = [
+        (captured_at.astimezone(WIB).hour, counts or {})
+        for captured_at, counts, _ in rows
+    ]
+    totals = _add_up(counts for _, counts in crossings)
+    hourly = {
+        hour: _add_up(counts for h, counts in crossings if h == hour)
+        for hour in sorted({hour for hour, counts in crossings if counts})
+    }
     per_hour = [
-        {"jam_wib": f"{hour:02d}:00", "total": sum(counts.values()), **dict(counts)}
-        for hour, counts in sorted(hourly.items())
+        {"jam_wib": f"{hour:02d}:00", "total": sum(counts.values()), **counts}
+        for hour, counts in hourly.items()
     ]
     busiest = max(per_hour, key=lambda item: item["total"]) if per_hour else None
     return {
         "tanggal_wib": midnight_wib(now).date().isoformat(),
-        "kendaraan_terhitung": dict(totals),
+        "kendaraan_terhitung": totals,
         "total_kendaraan": sum(totals.values()),
-        "menit_teramati": round(observed_seconds / 60, 1),
+        "menit_teramati": round(
+            reduce(add, (float(row[2] or 0) for row in rows), 0.0) / 60, 1
+        ),
         "per_jam_wib": per_hour,
         "jam_tersibuk_wib": busiest["jam_wib"] if busiest else None,
         "catatan": "jumlah kendaraan unik yang melintas sejak 00:00 WIB selama kamera aktif",
+    }
+
+
+def _add_up(counts: Iterable[Mapping]) -> dict[str, int]:
+    items = list(counts)
+    return {
+        key: sum(int(item.get(key) or 0) for item in items)
+        for key in dict.fromkeys(key for item in items for key in item)
     }
 
 
@@ -237,21 +247,24 @@ def verify_context_result(context: dict | None, scope: dict | None = None) -> st
 def context_digest(context: dict | None) -> str:
     """Stable fingerprint of the data an answer is grounded in (timestamps excluded)."""
     stable = {
-        key: value for key, value in (context or {}).items() if key != "generated_at"
-    }
-    live = stable.get("live_now")
-    if isinstance(live, dict):
         # Live occupancy flickers every second; only its counts change the answer.
-        stable["live_now"] = {"vehicles_in_view": live.get("vehicles_in_view")}
+        key: {"vehicles_in_view": value.get("vehicles_in_view")}
+        if key == "live_now" and isinstance(value, dict)
+        else value
+        for key, value in (context or {}).items()
+        if key != "generated_at"
+    }
     encoded = json.dumps(stable, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()[:16]
 
 
 def chat_cache_key(message: str, scope: dict, history: list[dict]) -> str:
     """Cache identity includes the resolved scope and answer language."""
-    digest = hashlib.sha256()
-    digest.update((message or "").casefold().encode("utf-8"))
-    digest.update(json.dumps(scope, sort_keys=True, default=str).encode("utf-8"))
-    for turn in history[-4:]:
-        digest.update(f"{turn['role']}:{turn['content']}".encode())
-    return f"bangjo:chat:{digest.hexdigest()}"
+    identity = "".join(
+        [
+            (message or "").casefold(),
+            json.dumps(scope, sort_keys=True, default=str),
+            *(f"{turn['role']}:{turn['content']}" for turn in history[-4:]),
+        ]
+    )
+    return f"bangjo:chat:{hashlib.sha256(identity.encode()).hexdigest()}"

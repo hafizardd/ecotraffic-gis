@@ -8,6 +8,7 @@ from sqlalchemy.dialects import postgresql
 from app.cameras import domain
 from app.cameras.repository import CameraRepository
 from app.cameras.service import CameraService
+from app.core.config import settings
 
 
 def test_safe_live_filename_accepts_hls_segments():
@@ -47,9 +48,9 @@ def test_rewrite_playlist_rewrites_media_segments():
 
 
 def test_live_allowlist_matches_track_cams(monkeypatch):
-    monkeypatch.setattr(domain.settings, "TRACK_CAMS", "atcs_balaikota_timur")
-    assert domain.is_live_cam("atcs_balaikota_timur") is True
-    assert domain.is_live_cam("atcs_mirota") is False
+    monkeypatch.setattr(settings, "TRACK_CAMS", "atcs_balaikota_timur")
+    assert domain.is_live_cam("atcs_balaikota_timur", settings.track_cams_list) is True
+    assert domain.is_live_cam("atcs_mirota", settings.track_cams_list) is False
 
 
 class _Rows:
@@ -72,7 +73,7 @@ class _CameraDB:
 
 @pytest.mark.asyncio
 async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
-    monkeypatch.setattr(domain.settings, "TRACK_CAMS", "atcs_balaikota_timur")
+    monkeypatch.setattr(settings, "TRACK_CAMS", "atcs_balaikota_timur")
     moment = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
     camera = SimpleNamespace(
         id=uuid.uuid4(),

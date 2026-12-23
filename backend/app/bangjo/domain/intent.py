@@ -3,8 +3,7 @@
 import re
 
 from app.bangjo.domain.guardrails import _GREETING
-from app.bangjo.domain.project_knowledge import is_meta_query as matches_project_topic
-from app.core.config import settings
+from app.bangjo.domain.project_knowledge import is_meta_query
 from app.segments.domain import SEGMENT_ID
 
 _RANKING_QUERY = re.compile(
@@ -66,16 +65,9 @@ def classify_intent(message: str) -> str:
     return "general"
 
 
-def is_meta_query(message: str) -> bool:
-    """Project-knowledge question, gated by the rollout kill-switch."""
-    return bool(
-        settings.BANGJO_META_SCOPE_ENABLED and matches_project_topic(message or "")
-    )
-
-
-def dispatch_scope(message: str) -> dict:
+def dispatch_scope(message: str, *, meta_enabled: bool) -> dict:
     """One monitored location: meta knowledge or the single segment/overview."""
-    if is_meta_query(message):
+    if meta_enabled and is_meta_query(message):
         return {"kind": "meta"}
     if is_overview_query(message):
         return {"kind": "overview"}

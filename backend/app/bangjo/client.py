@@ -12,6 +12,7 @@ from app.bangjo.domain.conversation import (
     estimate_tokens,
     fit_context_conversation,
     fit_messages,
+    input_budget,
     user_turn,
 )
 from app.bangjo.domain.prompt import CORRECTIVE_PROMPT, system_prompt
@@ -87,8 +88,11 @@ class BangJoClient:
         if not settings.GROQ_API_KEY:
             raise BangJoLLMError("no_api_key")
         system = system_prompt(style, language)
+        budget = input_budget(
+            settings.BANGJO_REQUEST_TOKEN_LIMIT, settings.BANGJO_MAX_TOKENS
+        )
         conversation, used_context = fit_context_conversation(
-            message, context, history, style, language
+            message, context, history, style, language, budget
         )
         estimated_input = sum(
             estimate_tokens(turn.get("content") or "") for turn in conversation
@@ -129,7 +133,11 @@ class BangJoClient:
                             {"role": "user", "content": CORRECTIVE_PROMPT},
                         ]
                         retry = fit_messages(
-                            system, user_turn(message, used_context), history, tail
+                            system,
+                            user_turn(message, used_context),
+                            history,
+                            budget,
+                            tail,
                         )
                         if retry is None:
                             retry = [
@@ -192,7 +200,9 @@ class BangJoClient:
                     # provider still rejects it, retry once with no history and the
                     # most compact context instead of failing the user.
                     minimal = compact_context(context, message, minimal=True)
-                    reduced = fit_messages(system, user_turn(message, minimal), [])
+                    reduced = fit_messages(
+                        system, user_turn(message, minimal), [], budget
+                    )
                     if reduced is not None:
                         try:
                             async with httpx.AsyncClient(

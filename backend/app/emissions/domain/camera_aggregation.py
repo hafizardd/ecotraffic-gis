@@ -1,7 +1,6 @@
 import math
-import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -55,13 +54,11 @@ class EmissionObservation:
             vehicle_type: float(self.vehicle_counts.get(vehicle_type, 0))
             for vehicle_type in VEHICLE_TYPES
         }
-        for vehicle_type in VEHICLE_TYPES:
-            count = float(normalized_counts.get(vehicle_type, 0))
+        for vehicle_type, count in normalized_counts.items():
             if not math.isfinite(count) or count < 0:
                 raise ValueError(
                     f"vehicle count for {vehicle_type} must be finite and non-negative"
                 )
-            normalized_counts[vehicle_type] = count
         object.__setattr__(self, "vehicle_counts", normalized_counts)
 
 
@@ -115,178 +112,169 @@ class AggregationUpdate:
     completed: tuple[AggregatedEmission, ...]
 
 
-@dataclass(slots=True)
-class _WindowState:
+@dataclass(frozen=True, slots=True)
+class _Window:
+    """Running sums for one camera and capture-time window."""
+
     camera_id: str
     camera_database_id: str
     period_start: datetime
     period_end: datetime
     last_captured_at: datetime
-    sample_count: int = 0
-    vehicle_sums: dict[str, float] = field(
-        default_factory=lambda: {vehicle_type: 0.0 for vehicle_type in VEHICLE_TYPES}
-    )
-    frame_acquisition_latency_sum_s: float = 0.0
-    queue_wait_sum_s: float = 0.0
-    inference_latency_sum_s: float = 0.0
-    cycle_duration_sum_s: float = 0.0
-
-    def add(self, observation: EmissionObservation) -> None:
-        self.sample_count += 1
-        self.last_captured_at = max(self.last_captured_at, observation.captured_at)
-        for vehicle_type in VEHICLE_TYPES:
-            self.vehicle_sums[vehicle_type] += observation.vehicle_counts[vehicle_type]
-        self.frame_acquisition_latency_sum_s += observation.frame_acquisition_latency_s
-        self.queue_wait_sum_s += observation.queue_wait_s
-        self.inference_latency_sum_s += observation.inference_latency_s
-        self.cycle_duration_sum_s += observation.cycle_duration_s
-
-    def aggregate(
-        self,
-        emission_calculator: Callable[[Mapping[str, int | float]], Mapping[str, Any]],
-    ) -> AggregatedEmission:
-        mean_counts = {
-            vehicle_type: self.vehicle_sums[vehicle_type] / self.sample_count
-            for vehicle_type in VEHICLE_TYPES
-        }
-        calculated = emission_calculator(mean_counts)
-        return AggregatedEmission(
-            camera_id=self.camera_id,
-            camera_database_id=self.camera_database_id,
-            period_start=self.period_start,
-            period_end=self.period_end,
-            last_captured_at=self.last_captured_at,
-            sample_count=self.sample_count,
-            mean_vehicle_counts=mean_counts,
-            emission={
-                field: float(calculated[field]) for field in EMISSION_RATE_FIELDS
-            },
-            mean_frame_acquisition_latency_s=(
-                self.frame_acquisition_latency_sum_s / self.sample_count
-            ),
-            mean_queue_wait_s=self.queue_wait_sum_s / self.sample_count,
-            mean_inference_latency_s=self.inference_latency_sum_s / self.sample_count,
-            mean_cycle_duration_s=self.cycle_duration_sum_s / self.sample_count,
-        )
+    sample_count: int
+    vehicle_sums: Mapping[str, float]
+    frame_acquisition_latency_sum_s: float
+    queue_wait_sum_s: float
+    inference_latency_sum_s: float
+    cycle_duration_sum_s: float
 
 
-class EmissionWindowAggregator:
-    """Aggregate per-camera snapshots into fixed capture-time windows."""
+@dataclass(frozen=True, slots=True)
+class EmissionWindows:
+    """Per-camera snapshots grouped into fixed capture-time windows."""
 
-    def __init__(
-        self,
-        *,
-        window_seconds: int,
-        emission_calculator: Callable[
-            [Mapping[str, int | float]],
-            Mapping[str, Any],
-        ] = calculate_emission,
-    ):
-        if window_seconds <= 0:
+    window_seconds: int
+    windows: Mapping[tuple[str, datetime], _Window] = field(default_factory=dict)
+    last_finalized_start: Mapping[str, datetime] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.window_seconds <= 0:
             raise ValueError("window_seconds must be greater than zero")
-        self.window_seconds = window_seconds
-        self.emission_calculator = emission_calculator
-        self._windows: dict[tuple[str, datetime], _WindowState] = {}
-        self._last_finalized_start: dict[str, datetime] = {}
-        self._lock = threading.Lock()
 
-    def add(self, observation: EmissionObservation) -> AggregationUpdate:
-        window_start = self.window_start(observation.captured_at)
-        window_end = window_start + timedelta(seconds=self.window_seconds)
 
-        with self._lock:
-            completed = self._flush_camera_expired_locked(
-                observation.camera_id,
-                observation.captured_at,
-            )
-            last_finalized = self._last_finalized_start.get(observation.camera_id)
-            if last_finalized is not None and window_start <= last_finalized:
-                raise LateEmissionObservation(
-                    f"camera {observation.camera_id} window {window_start.isoformat()} "
-                    "was already finalized"
-                )
-
-            key = (observation.camera_id, window_start)
-            state = self._windows.get(key)
-            if state is None:
-                state = _WindowState(
-                    camera_id=observation.camera_id,
-                    camera_database_id=observation.camera_database_id,
-                    period_start=window_start,
-                    period_end=window_end,
-                    last_captured_at=observation.captured_at,
-                )
-                self._windows[key] = state
-            state.add(observation)
-            current = state.aggregate(self.emission_calculator)
-            return AggregationUpdate(current=current, completed=tuple(completed))
-
-    def flush_expired(self, watermark: datetime) -> tuple[AggregatedEmission, ...]:
-        _require_aware(watermark, "watermark")
-        with self._lock:
-            return tuple(self._flush_expired_locked(watermark))
-
-    def flush_all(self) -> tuple[AggregatedEmission, ...]:
-        with self._lock:
-            states = sorted(
-                self._windows.values(),
-                key=lambda state: (state.period_start, state.camera_id),
-            )
-            self._windows.clear()
-            return tuple(self._finalize_locked(state) for state in states)
-
-    def preview(self, camera_id: str) -> AggregatedEmission | None:
-        with self._lock:
-            states = [
-                state
-                for (state_camera_id, _window_start), state in self._windows.items()
-                if state_camera_id == camera_id
-            ]
-            if not states:
-                return None
-            latest = max(states, key=lambda state: state.period_start)
-            return latest.aggregate(self.emission_calculator)
-
-    def window_start(self, captured_at: datetime) -> datetime:
-        _require_aware(captured_at, "captured_at")
-        epoch_seconds = int(captured_at.timestamp())
-        aligned_epoch = epoch_seconds - (epoch_seconds % self.window_seconds)
-        return datetime.fromtimestamp(aligned_epoch, tz=UTC)
-
-    def _flush_expired_locked(self, watermark: datetime) -> list[AggregatedEmission]:
-        expired_keys = sorted(
-            (
-                key
-                for key, state in self._windows.items()
-                if state.period_end <= watermark
-            ),
-            key=lambda key: (key[1], key[0]),
+def observe(
+    state: EmissionWindows, observation: EmissionObservation
+) -> tuple[EmissionWindows, AggregationUpdate]:
+    """Add one snapshot, closing that camera's windows that ended before it."""
+    start = _window_start(state.window_seconds, observation.captured_at)
+    flushed, completed = _finalize(
+        state,
+        lambda window: (
+            window.camera_id == observation.camera_id
+            and window.period_end <= observation.captured_at
+        ),
+    )
+    last_finalized = flushed.last_finalized_start.get(observation.camera_id)
+    if last_finalized is not None and start <= last_finalized:
+        raise LateEmissionObservation(
+            f"camera {observation.camera_id} window {start.isoformat()} "
+            "was already finalized"
         )
-        completed = []
-        for key in expired_keys:
-            state = self._windows.pop(key)
-            completed.append(self._finalize_locked(state))
-        return completed
+    key = (observation.camera_id, start)
+    window = _add(
+        flushed.windows.get(key)
+        or _Window(
+            camera_id=observation.camera_id,
+            camera_database_id=observation.camera_database_id,
+            period_start=start,
+            period_end=start + timedelta(seconds=state.window_seconds),
+            last_captured_at=observation.captured_at,
+            sample_count=0,
+            vehicle_sums=dict.fromkeys(VEHICLE_TYPES, 0.0),
+            frame_acquisition_latency_sum_s=0.0,
+            queue_wait_sum_s=0.0,
+            inference_latency_sum_s=0.0,
+            cycle_duration_sum_s=0.0,
+        ),
+        observation,
+    )
+    return (
+        replace(flushed, windows={**flushed.windows, key: window}),
+        AggregationUpdate(current=_aggregate(window), completed=completed),
+    )
 
-    def _flush_camera_expired_locked(
-        self,
-        camera_id: str,
-        watermark: datetime,
-    ) -> list[AggregatedEmission]:
-        expired_keys = sorted(
-            (
-                key
-                for key, state in self._windows.items()
-                if key[0] == camera_id and state.period_end <= watermark
-            ),
-            key=lambda key: key[1],
-        )
-        completed = []
-        for key in expired_keys:
-            state = self._windows.pop(key)
-            completed.append(self._finalize_locked(state))
-        return completed
 
-    def _finalize_locked(self, state: _WindowState) -> AggregatedEmission:
-        self._last_finalized_start[state.camera_id] = state.period_start
-        return state.aggregate(self.emission_calculator)
+def flush_expired(
+    state: EmissionWindows, watermark: datetime
+) -> tuple[EmissionWindows, tuple[AggregatedEmission, ...]]:
+    _require_aware(watermark, "watermark")
+    return _finalize(state, lambda window: window.period_end <= watermark)
+
+
+def flush_all(
+    state: EmissionWindows,
+) -> tuple[EmissionWindows, tuple[AggregatedEmission, ...]]:
+    return _finalize(state, lambda window: True)
+
+
+def preview(state: EmissionWindows, camera_id: str) -> AggregatedEmission | None:
+    latest = max(
+        (window for window in state.windows.values() if window.camera_id == camera_id),
+        key=lambda window: window.period_start,
+        default=None,
+    )
+    return _aggregate(latest) if latest else None
+
+
+def _window_start(window_seconds: int, captured_at: datetime) -> datetime:
+    _require_aware(captured_at, "captured_at")
+    epoch_seconds = int(captured_at.timestamp())
+    aligned_epoch = epoch_seconds - (epoch_seconds % window_seconds)
+    return datetime.fromtimestamp(aligned_epoch, tz=UTC)
+
+
+def _add(window: _Window, observation: EmissionObservation) -> _Window:
+    return replace(
+        window,
+        last_captured_at=max(window.last_captured_at, observation.captured_at),
+        sample_count=window.sample_count + 1,
+        vehicle_sums={
+            vehicle_type: window.vehicle_sums[vehicle_type]
+            + observation.vehicle_counts[vehicle_type]
+            for vehicle_type in VEHICLE_TYPES
+        },
+        frame_acquisition_latency_sum_s=window.frame_acquisition_latency_sum_s
+        + observation.frame_acquisition_latency_s,
+        queue_wait_sum_s=window.queue_wait_sum_s + observation.queue_wait_s,
+        inference_latency_sum_s=window.inference_latency_sum_s
+        + observation.inference_latency_s,
+        cycle_duration_sum_s=window.cycle_duration_sum_s + observation.cycle_duration_s,
+    )
+
+
+def _aggregate(window: _Window) -> AggregatedEmission:
+    mean_counts = {
+        vehicle_type: window.vehicle_sums[vehicle_type] / window.sample_count
+        for vehicle_type in VEHICLE_TYPES
+    }
+    calculated = calculate_emission(mean_counts)
+    return AggregatedEmission(
+        camera_id=window.camera_id,
+        camera_database_id=window.camera_database_id,
+        period_start=window.period_start,
+        period_end=window.period_end,
+        last_captured_at=window.last_captured_at,
+        sample_count=window.sample_count,
+        mean_vehicle_counts=mean_counts,
+        emission={field: float(calculated[field]) for field in EMISSION_RATE_FIELDS},
+        mean_frame_acquisition_latency_s=(
+            window.frame_acquisition_latency_sum_s / window.sample_count
+        ),
+        mean_queue_wait_s=window.queue_wait_sum_s / window.sample_count,
+        mean_inference_latency_s=window.inference_latency_sum_s / window.sample_count,
+        mean_cycle_duration_s=window.cycle_duration_sum_s / window.sample_count,
+    )
+
+
+def _finalize(
+    state: EmissionWindows, is_closed: Callable[[_Window], bool]
+) -> tuple[EmissionWindows, tuple[AggregatedEmission, ...]]:
+    closed = sorted(
+        (window for window in state.windows.values() if is_closed(window)),
+        key=lambda window: (window.period_start, window.camera_id),
+    )
+    return (
+        replace(
+            state,
+            windows={
+                key: window
+                for key, window in state.windows.items()
+                if not is_closed(window)
+            },
+            last_finalized_start={
+                **state.last_finalized_start,
+                **{window.camera_id: window.period_start for window in closed},
+            },
+        ),
+        tuple(_aggregate(window) for window in closed),
+    )

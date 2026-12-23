@@ -9,7 +9,8 @@ from app.cameras.domain import CameraSource
 from app.core.config import settings
 from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
-    EmissionWindowAggregator,
+    EmissionWindows,
+    observe,
 )
 from app.emissions.domain.fuel_model import calculate_emission
 from app.emissions.repository import SyncEmissionRepository
@@ -18,8 +19,10 @@ from app.live.repository.writer import LiveWriter
 from app.observability import metrics
 from app.tracking.client.detector import VehicleDetector
 from app.tracking.domain.flow import (
-    FlowCounter,
-    FlowObservationWindow,
+    FlowState,
+    FlowWindow,
+    add_exits,
+    count_exits,
     occupancy_counts,
 )
 from app.tracking.domain.rois import to_normalized
@@ -46,11 +49,11 @@ class CameraTrackingService:
         self.live = live
         self.emissions = emissions
         self.flow = flow
-        self.aggregator = EmissionWindowAggregator(
+        self.emission_windows = EmissionWindows(
             window_seconds=settings.TRACK_DB_FLUSH_SECONDS,
         )
-        self.flow_counter = self._new_flow_counter()
-        self.flow_window = FlowObservationWindow(
+        self.flow_state = self._new_flow_state()
+        self.flow_window = FlowWindow(
             settings.SEGMENT_OBSERVATION_WINDOW_SECONDS,
             max_gap_seconds=max(5, 3 / float(settings.TRACK_FPS)),
         )
@@ -117,10 +120,12 @@ class CameraTrackingService:
             > self.flow_window.max_gap_seconds
         ):
             # Missing tracks from before a capture outage are not exits.
-            self.flow_counter = self._new_flow_counter()
+            self.flow_state = self._new_flow_state()
         self._last_flow_frame_at = captured_at
-        flow_exits = self.flow_counter.update(tracks)
-        completed_flow = self.flow_window.add(flow_exits, captured_at)
+        self.flow_state, flow_exits = count_exits(self.flow_state, tracks)
+        self.flow_window, completed_flow = add_exits(
+            self.flow_window, flow_exits, captured_at
+        )
         if completed_flow is not None:
             if len(self._pending_windows) >= 10:
                 logger.error(
@@ -150,16 +155,17 @@ class CameraTrackingService:
         instant_emission: dict,
         captured_at: datetime,
     ) -> None:
-        current = self.aggregator.add(
+        self.emission_windows, current = observe(
+            self.emission_windows,
             EmissionObservation(
                 camera_id=self.camera_id,
                 camera_database_id=str(self.camera.id),
                 job_id=f"track-{self.camera_id}-{captured_at.timestamp()}",
                 captured_at=captured_at,
                 vehicle_counts=occupancy,
-            )
+            ),
         )
-        latest = camera_state(current.current)
+        latest = camera_state(current.current, datetime.now(UTC))
         latest.update(
             {
                 "type": "emission_update",
@@ -197,8 +203,8 @@ class CameraTrackingService:
                 )
 
     @staticmethod
-    def _new_flow_counter() -> FlowCounter:
-        return FlowCounter(
+    def _new_flow_state() -> FlowState:
+        return FlowState(
             min_frames=settings.TRACK_FLOW_MIN_FRAMES,
             exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
         )

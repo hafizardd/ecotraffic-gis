@@ -1,9 +1,10 @@
 """Aggregate interval observations into segment-level traffic counts."""
 
-from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import reduce
+from operator import add
 
 from app.emissions.domain.segment_observation import SegmentTrafficObservation
 from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
@@ -37,25 +38,42 @@ def select_one_camera_per_stream(observations):
     Resolves camera collisions before scoring so a colliding segment still
     produces facts instead of tripping the aggregation guard.
     """
-    by_stream: dict[str, list[SegmentTrafficObservation]] = defaultdict(list)
-    for item in observations:
-        by_stream[item.lane_or_stream_id].append(item)
-    selected = []
-    dropped: dict[str, list[str]] = {}
-    for stream, stream_observations in by_stream.items():
-        cameras = {item.camera_id for item in stream_observations}
-        if len(cameras) <= 1:
-            selected.extend(stream_observations)
-            continue
-        latest = max(item.captured_at for item in stream_observations)
-        winner = min(
-            item.camera_id for item in stream_observations if item.captured_at == latest
-        )
-        selected.extend(
-            item for item in stream_observations if item.camera_id == winner
-        )
-        dropped[stream] = sorted(cameras - {winner})
-    return selected, dropped
+    by_stream = _by_stream(observations)
+    winners = {
+        stream: min(
+            samples, key=lambda item: (-item.captured_at.timestamp(), item.camera_id)
+        ).camera_id
+        for stream, samples in by_stream.items()
+    }
+    return (
+        [
+            item
+            for stream, samples in by_stream.items()
+            for item in samples
+            if item.camera_id == winners[stream]
+        ],
+        {
+            stream: sorted(cameras - {winners[stream]})
+            for stream, samples in by_stream.items()
+            if len(cameras := {item.camera_id for item in samples}) > 1
+        },
+    )
+
+
+def _by_stream(
+    observations: Iterable[SegmentTrafficObservation],
+) -> dict[str, list[SegmentTrafficObservation]]:
+    """Streams in order of first appearance."""
+    items = list(observations)
+    return {
+        stream: [item for item in items if item.lane_or_stream_id == stream]
+        for stream in dict.fromkeys(item.lane_or_stream_id for item in items)
+    }
+
+
+def _total(values: Iterable[float]) -> float:
+    # Not sum(): its compensated rounding would change stored facts in the last digit.
+    return reduce(add, values, 0.0)
 
 
 def aggregate_segment_observations(
@@ -92,77 +110,57 @@ def aggregate_segment_observations(
             "observations must use one count semantics per calculation period"
         )
 
-    by_stream: dict[str, list[SegmentTrafficObservation]] = defaultdict(list)
-    for item in observations:
-        by_stream[item.lane_or_stream_id].append(item)
-    selected = []
-    for stream, stream_observations in by_stream.items():
-        if len({item.camera_id for item in stream_observations}) > 1:
-            if aggregation_policy == "authoritative_camera":
-                camera = min(item.camera_id for item in stream_observations)
-                selected.extend(
-                    item for item in stream_observations if item.camera_id == camera
-                )
-            else:
-                raise SegmentAggregationError(f"duplicate cameras for stream {stream}")
-        else:
-            selected.extend(stream_observations)
+    by_stream = _by_stream(observations)
+    shared = [
+        stream
+        for stream, samples in by_stream.items()
+        if len({item.camera_id for item in samples}) > 1
+    ]
+    if shared and aggregation_policy != "authoritative_camera":
+        raise SegmentAggregationError(f"duplicate cameras for stream {shared[0]}")
+    authoritative = {
+        stream: min(item.camera_id for item in samples)
+        for stream, samples in by_stream.items()
+    }
 
     # Retries of an identical source window must not count twice.
     selected = list(
         {
-            (o.camera_id, o.lane_or_stream_id, o.captured_at): o for o in selected
+            (o.camera_id, o.lane_or_stream_id, o.captured_at): o
+            for stream, samples in by_stream.items()
+            for o in samples
+            if o.camera_id == authoritative[stream]
         }.values()
     )
-    counts = {category: 0.0 for category in VEHICLE_CATEGORIES}
-    volume = dict(counts)
-    stream_durations = {}
-    for stream in sorted({o.lane_or_stream_id for o in selected}):
-        samples = [o for o in selected if o.lane_or_stream_id == stream]
-        duration = sum(o.observation_duration_seconds for o in samples)
-        stream_durations[stream] = duration
-        for category in VEHICLE_CATEGORIES:
-            if semantics == {"interval_count"}:
-                volume[category] += (
-                    sum(o.raw_detected_count[category] for o in samples)
-                    * 3600
-                    / duration
-                )
-            elif semantics == {"vehicles_per_hour"}:
-                volume[category] += (
-                    sum(
-                        o.raw_detected_count[category] * o.observation_duration_seconds
-                        for o in samples
-                    )
-                    / duration
-                )
-            else:
-                # Legacy occupancy extrapolation remains explicitly estimated.
-                volume[category] += (
-                    sum(o.raw_detected_count[category] for o in samples)
-                    * 3600
-                    / duration
-                )
-    if semantics == {"snapshot_occupancy"}:
-        # A live frame is a point-in-time occupancy sample. Average samples per
-        # stream for display, but preserve the occupancy semantics downstream.
-        stream_totals: dict[str, dict[str, float]] = defaultdict(
-            lambda: {category: 0.0 for category in VEHICLE_CATEGORIES}
+    streams = _by_stream(selected)
+    stream_durations = {
+        stream: sum(o.observation_duration_seconds for o in streams[stream])
+        for stream in sorted(streams)
+    }
+    # Legacy occupancy extrapolation remains explicitly estimated.
+    volume = {
+        category: _total(
+            _hourly_rate(
+                streams[stream],
+                category,
+                duration,
+                already_hourly=semantics == {"vehicles_per_hour"},
+            )
+            for stream, duration in stream_durations.items()
         )
-        stream_counts: dict[str, int] = defaultdict(int)
-        for observation in selected:
-            stream_counts[observation.lane_or_stream_id] += 1
-            for category in VEHICLE_CATEGORIES:
-                stream_totals[observation.lane_or_stream_id][category] += (
-                    observation.raw_detected_count[category]
-                )
-        for stream, totals in stream_totals.items():
-            for category in VEHICLE_CATEGORIES:
-                counts[category] += totals[category] / stream_counts[stream]
-    else:
-        for observation in selected:
-            for category in VEHICLE_CATEGORIES:
-                counts[category] += observation.raw_detected_count[category]
+        for category in VEHICLE_CATEGORIES
+    }
+    # A live frame is a point-in-time occupancy sample. Average samples per
+    # stream for display, but preserve the occupancy semantics downstream.
+    counts = {
+        category: _total(
+            _total(o.raw_detected_count[category] for o in samples) / len(samples)
+            for samples in streams.values()
+        )
+        if semantics == {"snapshot_occupancy"}
+        else _total(o.raw_detected_count[category] for o in selected)
+        for category in VEHICLE_CATEGORIES
+    }
     return SegmentAggregation(
         road_segment_id=next(iter(segment_ids)),
         period_start=period_start,
@@ -178,3 +176,21 @@ def aggregate_segment_observations(
         stream_durations_seconds=stream_durations,
         observed_at=max(o.captured_at for o in selected),
     )
+
+
+def _hourly_rate(
+    samples: list[SegmentTrafficObservation],
+    category: str,
+    duration: float,
+    *,
+    already_hourly: bool,
+) -> float:
+    if already_hourly:
+        return (
+            sum(
+                o.raw_detected_count[category] * o.observation_duration_seconds
+                for o in samples
+            )
+            / duration
+        )
+    return sum(o.raw_detected_count[category] for o in samples) * 3600 / duration

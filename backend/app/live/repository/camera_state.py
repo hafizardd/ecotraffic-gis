@@ -49,7 +49,7 @@ class LatestEmissionStateStore:
         return f"emission:camera:{camera_id}"
 
     def payload_for(self, emission: AggregatedEmission) -> dict[str, Any]:
-        payload = camera_state(emission)
+        payload = camera_state(emission, datetime.now(UTC))
         if self.freshness_policy is None:
             return payload
         return add_freshness(

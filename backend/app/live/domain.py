@@ -97,7 +97,7 @@ def parse_observed_at(value: str | None) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def camera_state(emission: AggregatedEmission) -> dict[str, Any]:
+def camera_state(emission: AggregatedEmission, now: datetime) -> dict[str, Any]:
     aggregate = emission.to_payload()
     vehicle_count = aggregate["vehicle_count"]
     emission_values = aggregate["emission"]
@@ -107,7 +107,7 @@ def camera_state(emission: AggregatedEmission) -> dict[str, Any]:
         "camera_database_id": emission.camera_database_id,
         "timestamp": last_captured_at,
         "captured_at": last_captured_at,
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": now.isoformat(),
         "period_start": aggregate["period_start"],
         "period_end": aggregate["period_end"],
         "sample_count": aggregate["sample_count"],

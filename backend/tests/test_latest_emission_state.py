@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 
 from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
-    EmissionWindowAggregator,
+    EmissionWindows,
+    observe,
 )
 from app.live.domain import FreshnessPolicy
 from app.live.repository.camera_state import (
@@ -41,7 +42,8 @@ def _aggregate():
         inference_latency_s=3,
         cycle_duration_s=6,
     )
-    return EmissionWindowAggregator(window_seconds=60).add(observation).current
+    _, update = observe(EmissionWindows(window_seconds=60), observation)
+    return update.current
 
 
 def test_latest_state_store_writes_flat_aggregated_payload_with_ttl():
