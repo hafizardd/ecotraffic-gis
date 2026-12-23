@@ -12,6 +12,7 @@ def get_tracker(camera: CameraSource) -> Tracker:
         confidence_threshold=settings.CONFIDENCE_THRESHOLD,
         device=settings.YOLO_DEVICE,
         image_size=settings.YOLO_IMAGE_SIZE,
+        fps=settings.TRACK_FPS,
         camera_id=camera.camera_id,
     )
     return Tracker(camera, detector, get_live_publisher(), get_sync_db)

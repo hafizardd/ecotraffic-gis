@@ -31,10 +31,19 @@ jobs:
         with:
           version: "0.13.6"
 
+      # Before the code that loads them. Unchanged weights are skipped.
+      - name: Upload YOLO weights
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          uvx --from huggingface_hub hf upload "$HF_SPACE" backend/yolo yolo \
+            --repo-type space --include "*.pt" \
+            --commit-message "Sync YOLO weights from GitHub ${GITHUB_SHA::7}"
+
       - name: Clone Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          # The YOLO weights live in LFS and are never touched by this sync.
+          # The YOLO weights live in LFS and are uploaded by the step above.
           GIT_LFS_SKIP_SMUDGE: "1"
         run: |
           if [ -z "$HF_TOKEN" ]; then

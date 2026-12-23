@@ -19,7 +19,7 @@ from app.live.domain import camera_state
 from app.live.repository import writer
 from app.live.repository.writer import LivePublisher
 from app.observability import metrics
-from app.tracking.client.detector import Detector, annotate, parse_tracks, track
+from app.tracking.client.detector import Detector, annotate, parse_tracks, shrink, track
 from app.tracking.domain.flow import (
     CompletedFlow,
     FlowState,
@@ -74,33 +74,31 @@ def initial_state() -> TrackerState:
 
 
 def process(
-    tracker: Tracker, state: TrackerState, frame: np.ndarray
-) -> tuple[TrackerState, bool]:
-    """Track, count, store and publish one frame; False when the model gave nothing."""
+    tracker: Tracker, state: TrackerState, frame: np.ndarray, streamed_at: datetime
+) -> TrackerState:
+    """Track, count, store and publish one frame; skip it when inference fails.
+
+    Flow is measured in stream time, so a stalled download does not void a window.
+    """
     camera_id = tracker.camera.camera_id
     try:
         with metrics.INFERENCE.labels(camera_id).time():
-            result = track(
-                tracker.detector,
-                frame,
-                tracker=settings.YOLO_TRACKER,
-                iou=settings.YOLO_IOU,
-            )
+            result = track(tracker.detector, frame)
     except Exception:
         metrics.TRACK_ERRORS.labels(camera_id, "inference").inc()
         logger.exception("tracking_inference_failed", extra={"camera_id": camera_id})
-        return state, False
-    if result is None:
-        return state, False
+        return state
     tracks = parse_tracks(tracker.detector, frame, result)
     occupancy = occupancy_counts(tracks)
     captured_at = datetime.now(UTC)
-    state, flow_exits = _count_flow(tracker, state, tracks, captured_at)
+    state, flow_exits = _count_flow(tracker, state, tracks, streamed_at)
     instant_emission = calculate_emission(occupancy)
     state = _record_emission(
         tracker, state, occupancy, flow_exits, instant_emission, captured_at
     )
-    annotated = annotate(tracker.detector, frame, result)
+    annotated = shrink(
+        annotate(tracker.detector, frame, result), settings.STREAM_MAX_WIDTH
+    )
     try:
         writer.save_snapshot(tracker.live, camera_id, annotated, time.time())
         metrics.TRACK_FRAMES.labels(camera_id).inc()
@@ -126,7 +124,7 @@ def process(
     except Exception:
         metrics.TRACK_ERRORS.labels(camera_id, "publish").inc()
         logger.warning("tracking_publish_failed", extra={"camera_id": camera_id})
-    return state, True
+    return state
 
 
 def _count_flow(
@@ -245,4 +243,5 @@ def _new_flow_state() -> FlowState:
     return FlowState(
         min_frames=settings.TRACK_FLOW_MIN_FRAMES,
         exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
+        min_travel=settings.TRACK_FLOW_MIN_TRAVEL,
     )

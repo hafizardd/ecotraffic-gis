@@ -2,13 +2,15 @@ import logging
 import os
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import cv2
 import numpy as np
 
 from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
-from app.tracking.domain.rois import FILL, resolve, to_polygon_for_camera
+from app.tracking.client.inference import Network, load_network, prepare, to_frame
+from app.tracking.domain.rois import FILL, crop_box, resolve, to_polygon_for_camera
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +31,10 @@ DEFAULT_YOLO_CATEGORY_MAPPING = {
     "truck": "truck",
 }
 
+_NMS_IOU = 0.7
+
 DEFAULT_MODEL_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "..", "yolo", "yolo11n.pt")
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "yolo", "best100.pt")
 )
 
 
@@ -68,14 +72,14 @@ def _load_yolo_model(model_path: str) -> Any:
 class Detector:
     """A loaded model and how to read its boxes.
 
-    The model remembers track IDs between ``track`` calls, so use one per camera.
+    ``tracker`` remembers vehicles between ``track`` calls, so use one per camera.
     """
 
-    model: Any
+    network: Network
+    tracker: Any
     vehicle_classes: Mapping[int, str]
     category_mapping: Mapping[str, str]
     confidence_threshold: float
-    device: str | None
     image_size: int
     camera_id: str | None
 
@@ -93,9 +97,11 @@ def load_detector(
     model_path: str = DEFAULT_MODEL_PATH,
     confidence_threshold: float = 0.25,
     device: str | None = None,
-    image_size: int = 640,
+    image_size: int = 416,
+    fps: float = 6.0,
     category_mapping: Mapping[str, str] = DEFAULT_YOLO_CATEGORY_MAPPING,
     model_factory: Callable[[str], Any] = _load_yolo_model,
+    network_factory: Callable[[Any, str | None, int], Network] = load_network,
     camera_id: str | None = None,
 ) -> Detector:
     model_path = resolve_model_path(str(model_path))
@@ -110,14 +116,17 @@ def load_detector(
             "image_size": image_size,
         },
     )
+    from app.tracking.client.vehicle_tracker import VehicleTracker
+
     model = model_factory(model_path)
+    image_size = max(32, round(image_size / 32) * 32)  # YOLO's stride
     detector = Detector(
-        model=model,
+        network=network_factory(model, device, image_size),
+        tracker=VehicleTracker(fps),
         vehicle_classes=_vehicle_classes(model, category_mapping),
         category_mapping=category_mapping,
         confidence_threshold=float(confidence_threshold),
-        device=device,
-        image_size=int(image_size),
+        image_size=image_size,
         camera_id=camera_id,
     )
     logger.info(
@@ -143,12 +152,10 @@ def detect(detector: Detector, frame: np.ndarray) -> tuple[dict[str, int], np.nd
     """
     if frame is None or frame.size == 0:
         raise ValueError("Input frame is empty or None")
-    results = list(detector.model(frame, **_inference_options(detector)))
-    if len(results) != 1:
-        raise RuntimeError(f"YOLO returned {len(results)} results for one input frame")
+    result = _infer(detector, frame, detector.confidence_threshold)
     return (
-        count_vehicles(detector, frame, results[0], detector.camera_id),
-        annotate(detector, frame, results[0]),
+        count_vehicles(detector, frame, result, detector.camera_id),
+        annotate(detector, frame, result),
     )
 
 
@@ -163,20 +170,16 @@ def count_vehicles(
     }
 
 
-def track(
-    detector: Detector, frame: np.ndarray, *, tracker: str, iou: float
-) -> Any | None:
+def track(detector: Detector, frame: np.ndarray) -> Any:
     """Run ByteTrack on the next frame; IDs survive across calls."""
-    options = {
-        **_inference_options(detector),
-        "persist": True,
-        "tracker": tracker,
-        "iou": iou,
-    }
-    # Ultralytics validates tracking-only arguments in model.track;
-    # passing persist to model(...) raises on current releases.
-    results = list(detector.model.track(frame, **options))
-    return results[0] if results else None
+    from ultralytics.engine.results import Boxes
+
+    from app.tracking.client.vehicle_tracker import MIN_CONFIDENCE
+
+    boxes = _infer(detector, frame, MIN_CONFIDENCE).boxes
+    # x1, y1, x2, y2, id, confidence, class, index of the detection
+    tracked = detector.tracker.update(boxes, frame).reshape(-1, 8)
+    return SimpleNamespace(boxes=Boxes(tracked[:, :7], frame.shape[:2]))
 
 
 def parse_tracks(detector: Detector, frame: np.ndarray, result: Any) -> list[dict]:
@@ -207,16 +210,25 @@ def annotate(detector: Detector, frame: np.ndarray, result: Any) -> np.ndarray:
     return annotated_frame
 
 
-def _inference_options(detector: Detector) -> dict[str, Any]:
-    return {
-        "verbose": False,
-        "conf": detector.confidence_threshold,
-        "imgsz": detector.image_size,
-        "iou": 0.7,
-        "max_det": 300,
-        "agnostic_nms": False,
-        **({} if detector.device is None else {"device": detector.device}),
-    }
+def shrink(frame: np.ndarray, max_width: int) -> np.ndarray:
+    """Fit a frame to ``max_width`` for streaming; never enlarges it."""
+    h, w = frame.shape[:2]
+    if w <= max_width:
+        return frame
+    size = (max_width, round(h * max_width / w))
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _infer(detector: Detector, frame: np.ndarray, confidence: float) -> Any:
+    from ultralytics.engine.results import Boxes
+
+    h, w = frame.shape[:2]
+    crop = crop_box(w, h, detector.camera_id)
+    detections = detector.network(
+        prepare(frame, crop, detector.image_size), confidence, _NMS_IOU
+    )
+    boxes = to_frame(detections, crop, detector.image_size)
+    return SimpleNamespace(boxes=Boxes(boxes, frame.shape[:2]))
 
 
 def _vehicle_classes(model: Any, category_mapping: Mapping[str, str]) -> dict[int, str]:
@@ -247,9 +259,8 @@ def _detections(detector: Detector, result: Any, roi_poly) -> Iterator[_Detectio
     for box in result.boxes:
         cls_id = int(box.cls[0])
         confidence = float(box.conf[0])
-        if (
-            cls_id not in detector.vehicle_classes
-            or confidence < detector.confidence_threshold
+        if cls_id not in detector.vehicle_classes or not _is_confident(
+            detector, box, confidence
         ):
             continue
         category = detector.category_mapping[detector.vehicle_classes[cls_id]]
@@ -274,7 +285,7 @@ def _track_payload(
         conf = float(box.conf[0])
     except (TypeError, IndexError, ValueError):
         return None
-    if cls_id not in detector.vehicle_classes or conf < detector.confidence_threshold:
+    if cls_id not in detector.vehicle_classes or not _is_confident(detector, box, conf):
         return None
     h, w = frame.shape[:2]
     x1, y1, x2, y2 = map(float, box.xyxy[0])
@@ -289,6 +300,11 @@ def _track_payload(
         "inside_roi": roi_poly is None
         or _box_center_inside(roi_poly, int(x1), int(y1), int(x2), int(y2)),
     }
+
+
+def _is_confident(detector: Detector, box: Any, confidence: float) -> bool:
+    """A box that continues a track is trusted even when it is faint."""
+    return confidence >= detector.confidence_threshold or _box_track_id(box) is not None
 
 
 def _box_xyxy(box) -> tuple[int, int, int, int] | None:

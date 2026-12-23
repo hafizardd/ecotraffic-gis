@@ -2,7 +2,7 @@
 
 ## Local stack
 
-The app runs as a single-CCTV system against PostgreSQL/PostGIS and Redis. The active model is `backend/yolo/best30.pt`.
+The app runs as a single-CCTV system against PostgreSQL/PostGIS and Redis. The active model is `backend/yolo/best100.pt`.
 
 ## How to reset the database
 
@@ -89,4 +89,4 @@ docker compose exec backend alembic upgrade head
 
 ## Model path
 
-`YOLO_MODEL_PATH` should point to `yolo/best30.pt`. A stale path to a removed weight falls back to `best30.pt` at startup with a warning. Keep `TRACK_CAMS` at the single monitored camera and do not add city-wide datasets or replay imports; the backend and database cleanup intentionally removed them.
+`YOLO_MODEL_PATH` should point to `yolo/best100.pt`. A stale path to a removed weight falls back to `best30.pt` at startup with a warning. Keep `TRACK_CAMS` at the single monitored camera and do not add city-wide datasets or replay imports; the backend and database cleanup intentionally removed them.

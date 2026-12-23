@@ -8,8 +8,17 @@ same versioned facts.
 
 ## Calculation path
 
-Historical segment analytics uses tracked vehicle flow. `FlowCounter` counts a
-ByteTrack identity once when it leaves the configured ROI. Counts are collected
+The tracker plays the HLS stream at real-time speed, sampling `TRACK_FPS` frames
+per second of video. Each frame is cropped to the ROI, stretched to a square and
+contrast-equalized like the training images, then run through OpenVINO on CPU.
+Keep `TRACK_FPS` at 5 or more: below that, motorcycles move too far between
+frames to be followed. A CPU that cannot keep up skips frames, never time.
+
+Historical segment analytics uses tracked vehicle flow. `count_exits` counts a
+ByteTrack identity once when it leaves the configured ROI after crossing at least
+`TRACK_FLOW_MIN_TRAVEL` of the frame, so parked vehicles and short track
+fragments are not counted. Its class is the one seen with most confidence over
+the whole track. Counts are collected
 over the measured capture duration and stored with
 `vehicle_count_semantics=interval_count`.
 

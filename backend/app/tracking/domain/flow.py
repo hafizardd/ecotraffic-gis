@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from math import dist
 
 VEHICLE_TYPES = ("car", "motorcycle", "bus", "truck")
 
@@ -28,11 +29,18 @@ def occupancy_counts(tracks: list[dict]) -> dict[str, int]:
 
 @dataclass(frozen=True, slots=True)
 class _Track:
-    cls: str
+    votes: Mapping[str, float]
+    entered_at: tuple[float, float] | None = None
+    travel: float = 0.0
     frames: int = 0
     inside: bool = False
     missing: int = 0
     counted: bool = False
+
+    @property
+    def cls(self) -> str:
+        """The class seen with most confidence over the track's whole life."""
+        return max(self.votes, key=lambda vehicle_type: self.votes[vehicle_type])
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +49,9 @@ class FlowState:
 
     min_frames: int = 3
     exit_frames: int = 5
+    # How far (fraction of the frame) a track must move inside the ROI to count.
+    # Parked vehicles and short track fragments vanish without going anywhere.
+    min_travel: float = 0.0
     tracks: Mapping[int, _Track] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -94,23 +105,39 @@ def count_exits(
 def _step_seen(
     state: FlowState, known: _Track | None, box: dict
 ) -> tuple[_Track, bool]:
-    track = known or _Track(cls=box["cls"])
+    track = known or _Track(votes={})
+    cls = box["cls"]
+    votes = {**track.votes, cls: track.votes.get(cls, 0.0) + box.get("conf", 1.0)}
     inside = bool(box.get("inside_roi"))
+    center = _center(box)
+    entered_at = track.entered_at or (center if inside else None)
+    travel = track.travel
+    if center and entered_at:
+        travel = max(travel, dist(entered_at, center))
     exited = (
         track.inside
         and not inside
         and not track.counted
         and track.frames >= state.min_frames
+        and travel >= state.min_travel
     )
     return (
         _Track(
-            cls=box["cls"],
+            votes=votes,
+            entered_at=entered_at,
+            travel=travel,
             frames=track.frames + inside,
             inside=inside,
             counted=track.counted or exited,
         ),
         exited,
     )
+
+
+def _center(box: dict) -> tuple[float, float] | None:
+    if "x1" not in box:
+        return None
+    return (box["x1"] + box["x2"]) / 2, (box["y1"] + box["y2"]) / 2
 
 
 def _step_missing(state: FlowState, track: _Track) -> tuple[_Track, bool]:
@@ -120,6 +147,7 @@ def _step_missing(state: FlowState, track: _Track) -> tuple[_Track, bool]:
         and not track.counted
         and missing >= state.exit_frames
         and track.frames >= state.min_frames
+        and track.travel >= state.min_travel
     )
     return (
         replace(

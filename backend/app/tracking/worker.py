@@ -1,7 +1,7 @@
 """Continuous ByteTrack worker for ROI verification (single LIVE camera).
 
 Runs outside the snapshot inference path: one thread per camera holds its own
-YOLO tracker state (persist=True) so IDs survive across frames. Publishes
+ByteTrack state so IDs survive across frames. Publishes
 lightweight track payloads on ``tracks:{camera_id}`` (Redis/analytics) and
 stores the latest annotated JPEG (filled ROI + dimmed outside boxes) under
 ``tracks:snapshot:{camera_id}`` - the single source for the browser MJPEG
@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.core.database import get_sync_db
 from app.observability import metrics
 from app.observability.logging import configure_logging
-from app.tracking.client.capture import open_capture
+from app.tracking.client.capture import open_capture, read_live
 from app.tracking.dependencies import get_tracker
 from app.tracking.service.camera import initial_state, process
 
@@ -38,12 +38,12 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
     tracker = get_tracker(camera)
     state = initial_state()
     interval = 1.0 / float(settings.TRACK_FPS)
-    next_deadline = time.monotonic()
 
     cap = open_capture(cv2, camera.stream_url, camera.referer)
     if cap is None:
         metrics.TRACK_ERRORS.labels(camera_id, "open").inc()
         logger.warning("tracking_open_failed", extra={"camera_id": camera_id})
+    clock = None
     consecutive_misses = 0
     try:
         while not stop.is_set():
@@ -66,14 +66,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                     consecutive_misses += 1
                     continue
                 continue
-            # Read the newest available frame instead of allowing a decoder
-            # buffer to turn inference into a delayed replay.
-            ok = cap.grab()
-            if ok:
-                ok, frame = cap.retrieve()
-            else:
-                frame = None
-            if not ok or frame is None:
+            frame, clock = read_live(cap, clock, interval)
+            if frame is None or clock is None:
                 consecutive_misses += 1
                 metrics.TRACK_ERRORS.labels(camera_id, "capture").inc()
                 logger.warning("tracking_frame_missed", extra={"camera_id": camera_id})
@@ -86,16 +80,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 cap = None
                 continue
             consecutive_misses = 0
-            state, tracked = process(tracker, state, frame)
-            if not tracked:
-                time.sleep(interval)
-                continue
-            next_deadline += interval
-            delay = next_deadline - time.monotonic()
-            if delay > 0:
-                time.sleep(delay)
-            else:
-                next_deadline = time.monotonic()
+            state = process(tracker, state, frame, clock.captured_at)
     finally:
         if cap is not None:
             try:
