@@ -35,7 +35,9 @@ def _resolve_yolo_weights(default_path: Path) -> str:
     return str(default_path)
 
 
-os.environ.setdefault("YOLO_MODEL_PATH", _resolve_yolo_weights(_ROOT / "yolo" / "best30.pt"))
+os.environ.setdefault(
+    "YOLO_MODEL_PATH", _resolve_yolo_weights(_ROOT / "yolo" / "best30.pt")
+)
 os.environ.setdefault("YOLO_DEVICE", "cpu")
 
 # OpenCV's manylinux wheel bundles its own OpenSSL, which can't find Debian's
@@ -59,7 +61,7 @@ os.environ.setdefault("TRACK_CAMS", "atcs_balaikota_timur")
 os.environ.setdefault("TRACK_FPS", "3.0")
 os.environ.setdefault("STREAM_FPS", "3.0")
 
-from app.main import app as fastapi_app  # noqa: E402
+from app.main import app as fastapi_app
 
 
 def _build_app():
@@ -69,10 +71,12 @@ def _build_app():
         return fastapi_app
 
     if spaces is not None:
+
         @spaces.GPU
         def _status_probe():
             return "EcoTraffic GIS Live Tracker Running"
     else:
+
         def _status_probe():
             return "EcoTraffic GIS Live Tracker Running"
 
@@ -93,7 +97,10 @@ app = _build_app()
 
 if __name__ == "__main__":
     port = int(os.getenv("GRADIO_SERVER_PORT") or os.getenv("PORT") or "7860")
-    print(f"[hf_app] Starting uvicorn on 0.0.0.0:{port} (GRADIO_SERVER_PORT={os.getenv('GRADIO_SERVER_PORT')})", flush=True)
+    print(
+        f"[hf_app] Starting uvicorn on 0.0.0.0:{port} (GRADIO_SERVER_PORT={os.getenv('GRADIO_SERVER_PORT')})",
+        flush=True,
+    )
     uvicorn.run(
         app,
         host="0.0.0.0",

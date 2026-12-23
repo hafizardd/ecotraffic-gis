@@ -1,0 +1,23 @@
+[lint.categories]
+correctness = "error"
+
+[lint.rules]
+"unicorn/*" = "off"
+"@typescript-eslint/no-base-to-string" = "off"
+# From eslint-config-next, outside the correctness category.
+"react/display-name" = "error"
+"react/jsx-no-comment-textnodes" = "error"
+"react/no-deprecated" = "error"
+"react/no-unescaped-entities" = "error"
+"react/require-render-return" = "error"
+"react-hooks/unsupported-syntax" = "error"
+"import/no-anonymous-default-export" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+# eslint-config-next enables only these accessibility rules.
+"jsx-a11y/*" = "off"
+"jsx-a11y/alt-text" = ["error", { elements = ["img"], img = ["Image"] }]
+"jsx-a11y/aria-props" = "error"
+"jsx-a11y/aria-proptypes" = "error"
+"jsx-a11y/aria-unsupported-elements" = "error"
+"jsx-a11y/role-has-required-aria-props" = "error"
+"jsx-a11y/role-supports-aria-props" = "error"

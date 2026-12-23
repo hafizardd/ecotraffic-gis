@@ -14,10 +14,11 @@ Usage:
 import argparse
 import os
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 
 import cv2
 
+from cv.capture import grab_frame
 from cv.detector import VehicleDetector
 from cv.emission_factors import calculate_emission
 
@@ -37,18 +38,24 @@ def run_spot_check(
 ):
     print(f"\n--- Frame {frame_index} ---")
 
-    frame = detector.capture_frame(STREAM_URL, REFERER)
+    frame = grab_frame(STREAM_URL, REFERER)
+    if frame is None:
+        raise RuntimeError("frame capture failed")
     counts, annotated = detector.detect(frame)
     emission = calculate_emission(counts)
 
     # Print counts + emission to terminal
-    print(f"  car={counts['car']}  motorcycle={counts['motorcycle']}  "
-          f"bus={counts['bus']}  truck={counts['truck']}")
-    print(f"  CO₂: {emission['total_co2_g_per_min']} g/min  "
-          f"({emission['total_co2_kg_per_hr']} kg/hr)")
+    print(
+        f"  car={counts['car']}  motorcycle={counts['motorcycle']}  "
+        f"bus={counts['bus']}  truck={counts['truck']}"
+    )
+    print(
+        f"  CO₂: {emission['total_co2_g_per_min']} g/min  "
+        f"({emission['total_co2_kg_per_hr']} kg/hr)"
+    )
 
     # Save annotated frame
-    ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     filename = f"frame_{frame_index:02d}_{ts}.jpg"
     path = os.path.join(output_dir, filename)
     cv2.imwrite(path, annotated)
@@ -82,10 +89,16 @@ def main(count: int, interval: int, output_dir: str):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="EcoTraffic - spot check annotated frames")
+    parser = argparse.ArgumentParser(
+        description="EcoTraffic - spot check annotated frames"
+    )
     parser.add_argument("--count", type=int, default=3, help="Number of frames to grab")
-    parser.add_argument("--interval", type=int, default=5, help="Seconds between frames")
-    parser.add_argument("--output-dir", type=str, default=OUTPUT_DIR, help="Where to save images")
+    parser.add_argument(
+        "--interval", type=int, default=5, help="Seconds between frames"
+    )
+    parser.add_argument(
+        "--output-dir", type=str, default=OUTPUT_DIR, help="Where to save images"
+    )
     args = parser.parse_args()
 
     main(count=args.count, interval=args.interval, output_dir=args.output_dir)

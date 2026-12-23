@@ -1,7 +1,7 @@
 """Segment traffic volume and vehicle-kilometre calculations."""
 
-from collections.abc import Mapping
 import math
+from collections.abc import Mapping
 
 from cv.proposal_emission_factors import VEHICLE_CATEGORIES
 
@@ -24,16 +24,24 @@ def volume_per_hour(
         raise ValueError("observation duration must be finite and greater than zero")
     multiplier = 1.0 if already_hourly else 3600.0 / duration
     return {
-        category: _validate_non_negative(raw_counts.get(category, 0), f"count for {category}") * multiplier
+        category: _validate_non_negative(
+            raw_counts.get(category, 0), f"count for {category}"
+        )
+        * multiplier
         for category in VEHICLE_CATEGORIES
     }
 
 
-def vkt_by_category(volume: Mapping[str, int | float], road_length_km: float) -> dict[str, float]:
+def vkt_by_category(
+    volume: Mapping[str, int | float], road_length_km: float
+) -> dict[str, float]:
     length = float(road_length_km)
     if not math.isfinite(length) or length <= 0:
         raise ValueError("road_length_km must be finite and greater than zero")
     return {
-        category: _validate_non_negative(volume.get(category, 0), f"volume for {category}") * length
+        category: _validate_non_negative(
+            volume.get(category, 0), f"volume for {category}"
+        )
+        * length
         for category in VEHICLE_CATEGORIES
     }

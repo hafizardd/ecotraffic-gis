@@ -6,7 +6,8 @@ import { LanguageProvider } from "@/context/LanguageContext";
 
 export const metadata: Metadata = {
   title: "EcoTraffic GIS",
-  description: "AI-Based Decision Support System for Sustainable Public Transport Development via Transport Emission Analysis in Yogyakarta City",
+  description:
+    "AI-Based Decision Support System for Sustainable Public Transport Development via Transport Emission Analysis in Yogyakarta City",
 };
 
 // Applies the stored (or OS) theme and stored language before first paint.

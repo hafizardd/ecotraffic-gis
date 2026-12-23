@@ -1,26 +1,23 @@
 import pytest
 
 from cv.emission_factors import (
+    CH4_EMISSION_FACTORS,
+    CO2_EMISSION_FACTORS,
     CO_EMISSION_FACTORS,
     FUEL_CONSUMPTION_PER_VEHICLE,
     HC_EMISSION_FACTORS,
+    N2O_EMISSION_FACTORS,
     NOX_EMISSION_FACTORS,
     SO2_EMISSION_FACTORS,
     TSP_EMISSION_FACTORS,
-    CO2_EMISSION_FACTORS,
-    CH4_EMISSION_FACTORS,
-    N2O_EMISSION_FACTORS,
     calculate_emission,
 )
-
 
 VEHICLE_TYPES = {"car", "motorcycle", "bus", "truck"}
 
 
 def test_current_multi_pollutant_calculation_contract():
-    result = calculate_emission(
-        {"car": 10, "motorcycle": 20, "bus": 2, "truck": 1}
-    )
+    result = calculate_emission({"car": 10, "motorcycle": 20, "bus": 2, "truck": 1})
 
     assert result == {
         "total_tsp_g_per_min": 2.24,

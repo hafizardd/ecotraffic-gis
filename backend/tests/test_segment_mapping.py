@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -8,17 +8,21 @@ from app.services.segment_mapping import (
     resolve_camera_mapping,
 )
 
-
-CAPTURED_AT = datetime(2026, 9, 3, 10, tzinfo=timezone.utc)
+CAPTURED_AT = datetime(2026, 9, 3, 10, tzinfo=UTC)
 
 
 def test_resolves_active_mapping_for_camera_and_time():
     mapping = CameraSegmentMapping("camera-a", "segment-1", "northbound")
-    assert resolve_camera_mapping([mapping], camera_id="camera-a", captured_at=CAPTURED_AT) == mapping
+    assert (
+        resolve_camera_mapping([mapping], camera_id="camera-a", captured_at=CAPTURED_AT)
+        == mapping
+    )
 
 
 def test_missing_or_inactive_mapping_is_rejected():
-    mapping = CameraSegmentMapping("camera-a", "segment-1", "northbound", is_active=False)
+    mapping = CameraSegmentMapping(
+        "camera-a", "segment-1", "northbound", is_active=False
+    )
     with pytest.raises(MappingResolutionError, match="no active"):
         resolve_camera_mapping([mapping], camera_id="camera-a", captured_at=CAPTURED_AT)
 

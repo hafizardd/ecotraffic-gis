@@ -12,8 +12,8 @@ import threading
 
 from app.core.config import settings
 
-
 _capture_open_lock = threading.Lock()
+
 
 def open_capture(cv2_module, stream_url: str, referer: str | None):
     """Open a capture with Referer + timeouts, or return None on failure."""
@@ -35,8 +35,10 @@ def _open_capture_locked(cv2_module, stream_url: str, referer: str | None):
         read_ms = int(float(settings.FRAME_CAPTURE_READ_TIMEOUT_SECONDS) * 1000)
         # These FFmpeg properties are open-only; cap.set silently ignores them.
         params = [
-            cv2_module.CAP_PROP_OPEN_TIMEOUT_MSEC, open_ms,
-            cv2_module.CAP_PROP_READ_TIMEOUT_MSEC, read_ms,
+            cv2_module.CAP_PROP_OPEN_TIMEOUT_MSEC,
+            open_ms,
+            cv2_module.CAP_PROP_READ_TIMEOUT_MSEC,
+            read_ms,
         ]
         backend = cv2_module.CAP_FFMPEG
         if not cap.open(stream_url, backend, params) or not cap.isOpened():

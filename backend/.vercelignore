@@ -11,6 +11,5 @@ logs/
 data/
 Dockerfile
 Dockerfile.worker
-requirements.cv.txt
 .env
 .env.*

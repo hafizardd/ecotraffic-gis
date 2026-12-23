@@ -7,10 +7,10 @@ FastAPI and the YOLO ByteTrack worker run in the same process).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine
 import logging
 import threading
 import time
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from cv.frame_store import FrameEncodingError, FramePayloadTooLarge, StoredFrame
@@ -128,7 +128,9 @@ class InMemoryFrameStore:
         self._cv2_module = cv2_module
         self.key_prefix = key_prefix
 
-    def store(self, camera_id: str, frame: Any, *, published_at: float | None = None) -> StoredFrame:
+    def store(
+        self, camera_id: str, frame: Any, *, published_at: float | None = None
+    ) -> StoredFrame:
         cv2 = self._get_cv2()
         ok, encoded = cv2.imencode(
             ".jpg",

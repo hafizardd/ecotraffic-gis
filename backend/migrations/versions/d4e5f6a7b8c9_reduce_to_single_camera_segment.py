@@ -9,14 +9,14 @@ tables from the earlier revisions and re-import the city-wide datasets if that
 scope is ever needed again.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "d4e5f6a7b8c9"
-down_revision: Union[str, None] = "b1a2c3d4e5f6"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "b1a2c3d4e5f6"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 CAMERA_ID = "atcs_balaikota_timur"
 SEGMENT_ID = "SEG-0137"
@@ -67,7 +67,13 @@ def upgrade() -> None:
 
     # Deprecated segment-level AHP decision columns; the operational metadata
     # bag (ahp_metadata) stays.
-    for column in ("raw_criteria", "normalized_criteria", "decision_score", "priority", "spatial_criteria_status"):
+    for column in (
+        "raw_criteria",
+        "normalized_criteria",
+        "decision_score",
+        "priority",
+        "spatial_criteria_status",
+    ):
         op.execute(f"ALTER TABLE segment_emissions DROP COLUMN IF EXISTS {column}")
 
     # City-wide spatial/survey/embedding tables are no longer read or written.

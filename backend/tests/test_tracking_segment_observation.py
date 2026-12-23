@@ -2,14 +2,13 @@
 
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from app.services.segment_mapping import CameraSegmentMapping
 from app.workers import tracking_worker
 
-
-CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=timezone.utc)
+CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=UTC)
 MAPPING = CameraSegmentMapping("atcs_balaikota_timur", "SEG-0137", "main")
 OCCUPANCY = {"car": 2, "motorcycle": 5, "bus": 0, "truck": 1}
 
@@ -39,7 +38,9 @@ def fake_db(session):
 
 
 def _patch(monkeypatch, session):
-    monkeypatch.setattr(tracking_worker, "_load_segment_mappings_cached", lambda: [MAPPING])
+    monkeypatch.setattr(
+        tracking_worker, "_load_segment_mappings_cached", lambda: [MAPPING]
+    )
     monkeypatch.setattr(tracking_worker, "get_sync_db", lambda: fake_db(session))
 
 
@@ -60,7 +61,12 @@ def test_persist_writes_flow_observation_with_measured_duration(monkeypatch):
     assert row.road_segment_id == segment_id
     assert row.vehicle_count_semantics == "interval_count"
     assert row.observation_duration_seconds == 60.5
-    assert row.raw_detected_count == {"car": 2.0, "motorcycle": 5.0, "bus": 0.0, "truck": 1.0}
+    assert row.raw_detected_count == {
+        "car": 2.0,
+        "motorcycle": 5.0,
+        "bus": 0.0,
+        "truck": 1.0,
+    }
 
 
 def test_persist_zero_flow_still_writes(monkeypatch):
@@ -68,8 +74,11 @@ def test_persist_zero_flow_still_writes(monkeypatch):
     _patch(monkeypatch, session)
 
     status = tracking_worker._persist_segment_flow(
-        "atcs_balaikota_timur", str(uuid.uuid4()),
-        {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}, CAPTURED_AT, 60,
+        "atcs_balaikota_timur",
+        str(uuid.uuid4()),
+        {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0},
+        CAPTURED_AT,
+        60,
     )
 
     assert status == "observation_stored"
@@ -77,9 +86,13 @@ def test_persist_zero_flow_still_writes(monkeypatch):
 
 
 def test_persist_without_mapping_skips_db(monkeypatch):
-    monkeypatch.setattr(tracking_worker, "_load_segment_mappings_cached", lambda: [])
+    monkeypatch.setattr(tracking_worker, "_load_segment_mappings_cached", list)
     called = []
-    monkeypatch.setattr(tracking_worker, "get_sync_db", lambda: called.append(True) or fake_db(FakeSession(uuid.uuid4())))
+    monkeypatch.setattr(
+        tracking_worker,
+        "get_sync_db",
+        lambda: called.append(True) or fake_db(FakeSession(uuid.uuid4())),
+    )
 
     status = tracking_worker._persist_segment_flow(
         "unknown_cam", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60

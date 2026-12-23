@@ -75,29 +75,28 @@ The frontend is available at <http://localhost:3000>; the API is at <http://loca
 
 ## Quick start (local Python)
 
-The local virtualenv already contains the CV runtime:
+Requires [uv](https://docs.astral.sh/uv/) and [Bun](https://bun.com) 1.5+. `uv sync` installs Python 3.12 and the CV runtime:
 
 ```bash
 cd backend
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.cv.txt
+uv sync
 $env:DATABASE_URL="postgresql+asyncpg://postgres:password@localhost:5432/ecotraffic"
 $env:DATABASE_URL_SYNC="postgresql+psycopg2://postgres:password@localhost:5432/ecotraffic"
 $env:REDIS_URL="redis://localhost:6379/0"
 $env:EMBEDDED_TRACKER="true"
-.venv\Scripts\python -m alembic upgrade head
-.venv\Scripts\python -m app.core.seed
-.venv\Scripts\python -m uvicorn app.main:app --port 8000
+uv run python -m alembic upgrade head
+uv run python -m app.core.seed
+uv run python -m uvicorn app.main:app --port 8000
 ```
 
 Run the frontend in another shell:
 
 ```bash
 cd frontend
-npm install
+bun install
 $env:NEXT_PUBLIC_API_URL="http://127.0.0.1:8000"
 $env:NEXT_PUBLIC_WS_URL="ws://127.0.0.1:8000"
-npm run dev
+bun dev
 ```
 
 The active model is `backend/yolo/best30.pt`; `YOLO_MODEL_PATH` defaults to it. A stale path to a removed weight falls back to `best30.pt` with a warning.
@@ -158,12 +157,17 @@ The approved visual source is [`docs/mockups/index.html`](docs/mockups/index.htm
 
 ```bash
 cd backend
-.venv\Scripts\python -m pytest -q
+uv run ruff check
+uv run ruff format --check
+uv run ty check
+uv run pytest -q
 
 cd frontend
-npm run lint
-npm test
-npm run build
+bun lint
+bun fmt --check
+bun check
+bun test
+bun run build
 ```
 
 Analytics tests that need a disposable PostgreSQL database read `ANALYTICS_TEST_DATABASE_URL`.

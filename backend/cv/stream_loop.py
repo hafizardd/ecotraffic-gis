@@ -18,9 +18,11 @@ import csv
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import UTC, datetime
+
 import cv2
 
+from cv.capture import grab_frame
 from cv.detector import VehicleDetector
 from cv.emission_factors import calculate_emission
 
@@ -45,7 +47,7 @@ STREAM_URL = os.getenv(
 )
 REFERER = os.getenv("REFERER", "https://cctv.jogjakota.go.id/")
 CAMERA_ID = os.getenv("CAMERA_ID", "atcs_urip_sumoharjo")
-INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", 5))
+INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "5"))
 
 CSV_DIR = os.path.join(os.path.dirname(__file__), "..", "logs")
 DEFAULT_CSV_PATH = os.path.join(CSV_DIR, f"{CAMERA_ID}_emissions.csv")
@@ -87,6 +89,7 @@ MAX_CONSECUTIVE_FAILURES = 10
 # CSV helpers
 # ------------------------------------------------------------------
 
+
 def open_csv(path: str):
     """
     Open CSV file for appending. Write header row if file is new.
@@ -95,7 +98,7 @@ def open_csv(path: str):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     is_new = not os.path.exists(path)
 
-    f = open(path, "a", newline="", encoding="utf-8")
+    f = open(path, "a", newline="", encoding="utf-8")  # noqa: SIM115
     writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
 
     if is_new:
@@ -109,21 +112,24 @@ def open_csv(path: str):
 
 def write_row(writer, camera_id: str, counts: dict, emission: dict, duration: float):
     """Write one detection result as a CSV row."""
-    writer.writerow({
-        "timestamp":       datetime.utcnow().isoformat(timespec="seconds") + "Z",
-        "camera_id":       camera_id,
-        "car":             counts.get("car", 0),
-        "motorcycle":      counts.get("motorcycle", 0),
-        "bus":             counts.get("bus", 0),
-        "truck":           counts.get("truck", 0),
-        **{key: emission[key] for key in CSV_HEADERS if key.startswith("total_")},
-        "cycle_duration_s": round(duration, 2),
-    })
+    writer.writerow(
+        {
+            "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "camera_id": camera_id,
+            "car": counts.get("car", 0),
+            "motorcycle": counts.get("motorcycle", 0),
+            "bus": counts.get("bus", 0),
+            "truck": counts.get("truck", 0),
+            **{key: emission[key] for key in CSV_HEADERS if key.startswith("total_")},
+            "cycle_duration_s": round(duration, 2),
+        }
+    )
 
 
 # ------------------------------------------------------------------
 # Single detection cycle
 # ------------------------------------------------------------------
+
 
 def run_cycle(
     detector: VehicleDetector,
@@ -131,7 +137,7 @@ def run_cycle(
     camera_id: str,
     stream_url: str,
     referer: str,
-    cycle_number: int = 0,  
+    cycle_number: int = 0,
     save_every: int = 0,
 ) -> dict:
     """
@@ -144,7 +150,9 @@ def run_cycle(
     cycle_start = time.time()
 
     # 1. Capture frame - raises RuntimeError on failure
-    frame = detector.capture_frame(stream_url, referer)
+    frame = grab_frame(stream_url, referer)
+    if frame is None:
+        raise RuntimeError("frame capture failed")
 
     # 2. Detect vehicles
     counts, annotated = detector.detect(frame)
@@ -169,7 +177,7 @@ def run_cycle(
 
     if save_every > 0 and cycle_number % save_every == 0:
         os.makedirs("logs/spot_checks", exist_ok=True)
-        ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         frame_path = f"logs/spot_checks/cycle_{cycle_number:04d}_{ts}.jpg"
         cv2.imwrite(frame_path, annotated)
         logger.info(f"Saved annotated frame: {frame_path}")
@@ -184,6 +192,7 @@ def run_cycle(
 # ------------------------------------------------------------------
 # Summary printer
 # ------------------------------------------------------------------
+
 
 def print_summary(stats: dict):
     """Print a readable summary after the loop exits."""
@@ -208,6 +217,7 @@ def print_summary(stats: dict):
 # ------------------------------------------------------------------
 # Main loop
 # ------------------------------------------------------------------
+
 
 def main(
     stream_url: str,
@@ -234,14 +244,14 @@ def main(
 
     # Session stats
     stats = {
-        "camera_id":       camera_id,
-        "cycles":          0,
-        "failures":        0,
-        "total_g":         0.0,
-        "peak_g":          0.0,
+        "camera_id": camera_id,
+        "cycles": 0,
+        "failures": 0,
+        "total_g": 0.0,
+        "peak_g": 0.0,
         "total_cycle_time": 0.0,
-        "elapsed":         0.0,
-        "csv_path":        csv_path,
+        "elapsed": 0.0,
+        "csv_path": csv_path,
     }
 
     session_start = time.time()
@@ -259,7 +269,7 @@ def main(
                     stream_url=stream_url,
                     referer=referer,
                     cycle_number=stats["cycles"],
-                    save_every=save_every
+                    save_every=save_every,
                 )
                 csv_file.flush()  # write to disk immediately, don't buffer
 
@@ -362,5 +372,5 @@ if __name__ == "__main__":
         camera_id=args.camera_id,
         interval=args.interval,
         csv_path=args.output,
-        save_every=args.save_every
+        save_every=args.save_every,
     )

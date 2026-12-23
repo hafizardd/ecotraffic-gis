@@ -1,4 +1,5 @@
 from celery import Celery
+
 from app.core.config import settings
 
 redis_url = settings.REDIS_URL
@@ -18,7 +19,9 @@ celery_app.conf.broker_connection_retry_on_startup = True
 celery_app.conf.task_track_started = True
 celery_app.conf.result_expires = 3600
 celery_app.conf.task_routes = {
-    "app.workers.segment_calculation_worker.recalculate_segment_emissions": {"queue": "inference"},
+    "app.workers.segment_calculation_worker.recalculate_segment_emissions": {
+        "queue": "inference"
+    },
 }
 
 celery_app.conf.beat_schedule = {
@@ -29,4 +32,4 @@ celery_app.conf.beat_schedule = {
 }
 
 # Register telemetry signal handlers in parent and prefork children.
-import app.observability.celery  # noqa: E402,F401
+import app.observability.celery  # noqa: F401

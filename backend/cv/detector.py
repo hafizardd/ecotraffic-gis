@@ -1,6 +1,6 @@
-from collections.abc import Callable, Mapping, Sequence
 import logging
 import os
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import cv2
@@ -15,10 +15,10 @@ TRAINED_VEHICLE_CLASSES = ("bus", "car", "motorcycle", "truck")
 
 # OpenCV uses BGR; these colors keep each vehicle class distinct from the green ROI.
 BOX_COLORS = {
-    "car": (248, 189, 56),        # sky
-    "motorcycle": (11, 158, 245), # amber
-    "bus": (250, 143, 167),       # violet
-    "truck": (133, 113, 251),     # rose
+    "car": (248, 189, 56),  # sky
+    "motorcycle": (11, 158, 245),  # amber
+    "bus": (250, 143, 167),  # violet
+    "truck": (133, 113, 251),  # rose
 }
 
 DEFAULT_YOLO_CATEGORY_MAPPING = {
@@ -65,14 +65,14 @@ def _load_yolo_model(model_path: str) -> Any:
 
 class VehicleDetector:
     def __init__(
-            self,
-            model_path: str = DEFAULT_MODEL_PATH,
-            confidence_threshold: float = 0.25,
-            device: str | None = None,
-            image_size: int = 640,
-            category_mapping: Mapping[str, str] | None = None,
-            model_factory: Callable[[str], Any] = _load_yolo_model,
-            camera_id: str | None = None,
+        self,
+        model_path: str = DEFAULT_MODEL_PATH,
+        confidence_threshold: float = 0.25,
+        device: str | None = None,
+        image_size: int = 640,
+        category_mapping: Mapping[str, str] | None = None,
+        model_factory: Callable[[str], Any] = _load_yolo_model,
+        camera_id: str | None = None,
     ):
         self.model_path = resolve_model_path(str(model_path))
         self.confidence_threshold = float(confidence_threshold)
@@ -82,7 +82,9 @@ class VehicleDetector:
         )
         self.image_size = int(image_size)
         self.category_mapping = dict(
-            DEFAULT_YOLO_CATEGORY_MAPPING if category_mapping is None else category_mapping
+            DEFAULT_YOLO_CATEGORY_MAPPING
+            if category_mapping is None
+            else category_mapping
         )
         self.camera_id = camera_id
         self._roi_key = resolve(camera_id)
@@ -103,18 +105,18 @@ class VehicleDetector:
             "yolo_model_loaded",
             extra={"model_path": self.model_path, "device": self.device or "auto"},
         )
-    
+
     def detect(self, frame: np.ndarray) -> tuple[dict[str, int], np.ndarray]:
         """
         Run vehicle detection on a single BGR frame (OpenCV format).
- 
+
         Args:
             frame: np.ndarray - BGR image from cv2.imread or VideoCapture.
- 
+
         Returns:
             counts: dict - {"car": int, "motorcycle": int, "bus": int, "truck": int}
             annotated_frame: np.ndarray - copy of frame with bounding boxes drawn.
- 
+
         Raises:
             ValueError: if frame is None or empty.
         """
@@ -156,9 +158,7 @@ class VehicleDetector:
         roi_poly = None
         if resolve(camera_id):
             h, w = frame.shape[:2]
-            roi_poly = np.array(
-                to_polygon_for_camera(w, h, camera_id), dtype=np.int32
-            )
+            roi_poly = np.array(to_polygon_for_camera(w, h, camera_id), dtype=np.int32)
         counts, _ = self._apply_result(frame, result, roi_poly=roi_poly, annotate=False)
         return counts
 
@@ -195,8 +195,7 @@ class VehicleDetector:
             names = [names[key] for key in sorted(names)]
         if isinstance(names, (list, tuple)):
             normalized = {
-                index: str(name).strip().lower()
-                for index, name in enumerate(names)
+                index: str(name).strip().lower() for index, name in enumerate(names)
             }
             return {
                 index: name
@@ -282,8 +281,12 @@ class VehicleDetector:
             if annotate and coords is not None:
                 track_id = self._box_track_id(box)
                 self._draw_box(
-                    annotated_frame, box, category, confidence,
-                    dimmed=not inside, track_id=track_id,
+                    annotated_frame,
+                    box,
+                    category,
+                    confidence,
+                    dimmed=not inside,
+                    track_id=track_id,
                 )
             logger.debug("Detected %s with confidence %.2f", category, confidence)
 
@@ -306,7 +309,7 @@ class VehicleDetector:
             return int(track[0])
         except (TypeError, IndexError, ValueError):
             return None
-    
+
     def _draw_roi(self, frame: np.ndarray, roi_poly) -> None:
         """Fill ROI polygon with FILL alpha + green border, in-place."""
         overlay = frame.copy()
@@ -327,7 +330,9 @@ class VehicleDetector:
     ) -> None:
         """Draw a bounding box + label onto the frame in-place."""
         x1, y1, x2, y2 = map(int, box.xyxy[0])
-        color = BOX_COLORS.get(label, (255, 255, 255)) if not dimmed else (128, 128, 128)
+        color = (
+            BOX_COLORS.get(label, (255, 255, 255)) if not dimmed else (128, 128, 128)
+        )
         text = f"{label} {conf:.2f}"
         if track_id is not None:
             text = f"#{track_id} {text}"

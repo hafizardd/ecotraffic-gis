@@ -2,7 +2,11 @@
 
 from types import SimpleNamespace
 
-from app.services.segment_estimate import DisplayFact, is_interpolated_of, source_mode_of
+from app.services.segment_estimate import (
+    DisplayFact,
+    is_interpolated_of,
+    source_mode_of,
+)
 
 
 def _emission(source_mode=None, data_source=None, interpolated=None):
@@ -22,12 +26,17 @@ def test_source_mode_falls_back_to_data_source_and_historical():
 
 
 def test_display_fact_classifies_static_and_estimated():
-    observed = DisplayFact(emission=_emission(source_mode="REPLAY", interpolated=True), data_status="observed")
+    observed = DisplayFact(
+        emission=_emission(source_mode="REPLAY", interpolated=True),
+        data_status="observed",
+    )
     assert observed.is_static is True
     assert observed.is_interpolated is True
 
     borrowed = DisplayFact(
-        emission=_emission(source_mode="REPLAY"), data_status="estimated", borrowed_from="SEG-0002"
+        emission=_emission(source_mode="REPLAY"),
+        data_status="estimated",
+        borrowed_from="SEG-0002",
     )
     assert borrowed.is_static is True
     assert borrowed.borrowed_from == "SEG-0002"

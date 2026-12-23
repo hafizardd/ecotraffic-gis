@@ -3,7 +3,6 @@
 from collections import defaultdict
 from datetime import datetime
 
-
 VEHICLE_TYPES = ("car", "motorcycle", "bus", "truck")
 
 
@@ -53,14 +52,25 @@ class FlowCounter:
             seen.add(track_id)
             state = self._tracks.setdefault(
                 track_id,
-                {"cls": vehicle_type, "frames": 0, "inside": False, "missing": 0, "counted": False},
+                {
+                    "cls": vehicle_type,
+                    "frames": 0,
+                    "inside": False,
+                    "missing": 0,
+                    "counted": False,
+                },
             )
             state["cls"] = vehicle_type
             state["missing"] = 0
             inside = bool(track.get("inside_roi"))
             if inside:
                 state["frames"] = int(state["frames"]) + 1
-            if not state["counted"] and bool(state["inside"]) and not inside and int(state["frames"]) >= self.min_frames:
+            if (
+                not state["counted"]
+                and bool(state["inside"])
+                and not inside
+                and int(state["frames"]) >= self.min_frames
+            ):
                 exits[vehicle_type] += 1
                 state["counted"] = True
             state["inside"] = inside
@@ -100,8 +110,13 @@ class FlowObservationWindow:
         self.counts = dict.fromkeys(VEHICLE_TYPES, 0)
 
     def add(self, exits: dict[str, int], captured_at: datetime):
-        if (self.last_seen is None or
-                not 0 <= (captured_at - self.last_seen).total_seconds() <= self.max_gap_seconds):
+        if (
+            self.start is None
+            or self.last_seen is None
+            or not 0
+            <= (captured_at - self.last_seen).total_seconds()
+            <= self.max_gap_seconds
+        ):
             self.start = captured_at
             self.counts = dict.fromkeys(VEHICLE_TYPES, 0)
             self.last_seen = captured_at

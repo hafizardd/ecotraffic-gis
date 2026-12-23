@@ -6,134 +6,257 @@ export const API_BASE = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 export const WS_URL = deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, API_BASE);
 
 async function readJson<T>(response: Response): Promise<T> {
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType && !contentType.includes("json")) {
-        throw new Error("Backend API tidak terjangkau (respons bukan JSON). Periksa konfigurasi NEXT_PUBLIC_API_URL.");
-    }
-    return response.json() as Promise<T>;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType && !contentType.includes("json")) {
+    throw new Error(
+      "Backend API tidak terjangkau (respons bukan JSON). Periksa konfigurasi NEXT_PUBLIC_API_URL.",
+    );
+  }
+  return response.json() as Promise<T>;
 }
 
-import { BangJoChatFocus, BangJoReply, CameraEmissionsResponse, CameraFeatureCollection, SegmentEmissionDetail, SegmentFeatureCollection } from "@/types";
-import type { AnalyticsQuery, AnalyticsResponse, EmissionHistoryDeleteResponse, EmissionHistoryResponse, EmissionTrendPoint, LatestSegmentEmissionsResponse, PollutantComposition, VehicleAnalyticsResponse } from "@/types";
+import {
+  BangJoChatFocus,
+  BangJoReply,
+  CameraEmissionsResponse,
+  CameraFeatureCollection,
+  SegmentEmissionDetail,
+  SegmentFeatureCollection,
+} from "@/types";
+import type {
+  AnalyticsQuery,
+  AnalyticsResponse,
+  EmissionHistoryDeleteResponse,
+  EmissionHistoryResponse,
+  EmissionTrendPoint,
+  LatestSegmentEmissionsResponse,
+  PollutantComposition,
+  VehicleAnalyticsResponse,
+} from "@/types";
 
 export async function fetchCameras(): Promise<CameraFeatureCollection> {
-    const response = await observedFetch(`${API_BASE}/api/cameras`)
+  const response = await observedFetch(`${API_BASE}/api/cameras`);
 
-    if(!response.ok) {
-        throw new Error(`Failed to fetch cameras: ${response.statusText}`)
-    }
+  if (!response.ok) {
+    throw new Error(`Failed to fetch cameras: ${response.statusText}`);
+  }
 
-    return readJson<CameraFeatureCollection>(response);
+  return readJson<CameraFeatureCollection>(response);
 }
 
 export async function fetchSegmentsGeoJSON(): Promise<SegmentFeatureCollection> {
-    const response = await observedFetch(`${API_BASE}/api/segments/geojson`);
-    if (!response.ok) throw new Error(`Failed to fetch segments: ${response.statusText}`);
-    return readJson<SegmentFeatureCollection>(response);
+  const response = await observedFetch(`${API_BASE}/api/segments/geojson`);
+  if (!response.ok)
+    throw new Error(`Failed to fetch segments: ${response.statusText}`);
+  return readJson<SegmentFeatureCollection>(response);
 }
 
-export async function fetchSegmentEmission(segmentId: string): Promise<SegmentEmissionDetail> {
-    const response = await observedFetch(`${API_BASE}/api/emissions/${encodeURIComponent(segmentId)}`);
-    if (!response.ok) throw new Error(`Failed to fetch segment emission: ${response.statusText}`);
-    return readJson<SegmentEmissionDetail>(response);
+export async function fetchSegmentEmission(
+  segmentId: string,
+): Promise<SegmentEmissionDetail> {
+  const response = await observedFetch(
+    `${API_BASE}/api/emissions/${encodeURIComponent(segmentId)}`,
+  );
+  if (!response.ok)
+    throw new Error(`Failed to fetch segment emission: ${response.statusText}`);
+  return readJson<SegmentEmissionDetail>(response);
 }
 
 export async function fetchCameraEmissions(
-    camera_id: string,
-    limit: number = 1
+  camera_id: string,
+  limit: number = 1,
 ): Promise<CameraEmissionsResponse> {
-    const response = await observedFetch(`${API_BASE}/api/cameras/${camera_id}/emissions?limit=${limit}`);
+  const response = await observedFetch(
+    `${API_BASE}/api/cameras/${camera_id}/emissions?limit=${limit}`,
+  );
 
-    if (!response.ok) throw new Error('Failed to fetch emissions');
-    
-    return readJson<CameraEmissionsResponse>(response);
+  if (!response.ok) throw new Error("Failed to fetch emissions");
+
+  return readJson<CameraEmissionsResponse>(response);
 }
 
 export async function fetchBangJoReply(
-    message: string,
-    focus: BangJoChatFocus,
-    history: { role: string; content: string }[],
-    language?: "id" | "en",
-    signal?: AbortSignal,
+  message: string,
+  focus: BangJoChatFocus,
+  history: { role: string; content: string }[],
+  language?: "id" | "en",
+  signal?: AbortSignal,
 ): Promise<BangJoReply> {
-    const response = await observedFetch(`${API_BASE}/api/chat/bangjo`, {
-        method: "POST",
-        signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, ...focus, history, language: language ?? "id" }),
-    });
-    if (!response.ok) {
-        const body: { detail?: unknown } = await response.json().catch(() => ({}));
-        throw new Error(typeof body.detail === "string" ? body.detail : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`);
-    }
-    return readJson<BangJoReply>(response);
+  const response = await observedFetch(`${API_BASE}/api/chat/bangjo`, {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message,
+      ...focus,
+      history,
+      language: language ?? "id",
+    }),
+  });
+  if (!response.ok) {
+    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof body.detail === "string"
+        ? body.detail
+        : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`,
+    );
+  }
+  return readJson<BangJoReply>(response);
 }
 
-function analyticsUrl(path: string, query: Partial<AnalyticsQuery> = {}, extra: Record<string, string> = {}) {
-    const params = new URLSearchParams(extra);
-    for (const [key, value] of Object.entries(query)) if (value) params.set(key, String(value));
-    return `${API_BASE ?? ""}/api/analytics/emissions/${path}?${params}`;
+function analyticsUrl(
+  path: string,
+  query: Partial<AnalyticsQuery> = {},
+  extra: Record<string, string> = {},
+) {
+  const params = new URLSearchParams(extra);
+  for (const [key, value] of Object.entries(query))
+    if (value) params.set(key, String(value));
+  return `${API_BASE ?? ""}/api/analytics/emissions/${path}?${params}`;
 }
 
-async function analyticsFetch<T>(path: string, query: Partial<AnalyticsQuery>, signal?: AbortSignal, extra?: Record<string, string>): Promise<T> {
-    const response = await observedFetch(analyticsUrl(path, query, extra), { signal, cache: "no-store" }).catch((error: Error) => {
-        if (signal?.aborted) throw error;
-        throw new Error("Tidak dapat menghubungi backend analitik.");
-    });
-    if (!response.ok) {
-        const body: { detail?: unknown } = await response.json().catch(() => ({}));
-        throw new Error(typeof body.detail === "string" ? body.detail : `Gagal memuat analitik (${response.status})`);
-    }
-    return readJson<T>(response);
+async function analyticsFetch<T>(
+  path: string,
+  query: Partial<AnalyticsQuery>,
+  signal?: AbortSignal,
+  extra?: Record<string, string>,
+): Promise<T> {
+  const response = await observedFetch(analyticsUrl(path, query, extra), {
+    signal,
+    cache: "no-store",
+  }).catch((error: Error) => {
+    if (signal?.aborted) throw error;
+    throw new Error("Tidak dapat menghubungi backend analitik.");
+  });
+  if (!response.ok) {
+    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof body.detail === "string"
+        ? body.detail
+        : `Gagal memuat analitik (${response.status})`,
+    );
+  }
+  return readJson<T>(response);
 }
 
-export const fetchEmissionTrend = (query: AnalyticsQuery, signal?: AbortSignal) =>
-    analyticsFetch<AnalyticsResponse<EmissionTrendPoint> & { bucket: string }>("trend", query, signal);
-export const fetchPollutantComposition = (query: AnalyticsQuery, signal?: AbortSignal) =>
-    analyticsFetch<AnalyticsResponse<PollutantComposition> & { sample_count: number }>("composition", query, signal);
-export const fetchLatestSegmentEmissions = (query: Partial<AnalyticsQuery> = {}, signal?: AbortSignal) =>
-    analyticsFetch<LatestSegmentEmissionsResponse>("latest", query, signal);
+export const fetchEmissionTrend = (
+  query: AnalyticsQuery,
+  signal?: AbortSignal,
+) =>
+  analyticsFetch<AnalyticsResponse<EmissionTrendPoint> & { bucket: string }>(
+    "trend",
+    query,
+    signal,
+  );
+export const fetchPollutantComposition = (
+  query: AnalyticsQuery,
+  signal?: AbortSignal,
+) =>
+  analyticsFetch<
+    AnalyticsResponse<PollutantComposition> & { sample_count: number }
+  >("composition", query, signal);
+export const fetchLatestSegmentEmissions = (
+  query: Partial<AnalyticsQuery> = {},
+  signal?: AbortSignal,
+) => analyticsFetch<LatestSegmentEmissionsResponse>("latest", query, signal);
 export interface EmissionHistoryOptions {
-    page?: number; pageSize?: number; sort?: string; order?: "asc" | "desc"; signal?: AbortSignal;
+  page?: number;
+  pageSize?: number;
+  sort?: string;
+  order?: "asc" | "desc";
+  signal?: AbortSignal;
 }
-export const fetchEmissionHistory = (query: AnalyticsQuery, options: EmissionHistoryOptions = {}) => {
-    const { page = 1, pageSize = 25, sort = "period_start", order = "desc", signal } = options;
-    return analyticsFetch<EmissionHistoryResponse>("history", query, signal,
-        { page: String(page), page_size: String(pageSize), sort, order });
+export const fetchEmissionHistory = (
+  query: AnalyticsQuery,
+  options: EmissionHistoryOptions = {},
+) => {
+  const {
+    page = 1,
+    pageSize = 25,
+    sort = "period_start",
+    order = "desc",
+    signal,
+  } = options;
+  return analyticsFetch<EmissionHistoryResponse>("history", query, signal, {
+    page: String(page),
+    page_size: String(pageSize),
+    sort,
+    order,
+  });
 };
 
 export interface DeleteEmissionHistoryOptions {
-    page?: number; page_size?: number; sort?: string; order?: "asc" | "desc";
-    scope?: "beyond" | "page"; dry_run?: boolean;
+  page?: number;
+  page_size?: number;
+  sort?: string;
+  order?: "asc" | "desc";
+  scope?: "beyond" | "page";
+  dry_run?: boolean;
 }
 
 export async function deleteEmissionHistory(
-    query: AnalyticsQuery, options: DeleteEmissionHistoryOptions = {},
+  query: AnalyticsQuery,
+  options: DeleteEmissionHistoryOptions = {},
 ): Promise<EmissionHistoryDeleteResponse> {
-    const { page = 1, page_size = 25, sort = "period_start", order = "desc", scope = "beyond", dry_run = false } = options;
-    const params = new URLSearchParams({
-        page: String(page), page_size: String(page_size), sort, order, scope, dry_run: String(dry_run),
-    });
-    for (const [key, value] of Object.entries(query)) if (value) params.set(key, String(value));
-    const response = await observedFetch(`${API_BASE ?? ""}/api/analytics/emissions/history?${params}`, { method: "DELETE", cache: "no-store" });
-    if (!response.ok) {
-        const body: { detail?: unknown } = await response.json().catch(() => ({}));
-        throw new Error(typeof body.detail === "string" ? body.detail : `Gagal menghapus riwayat (${response.status})`);
-    }
-    return response.json();
+  const {
+    page = 1,
+    page_size = 25,
+    sort = "period_start",
+    order = "desc",
+    scope = "beyond",
+    dry_run = false,
+  } = options;
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(page_size),
+    sort,
+    order,
+    scope,
+    dry_run: String(dry_run),
+  });
+  for (const [key, value] of Object.entries(query))
+    if (value) params.set(key, String(value));
+  const response = await observedFetch(
+    `${API_BASE ?? ""}/api/analytics/emissions/history?${params}`,
+    { method: "DELETE", cache: "no-store" },
+  );
+  if (!response.ok) {
+    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof body.detail === "string"
+        ? body.detail
+        : `Gagal menghapus riwayat (${response.status})`,
+    );
+  }
+  return response.json();
 }
-export const fetchVehicleAnalytics = (query: AnalyticsQuery, signal?: AbortSignal) =>
-    analyticsFetch<VehicleAnalyticsResponse>("vehicles", query, signal);
+export const fetchVehicleAnalytics = (
+  query: AnalyticsQuery,
+  signal?: AbortSignal,
+) => analyticsFetch<VehicleAnalyticsResponse>("vehicles", query, signal);
 
-export async function exportEmissionHistory(query: AnalyticsQuery, format: "csv" | "json"): Promise<void> {
-    const response = await observedFetch(analyticsUrl("export", query, { format }), { cache: "no-store" });
-    if (!response.ok) {
-        const body: { detail?: unknown } = await response.json().catch(() => ({}));
-        throw new Error(typeof body.detail === "string" ? body.detail : `Ekspor gagal (${response.status})`);
-    }
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a");
-    link.href = url; link.download = `emission-history.${format}`;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+export async function exportEmissionHistory(
+  query: AnalyticsQuery,
+  format: "csv" | "json",
+): Promise<void> {
+  const response = await observedFetch(
+    analyticsUrl("export", query, { format }),
+    { cache: "no-store" },
+  );
+  if (!response.ok) {
+    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof body.detail === "string"
+        ? body.detail
+        : `Ekspor gagal (${response.status})`,
+    );
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `emission-history.${format}`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

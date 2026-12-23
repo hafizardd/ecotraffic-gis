@@ -27,6 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.6"
+
       - name: Clone Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -40,6 +44,7 @@ jobs:
           git clone --depth 1 "https://hf:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" space
 
       - name: Mirror backend into Space
+        shell: bash # fails the step when the export fails mid-pipe
         run: |
           # Excluded paths are also protected from --delete, so the Space keeps
           # its LFS weights and .gitattributes.
@@ -59,8 +64,10 @@ jobs:
             --exclude '__pycache__/' \
             --exclude '*.pyc' \
             backend/ space/
-          # Space-specific files (Gradio frontmatter, combined requirements).
-          cp deploy/hf-space/README.md deploy/hf-space/requirements.txt space/
+          cp deploy/hf-space/README.md space/
+          # The Space installs with pip from PyPI, which has no "+cpu" torch builds.
+          uv export --project backend --locked --no-default-groups --group cv \
+            --no-hashes --no-annotate | sed 's/+cpu//' > space/requirements.txt
 
       - name: Commit and push
         working-directory: space

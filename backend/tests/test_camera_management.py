@@ -1,6 +1,6 @@
+import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
-import uuid
 
 from app.services import camera_management
 

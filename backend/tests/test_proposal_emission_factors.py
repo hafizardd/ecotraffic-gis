@@ -1,12 +1,12 @@
 import pytest
 
+from cv.detector import DEFAULT_YOLO_CATEGORY_MAPPING
 from cv.proposal_emission_factors import (
     EMISSION_FACTORS,
     POLLUTANTS,
     VEHICLE_CATEGORIES,
     validate_emission_factors,
 )
-from cv.detector import DEFAULT_YOLO_CATEGORY_MAPPING
 
 
 def test_proposal_factors_cover_all_canonical_categories_and_pollutants():
@@ -26,7 +26,9 @@ def test_missing_category_or_pollutant_is_rejected():
     with pytest.raises(ValueError, match="vehicle categories"):
         validate_emission_factors(missing_category)
 
-    missing_pollutant = {category: dict(values) for category, values in EMISSION_FACTORS.items()}
+    missing_pollutant = {
+        category: dict(values) for category, values in EMISSION_FACTORS.items()
+    }
     missing_pollutant["bus"].pop("CO")
     with pytest.raises(ValueError, match="bus"):
         validate_emission_factors(missing_pollutant)

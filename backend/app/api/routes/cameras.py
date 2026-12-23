@@ -1,9 +1,10 @@
 import asyncio
 import logging
-import time
 import re
 import subprocess
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
+from typing import cast
 from urllib.parse import urlparse
 
 import httpx
@@ -14,17 +15,17 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.observability import metrics
 from app.core.database import get_db
 from app.models.camera import Camera
-from app.services.data_freshness import FreshnessPolicy, classify_freshness
-from app.services.live_hub import live_hub
+from app.observability import metrics
 from app.schemas.camera import (
     CameraFeature,
     CameraFeatureCollection,
     CameraProperties,
     GeoJSONPoint,
 )
+from app.services.data_freshness import FreshnessPolicy, classify_freshness
+from app.services.live_hub import live_hub
 
 logger = logging.getLogger(__name__)
 
@@ -73,11 +74,13 @@ def _rewrite_playlist(text: str, camera_id: str) -> str:
             out.append(line)
             continue
         if stripped.startswith("#"):
+
             def _replace(m: "re.Match[str]") -> str:
                 safe = _safe_live_filename(m.group(1))
                 if safe is None:
                     return m.group(0)
                 return f'URI="{prefix}{safe}"'
+
             out.append(_URI_ATTR.sub(_replace, line))
             continue
         safe = _safe_live_filename(stripped)
@@ -113,7 +116,9 @@ def _segment_media_type(filename: str) -> str:
 
 async def _get_live_source(camera_id: str, db: AsyncSession) -> tuple[str, str | None]:
     if not _is_live_cam(camera_id):
-        raise HTTPException(status_code=403, detail=f"Live proxy not enabled for '{camera_id}'.")
+        raise HTTPException(
+            status_code=403, detail=f"Live proxy not enabled for '{camera_id}'."
+        )
     result = await db.execute(select(Camera).where(Camera.camera_id == camera_id))
     camera = result.scalar_one_or_none()
     if camera is None or not camera.is_active:
@@ -125,16 +130,13 @@ async def _get_live_source(camera_id: str, db: AsyncSession) -> tuple[str, str |
 async def get_cameras(db: AsyncSession = Depends(get_db)):
     """The single monitored CCTV camera, served directly."""
     query = (
-        select(
-            Camera,
-            text("ST_AsGeoJSON(cameras.location)::json as geojson")
-        )
+        select(Camera, text("ST_AsGeoJSON(cameras.location)::json as geojson"))
         .where(Camera.is_active == True)
         .where(Camera.camera_id.in_(_live_cam_ids()))
     )
     result = await db.execute(query.order_by(Camera.created_at))
     rows = result.all()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     features = []
     for camera, geojson in rows:
@@ -142,7 +144,7 @@ async def get_cameras(db: AsyncSession = Depends(get_db)):
         features.append(
             CameraFeature(
                 geometry=GeoJSONPoint(coordinates=coords),
-                properties=_camera_properties(camera, now)
+                properties=_camera_properties(camera, now),
             )
         )
 
@@ -160,17 +162,26 @@ async def get_live_playlist(camera_id: str, db: AsyncSession = Depends(get_db)):
             resp = await _get_http_client().get(stream_url, headers=headers)
     except httpx.HTTPError:
         metrics.VIDEO_ERRORS.labels("hls", "playlist_error").inc()
-        raise HTTPException(status_code=503, detail=f"Upstream stream unavailable for '{camera_id}'.")
+        raise HTTPException(
+            status_code=503, detail=f"Upstream stream unavailable for '{camera_id}'."
+        )
     if resp.status_code != 200 or not resp.text:
         metrics.VIDEO_ERRORS.labels("hls", "playlist_status").inc()
-        raise HTTPException(status_code=503, detail=f"Upstream stream unavailable for '{camera_id}'.")
+        raise HTTPException(
+            status_code=503, detail=f"Upstream stream unavailable for '{camera_id}'."
+        )
     body = _rewrite_playlist(resp.text, camera_id)
-    return Response(content=body, media_type="application/vnd.apple.mpegurl",
-                    headers={"Cache-Control": "no-cache"})
+    return Response(
+        content=body,
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @router.get("/{camera_id}/live/{filename}")
-async def get_live_segment(camera_id: str, filename: str, db: AsyncSession = Depends(get_db)):
+async def get_live_segment(
+    camera_id: str, filename: str, db: AsyncSession = Depends(get_db)
+):
     """Proxied HLS segment/chunklist with Referer injection.
 
     Media segments stream chunk-by-chunk (first bytes flow immediately)
@@ -191,22 +202,33 @@ async def get_live_segment(camera_id: str, filename: str, db: AsyncSession = Dep
                 resp = await _get_http_client().get(upstream, headers=headers)
         except httpx.HTTPError:
             metrics.VIDEO_ERRORS.labels("hls", "playlist_error").inc()
-            raise HTTPException(status_code=503, detail=f"Upstream segment unavailable for '{camera_id}'.")
+            raise HTTPException(
+                status_code=503,
+                detail=f"Upstream segment unavailable for '{camera_id}'.",
+            )
         if resp.status_code != 200:
             metrics.VIDEO_ERRORS.labels("hls", "playlist_status").inc()
-            raise HTTPException(status_code=resp.status_code if resp.status_code in (403, 404) else 503,
-                                detail="Upstream segment unavailable.")
+            raise HTTPException(
+                status_code=resp.status_code if resp.status_code in (403, 404) else 503,
+                detail="Upstream segment unavailable.",
+            )
         body = _rewrite_playlist(resp.text, camera_id)
-        return Response(content=body, media_type=media_type,
-                        headers={"Cache-Control": "no-cache"})
+        return Response(
+            content=body, media_type=media_type, headers={"Cache-Control": "no-cache"}
+        )
 
     async def _stream_upstream():
         metrics.STREAMS.labels("hls").inc()
         try:
-            async with _get_http_client().stream("GET", upstream, headers=headers) as resp:
+            async with _get_http_client().stream(
+                "GET", upstream, headers=headers
+            ) as resp:
                 if resp.status_code != 200:
                     metrics.VIDEO_ERRORS.labels("hls", "upstream_status").inc()
-                    logger.warning("video_upstream_status", extra={"camera_id": camera_id, "status": resp.status_code})
+                    logger.warning(
+                        "video_upstream_status",
+                        extra={"camera_id": camera_id, "status": resp.status_code},
+                    )
                     return
                 async for chunk in resp.aiter_bytes(64 * 1024):
                     metrics.VIDEO_BYTES.labels("hls").inc(len(chunk))
@@ -218,8 +240,11 @@ async def get_live_segment(camera_id: str, filename: str, db: AsyncSession = Dep
         finally:
             metrics.STREAMS.labels("hls").dec()
 
-    return StreamingResponse(_stream_upstream(), media_type=media_type,
-                             headers={"Cache-Control": "max-age=2"})
+    return StreamingResponse(
+        _stream_upstream(),
+        media_type=media_type,
+        headers={"Cache-Control": "max-age=2"},
+    )
 
 
 @router.get("/{camera_id}/tracked.mjpg")
@@ -257,14 +282,24 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
                 if client is not None:
                     try:
                         with metrics.REDIS_TIME.time():
-                            payload, published_at = await asyncio.to_thread(
-                                client.mget, [f"tracks:snapshot:{camera_id}",
-                                              f"tracks:snapshot:{camera_id}:published_at"]
+                            payload, published_at = cast(
+                                "list[bytes | None]",
+                                await asyncio.to_thread(
+                                    client.mget,
+                                    [
+                                        f"tracks:snapshot:{camera_id}",
+                                        f"tracks:snapshot:{camera_id}:published_at",
+                                    ],
+                                ),
                             )
                     except Exception:
                         metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
                         if time.monotonic() - last_warning >= 30:
-                            logger.warning("video_redis_unavailable", extra={"camera_id": camera_id}, exc_info=True)
+                            logger.warning(
+                                "video_redis_unavailable",
+                                extra={"camera_id": camera_id},
+                                exc_info=True,
+                            )
                             last_warning = time.monotonic()
                         await asyncio.sleep(interval)
                         continue
@@ -272,7 +307,11 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
                     payload, published_at = live_hub.get_snapshot(camera_id)
                 if payload is None:
                     metrics.VIDEO_MISSING.inc()
-                if payload is not None and published_at is not None and published_at != last_payload:
+                if (
+                    payload is not None
+                    and published_at is not None
+                    and published_at != last_payload
+                ):
                     last_payload = published_at
                     if first:
                         metrics.VIDEO_FIRST.observe(time.monotonic() - started)
@@ -284,13 +323,14 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
                         b"Content-Type: image/jpeg\r\n"
                         b"Content-Length: " + str(len(payload)).encode() + b"\r\n"
                         b"X-Frame-Id: " + published_at + b"\r\n"
-                        b"X-Frame-Age-Ms: " + str(max(0, int((time.time() - float(published_at)) * 1000))).encode() + b"\r\n"
+                        b"X-Frame-Age-Ms: "
+                        + str(
+                            max(0, int((time.time() - float(published_at)) * 1000))
+                        ).encode()
+                        + b"\r\n"
                         b"\r\n" + payload + b"\r\n"
                     )
                 await asyncio.sleep(interval)
-        except asyncio.CancelledError:
-            # Browser disconnected; tracker keeps running untouched.
-            raise
         finally:
             metrics.STREAMS.labels("mjpeg").dec()
             if client is not None:
@@ -311,15 +351,13 @@ async def get_camera(camera_id: str, db: AsyncSession = Depends(get_db)):
     """
     Returns a single camera by its slug (camera_id).
     """
-    result = await db.execute(
-        select(Camera).where(Camera.camera_id == camera_id)
-    )
+    result = await db.execute(select(Camera).where(Camera.camera_id == camera_id))
     camera = result.scalar_one_or_none()
 
     if camera is None:
         raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not found.")
 
-    return _camera_properties(camera, datetime.now(timezone.utc))
+    return _camera_properties(camera, datetime.now(UTC))
 
 
 @router.get("/{camera_id}/snapshot")
@@ -335,10 +373,10 @@ async def get_camera_snapshot(camera_id: str, db: AsyncSession = Depends(get_db)
         try:
             payload = client.get(f"tracks:snapshot:{camera_id}")
             if payload is not None:
-                return Response(content=bytes(payload), media_type="image/jpeg")
+                return Response(content=bytes(payload), media_type="image/jpeg")  # ty: ignore[invalid-argument-type]
             cached = client.get(f"snapshot:ondemand:{camera_id}")
             if cached is not None:
-                return Response(content=bytes(cached), media_type="image/jpeg")
+                return Response(content=bytes(cached), media_type="image/jpeg")  # ty: ignore[invalid-argument-type]
         finally:
             try:
                 client.close()
@@ -350,7 +388,9 @@ async def get_camera_snapshot(camera_id: str, db: AsyncSession = Depends(get_db)
         raise HTTPException(status_code=503, detail="Snapshot store unavailable.")
 
     if not _is_live_cam(camera_id):
-        raise HTTPException(status_code=404, detail=f"No tracking snapshot for '{camera_id}'.")
+        raise HTTPException(
+            status_code=404, detail=f"No tracking snapshot for '{camera_id}'."
+        )
 
     result = await db.execute(select(Camera).where(Camera.camera_id == camera_id))
     camera = result.scalar_one_or_none()
@@ -359,11 +399,17 @@ async def get_camera_snapshot(camera_id: str, db: AsyncSession = Depends(get_db)
 
     jpeg = await _capture_ondemand_jpeg(camera.stream_url, camera.referer)
     if jpeg is None:
-        raise HTTPException(status_code=503, detail=f"Snapshot capture failed for '{camera_id}'.")
+        raise HTTPException(
+            status_code=503, detail=f"Snapshot capture failed for '{camera_id}'."
+        )
     try:
-        cache_client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=5)
+        cache_client = redis.Redis.from_url(
+            settings.REDIS_URL, socket_connect_timeout=5
+        )
         try:
-            cache_client.setex(f"snapshot:ondemand:{camera_id}", ONDEMAND_SNAPSHOT_TTL_SECONDS, jpeg)
+            cache_client.setex(
+                f"snapshot:ondemand:{camera_id}", ONDEMAND_SNAPSHOT_TTL_SECONDS, jpeg
+            )
         finally:
             try:
                 cache_client.close()
@@ -378,16 +424,38 @@ async def _capture_ondemand_jpeg(stream_url: str, referer: str | None) -> bytes 
     """Single ffmpeg frame as mjpeg bytes (keeps API image free of OpenCV)."""
     timeout = int(settings.FRAME_FFMPEG_TIMEOUT_SECONDS)
     command = [
-        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-        "-rw_timeout", str(timeout * 1_000_000),
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-rw_timeout",
+        str(timeout * 1_000_000),
     ]
     if referer:
         command.extend(["-headers", f"Referer: {referer}\r\n"])
-    command.extend(["-i", stream_url, "-frames:v", "1",
-                    "-f", "image2", "-vcodec", "mjpeg", "-q:v", "3", "-"])
+    command.extend(
+        [
+            "-i",
+            stream_url,
+            "-frames:v",
+            "1",
+            "-f",
+            "image2",
+            "-vcodec",
+            "mjpeg",
+            "-q:v",
+            "3",
+            "-",
+        ]
+    )
     try:
         completed = await asyncio.to_thread(
-            subprocess.run, command, capture_output=True, timeout=timeout, check=False,
+            subprocess.run,
+            command,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
         )
     except Exception:
         return None
@@ -395,7 +463,7 @@ async def _capture_ondemand_jpeg(stream_url: str, referer: str | None) -> bytes 
         return None
     if len(completed.stdout) > int(settings.INFERENCE_FRAME_MAX_BYTES):
         return None
-    return bytes(completed.stdout)
+    return bytes(completed.stdout)  # ty: ignore[invalid-argument-type]
 
 
 @router.get("/{camera_id}/tracks")
@@ -404,7 +472,9 @@ async def get_camera_tracks(camera_id: str):
     from cv.rois import resolve, to_normalized
 
     if resolve(camera_id) is None:
-        raise HTTPException(status_code=404, detail=f"No ROI configured for '{camera_id}'.")
+        raise HTTPException(
+            status_code=404, detail=f"No ROI configured for '{camera_id}'."
+        )
     return {"camera_id": camera_id, "roi": to_normalized(camera_id)}
 
 

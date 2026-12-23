@@ -5,16 +5,15 @@ Revises: b9e10c4d2a7f
 Create Date: 2026-08-21 00:00:00.000000
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "c11a4e9f7b2d"
-down_revision: Union[str, None] = "b9e10c4d2a7f"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "b9e10c4d2a7f"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -27,7 +26,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "cameras",
-        sa.Column("status", sa.String(length=16), server_default="active", nullable=False),
+        sa.Column(
+            "status", sa.String(length=16), server_default="active", nullable=False
+        ),
     )
     op.create_index("ix_cameras_status", "cameras", ["status"], unique=False)
 

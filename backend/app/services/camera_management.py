@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import select
 
@@ -21,9 +21,11 @@ def get_active_camera_source(camera_id: str) -> CameraSource | None:
     """Return the active camera source needed by processing workers."""
 
     with get_sync_db() as db:
-        camera = db.execute(
-            select(Camera).where(Camera.camera_id == camera_id)
-        ).scalars().first()
+        camera = (
+            db.execute(select(Camera).where(Camera.camera_id == camera_id))
+            .scalars()
+            .first()
+        )
 
         if camera is None or not camera.is_active:
             return None

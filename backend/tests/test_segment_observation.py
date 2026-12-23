@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -13,7 +13,7 @@ def _observation(**overrides):
         "camera_id": "camera-a",
         "road_segment_id": "segment-1",
         "lane_or_stream_id": "northbound",
-        "captured_at": datetime(2026, 9, 3, 10, tzinfo=timezone.utc),
+        "captured_at": datetime(2026, 9, 3, 10, tzinfo=UTC),
         "observation_duration_seconds": 60,
         "raw_detected_count": {"motorcycle": 4, "car": 2},
     }
@@ -32,7 +32,9 @@ def test_observation_normalizes_all_canonical_categories():
 
 
 def test_observation_preserves_source_and_count_semantics():
-    observation = _observation(vehicle_count_semantics=VehicleCountSemantics.SNAPSHOT_OCCUPANCY)
+    observation = _observation(
+        vehicle_count_semantics=VehicleCountSemantics.SNAPSHOT_OCCUPANCY
+    )
     payload = observation.to_payload()
     assert payload["road_segment_id"] == "segment-1"
     assert payload["lane_or_stream_id"] == "northbound"

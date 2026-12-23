@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
-from types import SimpleNamespace
 import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -26,12 +26,14 @@ def test_rewrite_playlist_points_segments_at_proxy():
         "#EXTM3U\n"
         "#EXT-X-STREAM-INF:BANDWIDTH=800000\n"
         "chunklist.m3u8\n"
-        "#EXT-X-KEY:METHOD=AES-128,URI=\"key.key\"\n"
+        '#EXT-X-KEY:METHOD=AES-128,URI="key.key"\n'
     )
     body = cameras._rewrite_playlist(upstream, "atcs_balaikota_timur")
     assert "/api/cameras/atcs_balaikota_timur/live/chunklist.m3u8" in body
     assert 'URI="/api/cameras/atcs_balaikota_timur/live/key.key"' in body
-    assert "chunklist.m3u8\n" not in body.replace("/api/cameras/atcs_balaikota_timur/live/chunklist.m3u8", "")
+    assert "chunklist.m3u8\n" not in body.replace(
+        "/api/cameras/atcs_balaikota_timur/live/chunklist.m3u8", ""
+    )
 
 
 def test_rewrite_playlist_rewrites_media_segments():
@@ -69,12 +71,20 @@ class _CameraDB:
 @pytest.mark.asyncio
 async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
     monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
-    moment = datetime(2026, 9, 10, 0, 0, tzinfo=timezone.utc)
+    moment = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
     camera = SimpleNamespace(
-        id=uuid.uuid4(), name="Simpang Balaikota View Timur",
-        camera_id="atcs_balaikota_timur", stream_url="https://up.example/live.m3u8",
-        is_active=True, data_source="LIVE", status="active", failure_count=0,
-        last_sample_at=moment, last_success_at=moment, last_error_at=None, created_at=moment,
+        id=uuid.uuid4(),
+        name="Simpang Balaikota View Timur",
+        camera_id="atcs_balaikota_timur",
+        stream_url="https://up.example/live.m3u8",
+        is_active=True,
+        data_source="LIVE",
+        status="active",
+        failure_count=0,
+        last_sample_at=moment,
+        last_success_at=moment,
+        last_error_at=None,
+        created_at=moment,
     )
     db = _CameraDB([(camera, {"coordinates": [110.37, -7.79]})])
 
@@ -82,5 +92,9 @@ async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
 
     assert len(collection.features) == 1
     assert collection.features[0].properties.camera_id == "atcs_balaikota_timur"
-    sql = str(db.statements[0].compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    sql = str(
+        db.statements[0].compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
     assert "'atcs_balaikota_timur'" in sql

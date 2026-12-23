@@ -19,4 +19,4 @@ services:
     command:
       - sh
       - -c
-      - npm run build && npm run start -- --hostname 0.0.0.0
+      - bun run build && bun run start --hostname 0.0.0.0

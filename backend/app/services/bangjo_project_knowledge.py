@@ -7,7 +7,7 @@ factual; numbers that change belong in a context builder, not here.
 """
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 PROJECT_KNOWLEDGE: dict[str, str] = {
     "tentang": (
@@ -50,29 +50,43 @@ PROJECT_KNOWLEDGE: dict[str, str] = {
 _META_KEYWORDS: list[tuple[str, str]] = [
     (
         "tentang",
-        r"\b(apa itu|apakah itu|apa sih|what is|what's)\b.*\b"
-        r"(ecotraffic|eco ?traffic|aplikasi|dasbor|dashboard|proyek|project|webgis|situs|sistem)\b",
+        (
+            r"\b(apa itu|apakah itu|apa sih|what is|what's)\b.*\b"
+            r"(ecotraffic|eco ?traffic|aplikasi|dasbor|dashboard|proyek|project|webgis|situs|sistem)\b"
+        ),
     ),
     ("tentang", r"\beco ?traffic\b"),
     (
         "live_histori",
-        r"\b(apa bedanya|bedanya|beda|perbedaan|difference)\b.*\b"
-        r"(live|histori|historis|riwayat|replay|real ?time|mode)\b",
+        (
+            r"\b(apa bedanya|bedanya|beda|perbedaan|difference)\b.*\b"
+            r"(live|histori|historis|riwayat|replay|real ?time|mode)\b"
+        ),
     ),
     ("live_histori", r"\b(mode|data)\s+(live|histori|historis|replay)\b"),
     (
         "emisi",
-        r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus|how)\b"
-        r".*\b(emisi|emission|polutan|pollutant|kg ?/ ?jam|gram per jam)\b",
+        (
+            r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus|how)\b"
+            r".*\b(emisi|emission|polutan|pollutant|kg ?/ ?jam|gram per jam)\b"
+        ),
     ),
     (
         "kendaraan",
-        r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus)\b"
-        r".*\b(vkt|volume|arus|kendaraan|vehicle|flow)\b",
+        (
+            r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus)\b"
+            r".*\b(vkt|volume|arus|kendaraan|vehicle|flow)\b"
+        ),
     ),
-    ("sumber_data", r"\b(data|datanya)\b.*\b(dari mana|dari|bersumber|sumber|source|asal)\b"),
+    (
+        "sumber_data",
+        r"\b(data|datanya)\b.*\b(dari mana|dari|bersumber|sumber|source|asal)\b",
+    ),
     ("sumber_data", r"\b(sumber|source)\b.*\b(data)\b"),
-    ("sumber_data", r"\b(data)\b.*\b(fresh|stale|basi|kadaluarsa|terbaru|update|perkiraan)\b"),
+    (
+        "sumber_data",
+        r"\b(data)\b.*\b(fresh|stale|basi|kadaluarsa|terbaru|update|perkiraan)\b",
+    ),
     (
         "kemampuan",
         r"\b(kamu|anda|bang ?jo)\b.*\b(bisa apa|bisa apa saja|kemampuan|capabilities|ngapain)\b",
@@ -99,11 +113,15 @@ def build_meta_context(text: str) -> dict:
     Returns every slice matched by the question; a project-shaped question with
     no specific match gets the default slices. No DB access, no LLM call.
     """
-    topics = list(dict.fromkeys(topic for topic, pattern in _META_PATTERNS if pattern.search(text or "")))
+    topics = list(
+        dict.fromkeys(
+            topic for topic, pattern in _META_PATTERNS if pattern.search(text or "")
+        )
+    )
     if not topics:
         topics = list(_FALLBACK_TOPICS)
     return {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "scope": "meta",
         "topik": topics,
         "pengetahuan": {topic: PROJECT_KNOWLEDGE[topic] for topic in topics},

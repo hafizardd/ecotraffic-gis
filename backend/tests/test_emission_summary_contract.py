@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -47,13 +47,19 @@ class _SummaryDB:
 
 @pytest.mark.asyncio
 async def test_summary_is_the_single_active_camera_latest_aggregate():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     aggregate = SimpleNamespace(
-        period_end=now, car=4, motorcycle=2, bus=1, truck=1,
+        period_end=now,
+        car=4,
+        motorcycle=2,
+        bus=1,
+        truck=1,
         **{field: 10.0 for field in EMISSION_RATE_FIELDS},
     )
 
-    response = await emissions.get_emissions_summary(_SummaryDB(uuid.uuid4(), aggregate))
+    response = await emissions.get_emissions_summary(
+        _SummaryDB(uuid.uuid4(), aggregate)
+    )
 
     assert response.total_cameras_active == 1
     assert response.active_cameras == 1

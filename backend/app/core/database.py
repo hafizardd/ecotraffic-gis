@@ -1,16 +1,14 @@
-from collections.abc import AsyncGenerator
 import os
+from collections.abc import AsyncGenerator
+from contextlib import contextmanager
 
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.observability.database import instrument_engine
-
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session as SyncSession
-from contextlib import contextmanager
 
 # ------------------------------------------------------------------
 # Base - all models inherit from this.
@@ -18,8 +16,10 @@ from contextlib import contextmanager
 # triggering engine creation.
 # ------------------------------------------------------------------
 
+
 class Base(DeclarativeBase):
     pass
+
 
 # ------------------------------------------------------------------
 # Get Synchronous engine and session for Alembic migrations
@@ -64,6 +64,7 @@ def get_sync_db():
         raise
     finally:
         session.close()
+
 
 # ------------------------------------------------------------------
 # Lazy engine + session factory.
@@ -116,6 +117,7 @@ def get_session_factory():
 # ------------------------------------------------------------------
 # FastAPI dependency - yields a session per request, always closes it
 # ------------------------------------------------------------------
+
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     factory = get_session_factory()

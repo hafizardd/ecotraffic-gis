@@ -48,16 +48,17 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
    ```
 3. Push the contents of `backend/` to the Space repo, with:
    - `hf_app.py` and `packages.txt` at the Space root
-   - `requirements.txt` containing both `backend/requirements.txt` and `backend/requirements.cv.txt` (or copy `requirements.hf.txt` content into `requirements.txt` and keep `requirements.cv.txt` alongside it)
+   - `requirements.txt` generated from `backend/uv.lock` (the export command is in `.github/workflows/sync-hf-space.yml`)
    - `yolo/best30.pt` tracked via Git LFS (`git lfs track "*.pt"`)
 
    After the first push, `.github/workflows/sync-hf-space.yml` keeps the Space in
    sync: every push to `main` that touches `backend/` mirrors it into the Space
    (weights, tests and secrets excluded) and overlays the Space-specific
-   `README.md` and `requirements.txt` from `deploy/hf-space/`. Add the repository
+   `README.md` from `deploy/hf-space/` plus a `requirements.txt` exported from
+   `backend/uv.lock`. Add the repository
    secret `HF_TOKEN` (a Hugging Face token with write access) under GitHub →
-   Settings → Secrets and variables → Actions. When you add a backend
-   dependency, add it to `deploy/hf-space/requirements.txt` as well. The Space
+   Settings → Secrets and variables → Actions. When you change
+   `sdk_version` there, change the `gradio` pin in `backend/pyproject.toml` too. The Space
    never runs database migrations: apply them to Supabase yourself.
 4. In **Space → Settings → Variables and secrets**, add:
    - **Secrets:**
@@ -91,5 +92,6 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
    - `NEXT_PUBLIC_API_URL` = `https://<your-hf-user>-<your-space>.hf.space` *(no trailing slash)*
    - `NEXT_PUBLIC_WS_URL` = `wss://<your-hf-user>-<your-space>.hf.space` *(optional — derived automatically from `NEXT_PUBLIC_API_URL`)*
    - `STATIC_EXPORT` = `true`
+   - `BUN_VERSION` = `1.5.0`
 2. Trigger a redeploy so the static bundle embeds your Hugging Face Spaces backend URL.
 3. Open `https://<your-frontend>.workers.dev/` — it automatically focuses on `Simpang Balaikota View Timur` (`atcs_balaikota_timur`) with live YOLO bounding boxes, track IDs, real-time WebSocket emissions, analytics, and BangJo AI.

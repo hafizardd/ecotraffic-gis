@@ -1,9 +1,12 @@
 import asyncio
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 
-from app.services.emission_aggregation import EmissionObservation, EmissionWindowAggregator
 from app.services.data_freshness import FreshnessPolicy
+from app.services.emission_aggregation import (
+    EmissionObservation,
+    EmissionWindowAggregator,
+)
 from app.services.latest_emission_state import (
     AsyncLatestEmissionStateStore,
     LatestEmissionStateStore,
@@ -31,7 +34,7 @@ def _aggregate():
         camera_id="camera-1",
         camera_database_id="database-camera-1",
         job_id="job-1",
-        captured_at=datetime(2026, 8, 21, 12, 0, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 8, 21, 12, 0, tzinfo=UTC),
         vehicle_counts={"car": 4, "motorcycle": 2, "bus": 1, "truck": 0},
         frame_acquisition_latency_s=1,
         queue_wait_s=2,
@@ -91,7 +94,7 @@ def test_async_latest_state_store_reads_all_cameras_in_one_mget_and_skips_bad_da
 
 def test_async_latest_state_recalculates_freshness_when_cache_is_read():
     redis_client = FakeRedis()
-    now = datetime(2026, 8, 21, 12, 2, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 21, 12, 2, tzinfo=UTC)
     redis_client.values = {
         "emission:camera:camera-1": json.dumps(
             {"camera_id": "camera-1", "captured_at": "2026-08-21T12:00:00+00:00"}

@@ -1,13 +1,22 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from app.services.segment_aggregation import SegmentAggregationError, aggregate_segment_observations
-from app.services.segment_observation import SegmentTrafficObservation, VehicleCountSemantics
+from app.services.segment_aggregation import (
+    aggregate_segment_observations,
+)
+from app.services.segment_observation import (
+    SegmentTrafficObservation,
+    VehicleCountSemantics,
+)
+
+BASE = datetime(2026, 9, 3, 10, tzinfo=UTC)
 
 
-BASE = datetime(2026, 9, 3, 10, tzinfo=timezone.utc)
-
-
-def observation(camera="camera-a", stream="northbound", duration=60, semantics=VehicleCountSemantics.INTERVAL_COUNT):
+def observation(
+    camera="camera-a",
+    stream="northbound",
+    duration=60,
+    semantics=VehicleCountSemantics.INTERVAL_COUNT,
+):
     return SegmentTrafficObservation(
         camera_id=camera,
         road_segment_id="segment-1",
@@ -21,10 +30,13 @@ def observation(camera="camera-a", stream="northbound", duration=60, semantics=V
 
 def test_measured_durations_are_normalized_per_stream():
     result = aggregate_segment_observations(
-            [observation(duration=60), observation(camera="camera-b", stream="southbound", duration=30)],
-            period_start=BASE,
-            period_end=BASE + timedelta(minutes=1),
-        )
+        [
+            observation(duration=60),
+            observation(camera="camera-b", stream="southbound", duration=30),
+        ],
+        period_start=BASE,
+        period_end=BASE + timedelta(minutes=1),
+    )
     assert result.volume_per_hour["motorcycle"] == 180
     assert result.stream_durations_seconds == {"northbound": 60, "southbound": 30}
 
@@ -35,7 +47,7 @@ def test_snapshot_occupancy_is_averaged_before_hourly_conversion():
             observation(semantics=VehicleCountSemantics.SNAPSHOT_OCCUPANCY),
             observation(semantics=VehicleCountSemantics.SNAPSHOT_OCCUPANCY),
         ],
-period_start=BASE,
+        period_start=BASE,
         period_end=BASE + timedelta(minutes=1),
     )
     assert result.raw_counts["motorcycle"] == 1

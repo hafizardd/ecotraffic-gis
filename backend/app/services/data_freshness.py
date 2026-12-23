@@ -1,7 +1,7 @@
 """Classify the age of camera emission data without changing health state."""
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -76,13 +76,16 @@ def add_freshness(
     now: datetime,
     policy: FreshnessPolicy,
 ) -> dict[str, Any]:
-    return {**payload, **classify_freshness(observed_at, now=now, policy=policy).to_payload()}
+    return {
+        **payload,
+        **classify_freshness(observed_at, now=now, policy=policy).to_payload(),
+    }
 
 
 def parse_observed_at(value: str | None) -> datetime | None:
     if value is None:
         return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("observed timestamp must be timezone-aware")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)

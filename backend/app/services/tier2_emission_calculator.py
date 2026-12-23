@@ -1,9 +1,14 @@
 """Proposal Tier-2 segment emission calculation in grams per hour."""
 
-from collections.abc import Mapping
 import math
+from collections.abc import Mapping
 
-from cv.proposal_emission_factors import EMISSION_FACTORS, POLLUTANTS, VEHICLE_CATEGORIES, validate_emission_factors
+from cv.proposal_emission_factors import (
+    EMISSION_FACTORS,
+    POLLUTANTS,
+    VEHICLE_CATEGORIES,
+    validate_emission_factors,
+)
 
 
 def calculate_tier2_emissions(

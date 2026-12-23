@@ -5,10 +5,10 @@ The system monitors one camera (``atcs_balaikota_timur``) and one road segment
 ``None`` - nothing is fabricated.
 """
 
-from collections import defaultdict
-from datetime import datetime, timedelta, timezone
 import json
 import logging
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,7 +35,11 @@ def _iso(value: datetime | None) -> str | None:
 
 def _emissions_kg_h(totals: dict | None) -> dict:
     return {
-        pollutant.lower(): (totals[pollutant] / 1000 if totals and totals.get(pollutant) is not None else None)
+        pollutant.lower(): (
+            totals[pollutant] / 1000
+            if totals and totals.get(pollutant) is not None
+            else None
+        )
         for pollutant in POLLUTANTS
     }
 
@@ -67,50 +71,76 @@ async def _camera_context(db: AsyncSession, now: datetime) -> dict | None:
         camera.last_success_at, now=now, policy=FreshnessPolicy.from_settings(settings)
     )
     return {
-        "camera_id": camera.camera_id, "name": camera.name, "status": camera.status,
-        "is_active": camera.is_active, "last_success_at": _iso(camera.last_success_at),
+        "camera_id": camera.camera_id,
+        "name": camera.name,
+        "status": camera.status,
+        "is_active": camera.is_active,
+        "last_success_at": _iso(camera.last_success_at),
         "last_error_at": _iso(camera.last_error_at),
-        "freshness_status": freshness.status.value, "data_age_seconds": freshness.age_seconds,
+        "freshness_status": freshness.status.value,
+        "data_age_seconds": freshness.age_seconds,
     }
 
 
-async def _hourly_series(db: AsyncSession, segment_db_id, anchor: datetime | None) -> list[dict]:
+async def _hourly_series(
+    db: AsyncSession, segment_db_id, anchor: datetime | None
+) -> list[dict]:
     """Available facts for the segment within the last 24h, oldest first."""
-    start = (anchor or datetime.now(timezone.utc)) - timedelta(hours=SERIES_WINDOW_HOURS - 1)
+    start = (anchor or datetime.now(UTC)) - timedelta(hours=SERIES_WINDOW_HOURS - 1)
     rows = (
-        await db.execute(
-            select(SegmentEmission)
-            .where(
-                SegmentEmission.road_segment_id == segment_db_id,
-                SegmentEmission.period_start >= start,
-                source_mode_expression().notin_(["SYNTHETIC"]),
+        (
+            await db.execute(
+                select(SegmentEmission)
+                .where(
+                    SegmentEmission.road_segment_id == segment_db_id,
+                    SegmentEmission.period_start >= start,
+                    source_mode_expression().notin_(["SYNTHETIC"]),
+                )
+                .order_by(SegmentEmission.period_start)
             )
-            .order_by(SegmentEmission.period_start)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [_hourly_point(emission) for emission in rows]
 
 
 async def _history_summary(db: AsyncSession, segment_db_id) -> dict | None:
     """Mean volume, VKT and pollutant rates over every stored fact for the segment."""
     row = (
-        await db.execute(
-            select(
-                func.count().label("sample_count"),
-                func.min(SegmentEmission.period_start).label("first_observed_at"),
-                func.max(SegmentEmission.period_end).label("last_observed_at"),
-                *[func.avg(cast(SegmentEmission.volume_per_hour[key].astext, Float)).label(f"{key}_veh_h")
-                  for key in VEHICLE_KEYS],
-                *[func.avg(cast(SegmentEmission.vkt_km_h[key].astext, Float)).label(f"{key}_vkt")
-                  for key in VEHICLE_KEYS],
-                *[func.avg(rate(SegmentEmission.pollutant_totals_g_h, pollutant)).label(pollutant.lower())
-                  for pollutant in POLLUTANTS],
-            ).where(
-                SegmentEmission.road_segment_id == segment_db_id,
-                source_mode_expression().notin_(["SYNTHETIC"]),
+        (
+            await db.execute(
+                select(
+                    func.count().label("sample_count"),
+                    func.min(SegmentEmission.period_start).label("first_observed_at"),
+                    func.max(SegmentEmission.period_end).label("last_observed_at"),
+                    *[
+                        func.avg(
+                            cast(SegmentEmission.volume_per_hour[key].astext, Float)
+                        ).label(f"{key}_veh_h")
+                        for key in VEHICLE_KEYS
+                    ],
+                    *[
+                        func.avg(
+                            cast(SegmentEmission.vkt_km_h[key].astext, Float)
+                        ).label(f"{key}_vkt")
+                        for key in VEHICLE_KEYS
+                    ],
+                    *[
+                        func.avg(
+                            rate(SegmentEmission.pollutant_totals_g_h, pollutant)
+                        ).label(pollutant.lower())
+                        for pollutant in POLLUTANTS
+                    ],
+                ).where(
+                    SegmentEmission.road_segment_id == segment_db_id,
+                    source_mode_expression().notin_(["SYNTHETIC"]),
+                )
             )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     if not row["sample_count"]:
         return None
     return {
@@ -119,7 +149,9 @@ async def _history_summary(db: AsyncSession, segment_db_id) -> dict | None:
         "last_observed_at": _iso(row["last_observed_at"]),
         "avg_volume_per_hour": {key: row[f"{key}_veh_h"] for key in VEHICLE_KEYS},
         "avg_vkt_km_h": {key: row[f"{key}_vkt"] for key in VEHICLE_KEYS},
-        "avg_emissions_kg_h": {pollutant.lower(): row[pollutant.lower()] for pollutant in POLLUTANTS},
+        "avg_emissions_kg_h": {
+            pollutant.lower(): row[pollutant.lower()] for pollutant in POLLUTANTS
+        },
     }
 
 
@@ -132,9 +164,12 @@ async def live_camera_now() -> dict | None:
     try:
         if settings.REDIS_URL:
             import redis.asyncio as aioredis
+
             from app.services.latest_emission_state import LatestEmissionStateStore
 
-            client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1)
+            client = aioredis.from_url(
+                settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1
+            )
             try:
                 raw = await client.get(LatestEmissionStateStore.key_for(camera_id))
             finally:
@@ -153,14 +188,18 @@ async def live_camera_now() -> dict | None:
     return {
         "observed_at": state.get("captured_at") or state.get("timestamp"),
         "vehicles_in_view": state.get("occupancy"),
-        "instant_co2_kg_h": instant.get("total_co2_kg_per_hr") if isinstance(instant, dict) else None,
+        "instant_co2_kg_h": instant.get("total_co2_kg_per_hr")
+        if isinstance(instant, dict)
+        else None,
         "catatan": "kendaraan yang sedang terlihat di area pantau kamera saat ini, bukan arus per jam",
     }
 
 
 async def _today_counts(db: AsyncSession, segment_db_id, now: datetime) -> dict | None:
     """Vehicles that actually crossed the monitored area today (WIB), per type and hour."""
-    midnight_wib = now.astimezone(WIB).replace(hour=0, minute=0, second=0, microsecond=0)
+    midnight_wib = now.astimezone(WIB).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     rows = (
         await db.execute(
             select(
@@ -169,8 +208,10 @@ async def _today_counts(db: AsyncSession, segment_db_id, now: datetime) -> dict 
                 SegmentTrafficObservationRecord.observation_duration_seconds,
             ).where(
                 SegmentTrafficObservationRecord.road_segment_id == segment_db_id,
-                SegmentTrafficObservationRecord.captured_at >= midnight_wib.astimezone(timezone.utc),
-                SegmentTrafficObservationRecord.vehicle_count_semantics == "interval_count",
+                SegmentTrafficObservationRecord.captured_at
+                >= midnight_wib.astimezone(UTC),
+                SegmentTrafficObservationRecord.vehicle_count_semantics
+                == "interval_count",
             )
         )
     ).all()
@@ -201,13 +242,17 @@ async def _today_counts(db: AsyncSession, segment_db_id, now: datetime) -> dict 
     }
 
 
-async def build_context(db: AsyncSession, road_segment_id: str = SEGMENT_ID) -> dict | None:
+async def build_context(
+    db: AsyncSession, road_segment_id: str = SEGMENT_ID
+) -> dict | None:
     segment = (
-        await db.execute(select(RoadSegment).where(RoadSegment.road_segment_id == road_segment_id))
+        await db.execute(
+            select(RoadSegment).where(RoadSegment.road_segment_id == road_segment_id)
+        )
     ).scalar_one_or_none()
     if segment is None:
         return None
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     display = await build_display_fact(db, road_segment_id)
     emission = display.emission if display else None
     segment_db_id = emission.road_segment_id if emission is not None else segment.id
@@ -215,7 +260,8 @@ async def build_context(db: AsyncSession, road_segment_id: str = SEGMENT_ID) -> 
         "generated_at": now.isoformat(),
         "camera": await _camera_context(db, now),
         "segment": {
-            "road_segment_id": segment.road_segment_id, "name": segment.name,
+            "road_segment_id": segment.road_segment_id,
+            "name": segment.name,
             "length_km": segment.length_km,
             "observed_at": _iso(emission.period_end) if emission else None,
             "data_status": display.data_status if display else "unavailable",
@@ -223,14 +269,20 @@ async def build_context(db: AsyncSession, road_segment_id: str = SEGMENT_ID) -> 
             "borrowed_from": display.borrowed_from if display else None,
             "is_static": bool(display and display.is_static),
             "is_interpolated": bool(display and display.is_interpolated),
-            "vehicle_count_semantics": emission.vehicle_count_semantics if emission else None,
-            "emissions_kg_h": _emissions_kg_h(emission.pollutant_totals_g_h if emission else None),
+            "vehicle_count_semantics": emission.vehicle_count_semantics
+            if emission
+            else None,
+            "emissions_kg_h": _emissions_kg_h(
+                emission.pollutant_totals_g_h if emission else None
+            ),
             "volume_per_hour": emission.volume_per_hour if emission else None,
             "vkt_km_h": emission.vkt_km_h if emission else None,
             "raw_counts": emission.raw_counts if emission else None,
             "history": await _history_summary(db, segment_db_id),
         },
-        "hourly_series": await _hourly_series(db, segment_db_id, emission.period_end if emission else None),
+        "hourly_series": await _hourly_series(
+            db, segment_db_id, emission.period_end if emission else None
+        ),
         "today": await _today_counts(db, segment.id, now),
         "live_now": await live_camera_now(),
     }
@@ -239,7 +291,7 @@ async def build_context(db: AsyncSession, road_segment_id: str = SEGMENT_ID) -> 
 async def build_overview_context(db: AsyncSession) -> dict:
     """Dataset summary for the one monitored camera and segment."""
     context = await build_context(db, SEGMENT_ID) or {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "camera": None,
         "segment": None,
         "hourly_series": [],
@@ -250,7 +302,11 @@ async def build_overview_context(db: AsyncSession) -> dict:
 def overview_payload(context: dict) -> dict:
     """Small, prompt-shaped view of :func:`build_overview_context`."""
     segment = context.get("segment") or {}
-    emissions = {key: value for key, value in (segment.get("emissions_kg_h") or {}).items() if value is not None}
+    emissions = {
+        key: value
+        for key, value in (segment.get("emissions_kg_h") or {}).items()
+        if value is not None
+    }
     history = segment.get("history") or {}
     return {
         "scope": "overview",
@@ -293,15 +349,24 @@ def verify_context_result(context: dict | None, scope: dict | None = None) -> st
     if kind == "meta":
         return VERIFY_OK
     if kind == "overview":
-        if (context.get("total_emisi_kg_h") is not None or context.get("jumlah_sampel_historis")
-                or context.get("hari_ini") or context.get("live_sekarang")):
+        if (
+            context.get("total_emisi_kg_h") is not None
+            or context.get("jumlah_sampel_historis")
+            or context.get("hari_ini")
+            or context.get("live_sekarang")
+        ):
             return VERIFY_OK
         return VERIFY_DEGENERATE
     if kind == "segment":
         segment = context.get("segment") or {}
-        if any(isinstance(value, (int, float)) and value for value in (segment.get("emissions_kg_h") or {}).values()):
+        if any(
+            isinstance(value, (int, float)) and value
+            for value in (segment.get("emissions_kg_h") or {}).values()
+        ):
             return VERIFY_OK
-        if context.get("hourly_series") or (segment.get("history") or {}).get("sample_count"):
+        if context.get("hourly_series") or (segment.get("history") or {}).get(
+            "sample_count"
+        ):
             return VERIFY_OK
         if context.get("today") or context.get("live_now"):
             return VERIFY_OK

@@ -13,7 +13,9 @@ def test_live_hub_snapshots_and_emissions_roundtrip():
     assert payload == b"jpeg-bytes"
     assert published_at == b"1234.5"
 
-    hub.set_latest_emission("atcs_balaikota_timur", {"camera_id": "atcs_balaikota_timur", "car": 4})
+    hub.set_latest_emission(
+        "atcs_balaikota_timur", {"camera_id": "atcs_balaikota_timur", "car": 4}
+    )
     found = hub.get_many_emissions(["atcs_balaikota_timur", "missing"])
     assert list(found.keys()) == ["atcs_balaikota_timur"]
     assert found["atcs_balaikota_timur"]["car"] == 4

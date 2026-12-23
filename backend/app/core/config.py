@@ -1,6 +1,7 @@
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     DATABASE_URL: str = ""
     DATABASE_URL_SYNC: str = ""
@@ -10,8 +11,12 @@ class Settings(BaseSettings):
 
     REDIS_URL: str = ""
 
-    DEPLOY_MODE: str = "full"  # "full" (Redis + workers) or "lite" (no Redis/workers, free hosting)
-    EMBEDDED_TRACKER: bool = False  # Run YOLO ByteTrack worker in-process (auto-enabled on HF Spaces)
+    DEPLOY_MODE: str = (
+        "full"  # "full" (Redis + workers) or "lite" (no Redis/workers, free hosting)
+    )
+    EMBEDDED_TRACKER: bool = (
+        False  # Run YOLO ByteTrack worker in-process (auto-enabled on HF Spaces)
+    )
     DEBUG: bool = False
     SECRET_KEY: str = "changeme"
     INTERNAL_API_SECRET: str = ""
@@ -121,13 +126,16 @@ class Settings(BaseSettings):
     @property
     def is_lite_mode(self) -> bool:
         import os
+
         return self.DEPLOY_MODE.strip().lower() == "lite" or bool(os.getenv("VERCEL"))
 
     @property
     def should_run_embedded_tracker(self) -> bool:
         import os
+
         if os.getenv("VERCEL"):
             return False
         return self.EMBEDDED_TRACKER or bool(os.getenv("SPACE_ID"))
+
 
 settings = Settings()

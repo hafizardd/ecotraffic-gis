@@ -1,44 +1,43 @@
 from collections.abc import Mapping
 
-
 # Fuel consumption g/km
 FUEL_CONSUMPTION: dict[str, float] = {
     "motorcycle": 35.0,
-    "car":        70.0,
-    "bus":        240.0,
-    "truck":      240.0,
+    "car": 70.0,
+    "bus": 240.0,
+    "truck": 240.0,
 }
 
 # CO Emission Factors g/kg
 CO_EMISSION_FACTORS: dict[str, float] = {
     "motorcycle": 497.7,
-    "car":        85.0,
-    "bus":        7.58,
-    "truck":      7.58,
+    "car": 85.0,
+    "bus": 7.58,
+    "truck": 7.58,
 }
 
 # NOx Emission Factors g/kg
 NOX_EMISSION_FACTORS: dict[str, float] = {
     "motorcycle": 6.64,
-    "car":        8.73,
-    "bus":        33.37,
-    "truck":      33.37,
+    "car": 8.73,
+    "bus": 33.37,
+    "truck": 33.37,
 }
 
 # TSP Emission Factors g/kg
 TSP_EMISSION_FACTORS: dict[str, float] = {
     "motorcycle": 2.2,
-    "car":        0.03,
-    "bus":        0.94,
-    "truck":      0.94,
+    "car": 0.03,
+    "bus": 0.94,
+    "truck": 0.94,
 }
 
 # HC Emission Factors g/kg
 HC_EMISSION_FACTORS: dict[str, float] = {
     "motorcycle": 131.4,
-    "car":        10.05,
-    "bus":        1.92,
-    "truck":      1.92,
+    "car": 10.05,
+    "bus": 1.92,
+    "truck": 1.92,
 }
 
 # SO₂, CO₂, CH₄, and N₂O emission factors g/kg fuel.
@@ -67,13 +66,15 @@ N2O_EMISSION_FACTORS: dict[str, float] = {
     "truck": 0.04,
 }
 
-DISTANCE = 1.0  # Assume each detected vehicle travels 1 km during the minute of observation
+DISTANCE = (
+    1.0  # Assume each detected vehicle travels 1 km during the minute of observation
+)
 
 # Calculate fuel consumption per vehicle type in Kg
 FUEL_CONSUMPTION_PER_VEHICLE = {
-    vehicle: FUEL_CONSUMPTION[vehicle] * DISTANCE / 1000
-    for vehicle in FUEL_CONSUMPTION
+    vehicle: FUEL_CONSUMPTION[vehicle] * DISTANCE / 1000 for vehicle in FUEL_CONSUMPTION
 }
+
 
 def calculate_emission(counts: Mapping[str, int | float]) -> dict:
     """
@@ -96,9 +97,10 @@ def calculate_emission(counts: Mapping[str, int | float]) -> dict:
         a per-vehicle breakdown.
     """
     breakdown = {}
-    totals = {pollutant: 0.0 for pollutant in (
-        "tsp", "nox", "so2", "hc", "co", "co2", "ch4", "n2o"
-    )}
+    totals = {
+        pollutant: 0.0
+        for pollutant in ("tsp", "nox", "so2", "hc", "co", "co2", "ch4", "n2o")
+    }
     factors = {
         "tsp": TSP_EMISSION_FACTORS,
         "nox": NOX_EMISSION_FACTORS,
