@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
 
 from app.services.emission_aggregation import (
     EmissionObservation,
@@ -16,7 +16,7 @@ def _aggregate():
                 camera_id="camera-1",
                 camera_database_id="12345678-1234-5678-1234-567812345678",
                 job_id="job-1",
-                captured_at=datetime(2026, 8, 21, 12, 0, tzinfo=timezone.utc),
+                captured_at=datetime(2026, 8, 21, 12, 0, tzinfo=UTC),
                 vehicle_counts={"car": 6, "motorcycle": 2, "bus": 1, "truck": 0},
                 frame_acquisition_latency_s=1,
                 queue_wait_s=2,

@@ -1,12 +1,12 @@
 import pytest
 
+from cv.detector import DEFAULT_YOLO_CATEGORY_MAPPING
 from cv.proposal_emission_factors import (
     EMISSION_FACTORS,
     POLLUTANTS,
     VEHICLE_CATEGORIES,
     validate_emission_factors,
 )
-from cv.detector import DEFAULT_YOLO_CATEGORY_MAPPING
 
 
 def test_proposal_factors_cover_all_canonical_categories_and_pollutants():

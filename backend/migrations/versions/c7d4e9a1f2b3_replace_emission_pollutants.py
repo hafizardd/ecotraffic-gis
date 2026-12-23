@@ -4,16 +4,15 @@ Revision ID: c7d4e9a1f2b3
 Revises: b9e10c4d2a7f
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "c7d4e9a1f2b3"
-down_revision: Union[str, None] = "b9e10c4d2a7f"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "b9e10c4d2a7f"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 EMISSIONS = ("tsp", "so2", "hc", "co2", "ch4", "n2o")

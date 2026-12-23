@@ -1,8 +1,9 @@
-import cv2
+import argparse
 import os
 import subprocess
 import time
-import argparse
+
+import cv2
 import numpy as np
 
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
@@ -53,7 +54,7 @@ def get_frame_from_stream_ffmpeg(url, referer):
     ]
 
     try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=30)
+        proc = subprocess.run(cmd, capture_output=True, timeout=30, check=False)
 
         if proc.returncode == 0 and proc.stdout:
             nparr = np.frombuffer(proc.stdout, np.uint8)
@@ -67,7 +68,7 @@ def get_frame_from_stream_ffmpeg(url, referer):
 
 def capture_stream_frame(url, referer):
     """Capture a single frame from HLS stream with fallback."""
-    print(f"Attempting to capture frame from stream...")
+    print("Attempting to capture frame from stream...")
     print(f"URL: {url}")
 
     frame = get_frame_from_stream_opencv(url)
@@ -75,7 +76,7 @@ def capture_stream_frame(url, referer):
     if frame is None:
         print("cv2.VideoCapture failed, trying ffmpeg fallback...")
         try:
-            import numpy as np
+            import numpy as np  # noqa: F401
 
             frame = get_frame_from_stream_ffmpeg(url, referer)
         except ImportError:

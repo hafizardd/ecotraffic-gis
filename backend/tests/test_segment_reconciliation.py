@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 import pytest
 
 from app.services.segment_emission_pipeline import calculate_segment_emission
@@ -6,7 +7,7 @@ from app.services.segment_observation import SegmentTrafficObservation
 
 
 def test_category_pollutants_reconcile_to_pollutant_totals():
-    captured_at = datetime(2026, 9, 3, 10, tzinfo=timezone.utc)
+    captured_at = datetime(2026, 9, 3, 10, tzinfo=UTC)
     observation = SegmentTrafficObservation(
         "camera-a",
         "segment-1",

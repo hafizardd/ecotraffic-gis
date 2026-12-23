@@ -1,7 +1,6 @@
 """Failure and publication contracts independent of external services."""
 
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from fastapi import FastAPI
@@ -46,7 +45,7 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     store = SimpleNamespace(save=lambda segment, state: state)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
-        calculated_at=datetime.now(timezone.utc),
+        calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
     segment = SimpleNamespace(road_segment_id="A", spatial_metadata={})
@@ -70,6 +69,7 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
 def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
     """Embedded-tracker deployments (no Redis) still push segment updates to browsers."""
     import json
+
     from app.services import live_hub as hub_module
 
     payload = {
@@ -83,7 +83,7 @@ def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
     monkeypatch.setattr(hub_module.live_hub, "publish", sent.append)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
-        calculated_at=datetime.now(timezone.utc),
+        calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
     worker._publish(

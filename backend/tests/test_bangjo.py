@@ -1,15 +1,15 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
-import app.api.routes.bangjo as bangjo
-import app.services.bangjo_context as bangjo_context
 import app.services.bangjo_guardrails as guardrails
 import app.services.bangjo_project_knowledge as project_knowledge
+from app.api.routes import bangjo
 from app.api.routes.bangjo import BangJoLLMError, _validate_markdown
+from app.services import bangjo_context
 from app.services.bangjo_context import (
     build_context,
     build_overview_context,
@@ -486,7 +486,7 @@ class _FakeDB:
 
 @pytest.mark.asyncio
 async def test_build_context_reports_camera_live_history_and_series(monkeypatch):
-    moment = datetime.now(timezone.utc)
+    moment = datetime.now(UTC)
     segment = SimpleNamespace(
         id=uuid.uuid4(), road_segment_id="SEG-0137", name="Jalan Kenari", length_km=0.73
     )

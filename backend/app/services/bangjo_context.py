@@ -5,10 +5,10 @@ The system monitors one camera (``atcs_balaikota_timur``) and one road segment
 ``None`` - nothing is fabricated.
 """
 
-from collections import defaultdict
-from datetime import datetime, timedelta, timezone
 import json
 import logging
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,9 +86,7 @@ async def _hourly_series(
     db: AsyncSession, segment_db_id, anchor: datetime | None
 ) -> list[dict]:
     """Available facts for the segment within the last 24h, oldest first."""
-    start = (anchor or datetime.now(timezone.utc)) - timedelta(
-        hours=SERIES_WINDOW_HOURS - 1
-    )
+    start = (anchor or datetime.now(UTC)) - timedelta(hours=SERIES_WINDOW_HOURS - 1)
     rows = (
         (
             await db.execute(
@@ -166,6 +164,7 @@ async def live_camera_now() -> dict | None:
     try:
         if settings.REDIS_URL:
             import redis.asyncio as aioredis
+
             from app.services.latest_emission_state import LatestEmissionStateStore
 
             client = aioredis.from_url(
@@ -210,7 +209,7 @@ async def _today_counts(db: AsyncSession, segment_db_id, now: datetime) -> dict 
             ).where(
                 SegmentTrafficObservationRecord.road_segment_id == segment_db_id,
                 SegmentTrafficObservationRecord.captured_at
-                >= midnight_wib.astimezone(timezone.utc),
+                >= midnight_wib.astimezone(UTC),
                 SegmentTrafficObservationRecord.vehicle_count_semantics
                 == "interval_count",
             )
@@ -253,7 +252,7 @@ async def build_context(
     ).scalar_one_or_none()
     if segment is None:
         return None
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     display = await build_display_fact(db, road_segment_id)
     emission = display.emission if display else None
     segment_db_id = emission.road_segment_id if emission is not None else segment.id
@@ -292,7 +291,7 @@ async def build_context(
 async def build_overview_context(db: AsyncSession) -> dict:
     """Dataset summary for the one monitored camera and segment."""
     context = await build_context(db, SEGMENT_ID) or {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "camera": None,
         "segment": None,
         "hourly_series": [],

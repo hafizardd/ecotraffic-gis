@@ -1,10 +1,10 @@
 """Validated input contract for segment-level traffic observations."""
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-import math
 
 from cv.proposal_emission_factors import VEHICLE_CATEGORIES
 

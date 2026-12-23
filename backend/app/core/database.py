@@ -1,16 +1,14 @@
-from collections.abc import AsyncGenerator
 import os
+from collections.abc import AsyncGenerator
+from contextlib import contextmanager
 
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.observability.database import instrument_engine
-
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session as SyncSession
-from contextlib import contextmanager
 
 # ------------------------------------------------------------------
 # Base - all models inherit from this.

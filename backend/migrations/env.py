@@ -13,9 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 # ------------------------------------------------------------------
 # Import Base + all models so Alembic can see the full metadata.
 # ------------------------------------------------------------------
+import app.models  # noqa: F401 - must import to populate Base.metadata
 from app.core.config import settings
 from app.core.database import Base
-import app.models  # noqa: F401 - must import to populate Base.metadata
 
 # ------------------------------------------------------------------
 # Alembic config

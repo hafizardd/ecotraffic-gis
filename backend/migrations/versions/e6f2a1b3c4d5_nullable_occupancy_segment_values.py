@@ -1,7 +1,7 @@
 """Allow occupancy-derived segment results without flow values."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "e6f2a1b3c4d5"
 down_revision = "f4a1c8d9e2b3"

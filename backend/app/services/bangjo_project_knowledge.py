@@ -7,7 +7,7 @@ factual; numbers that change belong in a context builder, not here.
 """
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 PROJECT_KNOWLEDGE: dict[str, str] = {
     "tentang": (
@@ -50,25 +50,33 @@ PROJECT_KNOWLEDGE: dict[str, str] = {
 _META_KEYWORDS: list[tuple[str, str]] = [
     (
         "tentang",
-        r"\b(apa itu|apakah itu|apa sih|what is|what's)\b.*\b"
-        r"(ecotraffic|eco ?traffic|aplikasi|dasbor|dashboard|proyek|project|webgis|situs|sistem)\b",
+        (
+            r"\b(apa itu|apakah itu|apa sih|what is|what's)\b.*\b"
+            r"(ecotraffic|eco ?traffic|aplikasi|dasbor|dashboard|proyek|project|webgis|situs|sistem)\b"
+        ),
     ),
     ("tentang", r"\beco ?traffic\b"),
     (
         "live_histori",
-        r"\b(apa bedanya|bedanya|beda|perbedaan|difference)\b.*\b"
-        r"(live|histori|historis|riwayat|replay|real ?time|mode)\b",
+        (
+            r"\b(apa bedanya|bedanya|beda|perbedaan|difference)\b.*\b"
+            r"(live|histori|historis|riwayat|replay|real ?time|mode)\b"
+        ),
     ),
     ("live_histori", r"\b(mode|data)\s+(live|histori|historis|replay)\b"),
     (
         "emisi",
-        r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus|how)\b"
-        r".*\b(emisi|emission|polutan|pollutant|kg ?/ ?jam|gram per jam)\b",
+        (
+            r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus|how)\b"
+            r".*\b(emisi|emission|polutan|pollutant|kg ?/ ?jam|gram per jam)\b"
+        ),
     ),
     (
         "kendaraan",
-        r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus)\b"
-        r".*\b(vkt|volume|arus|kendaraan|vehicle|flow)\b",
+        (
+            r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus)\b"
+            r".*\b(vkt|volume|arus|kendaraan|vehicle|flow)\b"
+        ),
     ),
     (
         "sumber_data",
@@ -113,7 +121,7 @@ def build_meta_context(text: str) -> dict:
     if not topics:
         topics = list(_FALLBACK_TOPICS)
     return {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "scope": "meta",
         "topik": topics,
         "pengetahuan": {topic: PROJECT_KNOWLEDGE[topic] for topic in topics},

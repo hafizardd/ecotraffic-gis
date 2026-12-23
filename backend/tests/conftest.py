@@ -1,6 +1,5 @@
 import os
 
-
 # Application modules construct Settings during import. Unit tests use inert
 # connection strings and replace database access before any connection occurs.
 os.environ.setdefault(

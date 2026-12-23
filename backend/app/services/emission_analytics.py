@@ -6,14 +6,13 @@ synthetic backfills are silently mixed into observed segment analytics.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Float, cast, func, select
 
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from cv.proposal_emission_factors import POLLUTANTS, VEHICLE_CATEGORIES
-
 
 SEGMENT_ID = "SEG-0137"
 BUCKETS = {"1m": 60, "5m": 300, "10m": 600, "15m": 900, "30m": 1800, "1h": 3600}
@@ -27,7 +26,7 @@ UNITS = {
 def utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Datetime must include a timezone")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 @dataclass(frozen=True)
@@ -137,8 +136,8 @@ def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
     if filters.source_mode:
         stmt = stmt.where(source_scope(filters.source_mode))
     if latest:
-        from app.models.camera_road_segment import CameraRoadSegment
         from app.models.camera import Camera
+        from app.models.camera_road_segment import CameraRoadSegment
 
         stmt = stmt.where(
             RoadSegment.id.in_(
@@ -357,12 +356,12 @@ def history_id_query(
 
 def serialize_fact(row, now: datetime | None = None) -> dict:
     """One serializer for REST, exports, Redis and WebSocket segment facts."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     metadata = row["ahp_metadata"] or {}
     calc_meta = metadata.get("calculation_metadata") or {}
     observed = metadata.get("observed_at") or row["period_end"]
     if isinstance(observed, str):
-        observed = datetime.fromisoformat(observed.replace("Z", "+00:00"))
+        observed = datetime.fromisoformat(observed)
     age = max(0, (now - utc(observed)).total_seconds())
     estimated = row["vehicle_count_semantics"] == "snapshot_occupancy"
     from app.core.config import settings

@@ -67,10 +67,11 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 [tool.ruff.lint.per-file-ignores]
 # The nested helpers are only called within their own loop iteration.
 "app/api/routes/bangjo.py" = ["B023"]
+"tests/*" = ["RUF012"]
 
 [tool.ty.src]
-# Tests pass fakes and partial objects on purpose.
-exclude = ["tests"]
+# Tests pass fakes and partial objects on purpose; migrations are frozen history.
+exclude = ["tests", "migrations"]
 
 [tool.ty.analysis]
 # Only installed on the Hugging Face Space.

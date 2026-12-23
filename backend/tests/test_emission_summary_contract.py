@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -47,7 +47,7 @@ class _SummaryDB:
 
 @pytest.mark.asyncio
 async def test_summary_is_the_single_active_camera_latest_aggregate():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     aggregate = SimpleNamespace(
         period_end=now,
         car=4,

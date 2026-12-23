@@ -1,9 +1,9 @@
 """Segment emission analytics and exports with one shared filter contract."""
 
-from datetime import datetime, timedelta, timezone
 import csv
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 from tempfile import SpooledTemporaryFile
 from typing import Literal
 
@@ -18,13 +18,13 @@ from app.core.database import get_db
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from app.services.emission_analytics import (
-    AnalyticsFilter,
     EXPORT_FIELDS,
     HISTORY_SORTS,
     POLLUTANTS,
     SEGMENT_ID,
     UNITS,
     VEHICLE_KEYS,
+    AnalyticsFilter,
     composition_query,
     export_row,
     fact_query,
@@ -32,11 +32,11 @@ from app.services.emission_analytics import (
     history_query,
     serialize_fact,
     serialize_history,
+    source_scope,
     trend_query,
     vehicle_composition,
     vehicle_series_query,
     vehicle_totals_query,
-    source_scope,
 )
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,7 @@ async def get_filters(
             bounds = bounds.where(source_scope(source_mode))
         first, last = (await db.execute(bounds)).one()
         from_, to = first, last
-    end = to or datetime.now(timezone.utc)
+    end = to or datetime.now(UTC)
     try:
         return AnalyticsFilter(
             from_ or end - timedelta(hours=24),
@@ -123,7 +123,7 @@ def envelope(filters: AnalyticsFilter):
 async def latest(
     filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)
 ):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     facts = fact_query(filters, latest=True).cte("latest_facts")
     rows = (await db.execute(select(facts))).mappings().all()
     segments = [serialize_fact(row, now) for row in rows]
@@ -373,7 +373,7 @@ async def export(
 ):
     # Spool while the request's DB dependency is open. FastAPI versions that
     # close yielded dependencies before streaming must not close our cursor.
-    output = SpooledTemporaryFile(
+    output = SpooledTemporaryFile(  # noqa: SIM115
         max_size=1024 * 1024, mode="w+", encoding="utf-8", newline=""
     )
     try:

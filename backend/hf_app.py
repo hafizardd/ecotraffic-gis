@@ -61,7 +61,7 @@ os.environ.setdefault("TRACK_CAMS", "atcs_balaikota_timur")
 os.environ.setdefault("TRACK_FPS", "3.0")
 os.environ.setdefault("STREAM_FPS", "3.0")
 
-from app.main import app as fastapi_app  # noqa: E402
+from app.main import app as fastapi_app
 
 
 def _build_app():

@@ -18,9 +18,11 @@ import csv
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import UTC, datetime
+
 import cv2
 
+from cv.capture import grab_frame
 from cv.detector import VehicleDetector
 from cv.emission_factors import calculate_emission
 
@@ -45,7 +47,7 @@ STREAM_URL = os.getenv(
 )
 REFERER = os.getenv("REFERER", "https://cctv.jogjakota.go.id/")
 CAMERA_ID = os.getenv("CAMERA_ID", "atcs_urip_sumoharjo")
-INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", 5))
+INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "5"))
 
 CSV_DIR = os.path.join(os.path.dirname(__file__), "..", "logs")
 DEFAULT_CSV_PATH = os.path.join(CSV_DIR, f"{CAMERA_ID}_emissions.csv")
@@ -96,7 +98,7 @@ def open_csv(path: str):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     is_new = not os.path.exists(path)
 
-    f = open(path, "a", newline="", encoding="utf-8")
+    f = open(path, "a", newline="", encoding="utf-8")  # noqa: SIM115
     writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
 
     if is_new:
@@ -112,7 +114,7 @@ def write_row(writer, camera_id: str, counts: dict, emission: dict, duration: fl
     """Write one detection result as a CSV row."""
     writer.writerow(
         {
-            "timestamp": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+            "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "camera_id": camera_id,
             "car": counts.get("car", 0),
             "motorcycle": counts.get("motorcycle", 0),
@@ -148,7 +150,9 @@ def run_cycle(
     cycle_start = time.time()
 
     # 1. Capture frame - raises RuntimeError on failure
-    frame = detector.capture_frame(stream_url, referer)
+    frame = grab_frame(stream_url, referer)
+    if frame is None:
+        raise RuntimeError("frame capture failed")
 
     # 2. Detect vehicles
     counts, annotated = detector.detect(frame)
@@ -173,7 +177,7 @@ def run_cycle(
 
     if save_every > 0 and cycle_number % save_every == 0:
         os.makedirs("logs/spot_checks", exist_ok=True)
-        ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         frame_path = f"logs/spot_checks/cycle_{cycle_number:04d}_{ts}.jpg"
         cv2.imwrite(frame_path, annotated)
         logger.info(f"Saved annotated frame: {frame_path}")

@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.services.segment_emission_pipeline import calculate_segment_emission
 from app.services.segment_observation import SegmentTrafficObservation
 
 
 def test_pipeline_aggregates_before_calculating_emissions():
-    start = datetime(2026, 9, 3, 10, tzinfo=timezone.utc)
+    start = datetime(2026, 9, 3, 10, tzinfo=UTC)
     observations = [
         SegmentTrafficObservation(
             "camera-a", "segment-1", "northbound", start, 60, {"motorcycle": 40}

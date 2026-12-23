@@ -2,14 +2,13 @@
 
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from app.services.segment_mapping import CameraSegmentMapping
 from app.workers import tracking_worker
 
-
-CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=timezone.utc)
+CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=UTC)
 MAPPING = CameraSegmentMapping("atcs_balaikota_timur", "SEG-0137", "main")
 OCCUPANCY = {"car": 2, "motorcycle": 5, "bus": 0, "truck": 1}
 
@@ -87,7 +86,7 @@ def test_persist_zero_flow_still_writes(monkeypatch):
 
 
 def test_persist_without_mapping_skips_db(monkeypatch):
-    monkeypatch.setattr(tracking_worker, "_load_segment_mappings_cached", lambda: [])
+    monkeypatch.setattr(tracking_worker, "_load_segment_mappings_cached", list)
     called = []
     monkeypatch.setattr(
         tracking_worker,

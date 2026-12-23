@@ -27,14 +27,14 @@ from app.services.bangjo_context import (
     verify_context_result,
 )
 from app.services.bangjo_guardrails import (
-    NO_SCOPE_MATCH,
     _GREETING,
     DECLINE_MESSAGE,
+    NO_SCOPE_MATCH,
     sanitize_history,
     screen_query,
 )
 from app.services.bangjo_project_knowledge import build_meta_context, is_meta_query
-from app.services.bangjo_retrieval import CAMERA_ID, SEGMENT_ID
+from app.services.bangjo_retrieval import SEGMENT_ID
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -269,7 +269,7 @@ async def _cache_get(key: str) -> str | None:
 
 async def _cache_set(key: str, value: str, ttl_seconds: int) -> None:
     if not settings.REDIS_URL:
-        return None
+        return
     try:
         import redis.asyncio as aioredis
 
@@ -303,7 +303,7 @@ def _chat_cache_key(message: str, scope: dict, history: list[dict]) -> str:
     digest.update((message or "").casefold().encode("utf-8"))
     digest.update(json.dumps(scope, sort_keys=True, default=str).encode("utf-8"))
     for turn in history[-4:]:
-        digest.update(f"{turn['role']}:{turn['content']}".encode("utf-8"))
+        digest.update(f"{turn['role']}:{turn['content']}".encode())
     return f"bangjo:chat:{digest.hexdigest()}"
 
 
@@ -784,7 +784,7 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
     try:
         answer = await _ask_llm(
             payload.message,
-            context,
+            context,  # ty: ignore[invalid-argument-type]
             history,
             timings,
             style=style,

@@ -1,6 +1,6 @@
-from collections.abc import Callable, Mapping, Sequence
 import logging
 import os
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import cv2

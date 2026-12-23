@@ -1,7 +1,7 @@
 """Segment traffic volume and vehicle-kilometre calculations."""
 
-from collections.abc import Mapping
 import math
+from collections.abc import Mapping
 
 from cv.proposal_emission_factors import VEHICLE_CATEGORIES
 

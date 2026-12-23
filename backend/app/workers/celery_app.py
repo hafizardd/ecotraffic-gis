@@ -1,4 +1,5 @@
 from celery import Celery
+
 from app.core.config import settings
 
 redis_url = settings.REDIS_URL
@@ -31,4 +32,4 @@ celery_app.conf.beat_schedule = {
 }
 
 # Register telemetry signal handlers in parent and prefork children.
-import app.observability.celery  # noqa: E402,F401
+import app.observability.celery  # noqa: F401

@@ -3,7 +3,6 @@ from urllib.parse import urlparse
 
 import pytest
 
-
 STREAM_URL = (
     "https://cctvjss.jogjakota.go.id/atcs/"
     "ATCS_Utara-Timur_Gardena_Jl_Urip%20Sumoharjo_V_Timur.stream/"

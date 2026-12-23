@@ -1,7 +1,6 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.services.segment_aggregation import (
-    SegmentAggregationError,
     aggregate_segment_observations,
 )
 from app.services.segment_observation import (
@@ -9,8 +8,7 @@ from app.services.segment_observation import (
     VehicleCountSemantics,
 )
 
-
-BASE = datetime(2026, 9, 3, 10, tzinfo=timezone.utc)
+BASE = datetime(2026, 9, 3, 10, tzinfo=UTC)
 
 
 def observation(

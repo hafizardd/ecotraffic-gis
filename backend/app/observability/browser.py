@@ -6,7 +6,8 @@ import time
 from typing import Literal
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field, ValidationError, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
 from app.observability.metrics import BROWSER_EVENTS, BROWSER_TIME
 
 router = APIRouter()

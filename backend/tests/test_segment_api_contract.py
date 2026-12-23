@@ -1,12 +1,10 @@
-import uuid
-from types import SimpleNamespace
+from datetime import UTC
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes import analytics_emissions, bangjo
 from app.api.routes.segment_emissions import _iso
-from app.core.database import get_db
 from app.schemas.segment_emission import SegmentEmissionMapItem
 
 
@@ -33,9 +31,9 @@ def test_map_response_is_lightweight():
 
 
 def test_geojson_temporal_fields_serialize_as_iso_strings_or_null():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    moment = datetime(2026, 9, 6, 13, 0, tzinfo=timezone.utc)
+    moment = datetime(2026, 9, 6, 13, 0, tzinfo=UTC)
     assert _iso(moment) == "2026-09-06T13:00:00+00:00"
     assert _iso(None) is None
     assert isinstance(_iso(moment), str)

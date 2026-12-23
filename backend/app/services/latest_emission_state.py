@@ -1,8 +1,8 @@
 """Redis-backed current emission state for low-latency reads."""
 
-from collections.abc import Callable, Mapping
-from datetime import datetime, timezone
 import json
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from app.services.data_freshness import (
@@ -11,9 +11,9 @@ from app.services.data_freshness import (
     parse_observed_at,
 )
 from app.services.emission_aggregation import (
-    AggregatedEmission,
     EMISSION_RATE_FIELDS,
     VEHICLE_TYPES,
+    AggregatedEmission,
 )
 
 
@@ -59,7 +59,7 @@ class LatestEmissionStateStore:
             "camera_database_id": emission.camera_database_id,
             "timestamp": last_captured_at,
             "captured_at": last_captured_at,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
             "period_start": aggregate["period_start"],
             "period_end": aggregate["period_end"],
             "sample_count": aggregate["sample_count"],
@@ -83,7 +83,7 @@ class LatestEmissionStateStore:
         return add_freshness(
             payload,
             observed_at=emission.last_captured_at,
-            now=datetime.now(timezone.utc),
+            now=datetime.now(UTC),
             policy=self.freshness_policy,
         )
 
@@ -95,7 +95,7 @@ class LatestEmissionStateStore:
             value = value.decode("utf-8")
         decoded = json.loads(value)
         if not isinstance(decoded, Mapping):
-            raise ValueError("latest emission state must be a JSON object")
+            raise ValueError("latest emission state must be a JSON object")  # noqa: TRY004 - callers catch ValueError
         return dict(decoded)
 
 
@@ -111,7 +111,7 @@ class AsyncLatestEmissionStateStore:
     ) -> None:
         self.redis = redis_client
         self.freshness_policy = freshness_policy
-        self.now = now or (lambda: datetime.now(timezone.utc))
+        self.now = now or (lambda: datetime.now(UTC))
 
     async def get_many(self, camera_ids: list[str]) -> dict[str, dict[str, Any]]:
         if not camera_ids:

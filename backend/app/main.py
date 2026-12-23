@@ -1,7 +1,7 @@
 import asyncio
-from contextlib import asynccontextmanager
 import logging
 import threading
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,8 +17,8 @@ from app.api.routes import (
 from app.api.routes.websocket import (
     manager,
     redis_subscriber,
-    router as websocket_router,
 )
+from app.api.routes.websocket import router as websocket_router
 from app.core.config import settings
 from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware

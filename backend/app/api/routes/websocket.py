@@ -1,8 +1,8 @@
 import asyncio
-from datetime import datetime, timezone
 import hmac
 import json
 import logging
+from datetime import UTC, datetime
 
 import redis.asyncio as aioredis
 from fastapi import (
@@ -94,7 +94,7 @@ async def send_initial_state(websocket: WebSocket) -> None:
         async with factory() as db:
             cam_query = (
                 select(Camera)
-                .where(Camera.is_active == True)  # noqa: E712
+                .where(Camera.is_active == True)
                 .where(Camera.camera_id.in_(settings.track_cams_list))
             )
             cam_result = await db.execute(cam_query)
@@ -208,7 +208,7 @@ def _legacy_emission_payload(camera_id: str, emission: Emission) -> dict:
     return add_freshness(
         payload,
         observed_at=emission.timestamp,
-        now=datetime.now(timezone.utc),
+        now=datetime.now(UTC),
         policy=FreshnessPolicy.from_settings(settings),
     )
 

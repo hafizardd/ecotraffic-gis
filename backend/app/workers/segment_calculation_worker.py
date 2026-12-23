@@ -1,12 +1,12 @@
 """Reconcile closed, epoch-aligned segment windows from durable observations."""
 
-from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import logging
 import threading
+from collections import Counter, defaultdict
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 
 import redis
 from sqlalchemy import func, select, text
@@ -95,9 +95,7 @@ def _pick_observations(records, segment_id):
 
 
 def _window_start(moment, seconds):
-    return datetime.fromtimestamp(
-        int(moment.timestamp() // seconds) * seconds, timezone.utc
-    )
+    return datetime.fromtimestamp(int(moment.timestamp() // seconds) * seconds, UTC)
 
 
 def _reconciliation_start(earliest, last_start, next_observation, seconds):
@@ -174,7 +172,7 @@ def reconcile_segment_emissions():
 
 def _reconcile_segment_emissions():
     seconds = settings.SEGMENT_OBSERVATION_WINDOW_SECONDS
-    closed_end = _window_start(datetime.now(timezone.utc), seconds)
+    closed_end = _window_start(datetime.now(UTC), seconds)
     calculated = skipped = 0
     reasons = Counter()
     store = (
@@ -292,7 +290,7 @@ def _reconcile_segment_emissions():
                     result["calculation_metadata"].update(
                         observation_signature=signature, selection_note=note
                     )
-                    emission = persist_segment_emission_sync(db, segment.id, result)
+                    persist_segment_emission_sync(db, segment.id, result)
                     db.commit()
                     calculated += 1
                     logger.info(

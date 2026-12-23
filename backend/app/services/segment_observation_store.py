@@ -3,9 +3,10 @@
 import uuid
 from typing import Any
 
-from app.services.segment_observation import SegmentTrafficObservation
-from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
+from app.services.segment_observation import SegmentTrafficObservation
 
 
 def observation_row(

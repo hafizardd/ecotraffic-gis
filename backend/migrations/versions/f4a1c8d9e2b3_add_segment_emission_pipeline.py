@@ -4,17 +4,16 @@ Revision ID: f4a1c8d9e2b3
 Revises: 33ee7e8f1db5
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import geoalchemy2
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "f4a1c8d9e2b3"
-down_revision: Union[str, None] = "33ee7e8f1db5"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "33ee7e8f1db5"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

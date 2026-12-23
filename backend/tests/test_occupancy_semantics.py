@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -50,7 +50,7 @@ def test_parse_result_for_camera_filters_outside_roi():
 
 
 def test_snapshot_occupancy_is_estimated_as_hourly_volume():
-    captured_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    captured_at = datetime(2026, 1, 1, tzinfo=UTC)
     observation = SegmentTrafficObservation(
         camera_id="cam",
         road_segment_id="seg",
@@ -63,7 +63,7 @@ def test_snapshot_occupancy_is_estimated_as_hourly_volume():
     result = calculate_segment_emission(
         [observation],
         period_start=captured_at,
-        period_end=datetime(2026, 1, 1, 0, 1, tzinfo=timezone.utc),
+        period_end=datetime(2026, 1, 1, 0, 1, tzinfo=UTC),
         road_length_km=1,
     )
     assert result["vehicle_count_semantics"] == "snapshot_occupancy"

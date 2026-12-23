@@ -2,9 +2,9 @@ import json
 import logging
 import os
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-request_id = ContextVar("request_id", default=None)
+request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 _STANDARD = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 _SENSITIVE = (
     "password",
@@ -33,9 +33,7 @@ def safe(value):
 class JsonFormatter(logging.Formatter):
     def format(self, record):
         data = {
-            "timestamp": datetime.fromtimestamp(
-                record.created, timezone.utc
-            ).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
             "level": record.levelname,
             "service": os.getenv("SERVICE_NAME", "backend"),
             "environment": os.getenv("APP_ENV", "development"),

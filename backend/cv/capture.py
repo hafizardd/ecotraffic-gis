@@ -12,7 +12,6 @@ import threading
 
 from app.core.config import settings
 
-
 _capture_open_lock = threading.Lock()
 
 

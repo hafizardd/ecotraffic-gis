@@ -1,7 +1,9 @@
 import logging
 import time
+
 from celery import signals
 from prometheus_client import multiprocess
+
 from app.observability import metrics as m
 from app.observability.logging import configure_logging
 

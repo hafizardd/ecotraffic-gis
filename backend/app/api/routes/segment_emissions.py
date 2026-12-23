@@ -1,21 +1,22 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.camera import Camera
+from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
-from app.models.camera_road_segment import CameraRoadSegment
 from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from app.schemas.segment_emission import SegmentEmissionMapItem, SegmentEmissionResponse
-from app.core.config import settings
 from app.services.data_freshness import FreshnessPolicy, classify_freshness
 from app.services.segment_estimate import (
-    DisplayFact,
     UNAVAILABLE,
+    DisplayFact,
     build_display_fact,
     build_display_facts,
 )
@@ -88,7 +89,7 @@ async def get_segments_geojson(db: AsyncSession = Depends(get_db)):
             pollutant_totals = emission.pollutant_totals_g_h
             freshness = classify_freshness(
                 emission.period_end,
-                now=datetime.now(timezone.utc),
+                now=datetime.now(UTC),
                 policy=FreshnessPolicy.from_settings(settings),
             )
             properties.update(
@@ -161,7 +162,7 @@ async def get_segment_emission_map(db: AsyncSession = Depends(get_db)):
             continue
         freshness = classify_freshness(
             emission.period_end,
-            now=datetime.now(timezone.utc),
+            now=datetime.now(UTC),
             policy=FreshnessPolicy.from_settings(settings),
         )
         items.append(
@@ -217,11 +218,11 @@ async def get_segment_emission_history(
     ):
         if raw:
             try:
-                bound = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                bound = datetime.fromisoformat(raw)
             except ValueError:
                 raise HTTPException(status_code=400, detail=f"Invalid datetime: {raw}")
             stmt = stmt.where(col >= bound if raw == from_ else col <= bound)
-    buckets: dict[str, dict] = {}
+    buckets: dict[tuple[str, str], dict] = {}
     for segment, emission in (await db.execute(stmt)).all():
         totals = emission.pollutant_totals_g_h or {}
         total = sum(float(v) for v in totals.values())
@@ -334,7 +335,7 @@ async def get_segment_emission(
         vehicle_count_semantics=emission.vehicle_count_semantics,
         freshness_status=classify_freshness(
             emission.period_end,
-            now=datetime.now(timezone.utc),
+            now=datetime.now(UTC),
             policy=FreshnessPolicy.from_settings(settings),
         ).status.value,
         population=segment.population,

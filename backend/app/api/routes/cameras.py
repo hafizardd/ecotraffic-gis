@@ -1,9 +1,9 @@
 import asyncio
 import logging
-import time
 import re
 import subprocess
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 import httpx
@@ -14,17 +14,17 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.observability import metrics
 from app.core.database import get_db
 from app.models.camera import Camera
-from app.services.data_freshness import FreshnessPolicy, classify_freshness
-from app.services.live_hub import live_hub
+from app.observability import metrics
 from app.schemas.camera import (
     CameraFeature,
     CameraFeatureCollection,
     CameraProperties,
     GeoJSONPoint,
 )
+from app.services.data_freshness import FreshnessPolicy, classify_freshness
+from app.services.live_hub import live_hub
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +135,7 @@ async def get_cameras(db: AsyncSession = Depends(get_db)):
     )
     result = await db.execute(query.order_by(Camera.created_at))
     rows = result.all()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     features = []
     for camera, geojson in rows:
@@ -287,7 +287,7 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
                                     f"tracks:snapshot:{camera_id}",
                                     f"tracks:snapshot:{camera_id}:published_at",
                                 ],
-                            )
+                            )  # ty: ignore[not-iterable]
                     except Exception:
                         metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
                         if time.monotonic() - last_warning >= 30:
@@ -327,9 +327,6 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
                         b"\r\n" + payload + b"\r\n"
                     )
                 await asyncio.sleep(interval)
-        except asyncio.CancelledError:
-            # Browser disconnected; tracker keeps running untouched.
-            raise
         finally:
             metrics.STREAMS.labels("mjpeg").dec()
             if client is not None:
@@ -356,7 +353,7 @@ async def get_camera(camera_id: str, db: AsyncSession = Depends(get_db)):
     if camera is None:
         raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not found.")
 
-    return _camera_properties(camera, datetime.now(timezone.utc))
+    return _camera_properties(camera, datetime.now(UTC))
 
 
 @router.get("/{camera_id}/snapshot")
@@ -372,10 +369,10 @@ async def get_camera_snapshot(camera_id: str, db: AsyncSession = Depends(get_db)
         try:
             payload = client.get(f"tracks:snapshot:{camera_id}")
             if payload is not None:
-                return Response(content=bytes(payload), media_type="image/jpeg")
+                return Response(content=bytes(payload), media_type="image/jpeg")  # ty: ignore[invalid-argument-type]
             cached = client.get(f"snapshot:ondemand:{camera_id}")
             if cached is not None:
-                return Response(content=bytes(cached), media_type="image/jpeg")
+                return Response(content=bytes(cached), media_type="image/jpeg")  # ty: ignore[invalid-argument-type]
         finally:
             try:
                 client.close()
@@ -462,7 +459,7 @@ async def _capture_ondemand_jpeg(stream_url: str, referer: str | None) -> bytes 
         return None
     if len(completed.stdout) > int(settings.INFERENCE_FRAME_MAX_BYTES):
         return None
-    return bytes(completed.stdout)
+    return bytes(completed.stdout)  # ty: ignore[invalid-argument-type]
 
 
 @router.get("/{camera_id}/tracks")

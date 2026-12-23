@@ -4,16 +4,16 @@ Revision ID: e1f2a3b4c5d6
 Revises: c2d3e4f5a6b7
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "e1f2a3b4c5d6"
-down_revision: Union[str, None] = "c2d3e4f5a6b7"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "c2d3e4f5a6b7"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _COLUMNS = (
     ("accessibility_score_100", sa.Float()),

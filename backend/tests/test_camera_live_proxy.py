@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
-from types import SimpleNamespace
 import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -71,7 +71,7 @@ class _CameraDB:
 @pytest.mark.asyncio
 async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
     monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
-    moment = datetime(2026, 9, 10, 0, 0, tzinfo=timezone.utc)
+    moment = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
     camera = SimpleNamespace(
         id=uuid.uuid4(),
         name="Simpang Balaikota View Timur",

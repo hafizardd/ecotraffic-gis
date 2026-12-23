@@ -6,16 +6,16 @@ minimal road/camera tables let the suite run without installing PostGIS.
 """
 
 import csv
-from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 
-from fastapi import FastAPI
 import httpx
 import pytest
 import pytest_asyncio
+from fastapi import FastAPI
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -28,7 +28,7 @@ pytestmark = [
     pytest.mark.asyncio,
     pytest.mark.skipif(not URL, reason="ANALYTICS_TEST_DATABASE_URL is not configured"),
 ]
-BASE = datetime(2026, 9, 10, 0, 0, tzinfo=timezone.utc)
+BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
 SEGMENT = "SEG-0137"
 
 

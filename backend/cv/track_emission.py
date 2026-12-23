@@ -3,7 +3,6 @@
 from collections import defaultdict
 from datetime import datetime
 
-
 VEHICLE_TYPES = ("car", "motorcycle", "bus", "truck")
 
 
@@ -112,7 +111,8 @@ class FlowObservationWindow:
 
     def add(self, exits: dict[str, int], captured_at: datetime):
         if (
-            self.last_seen is None
+            self.start is None
+            or self.last_seen is None
             or not 0
             <= (captured_at - self.last_seen).total_seconds()
             <= self.max_gap_seconds

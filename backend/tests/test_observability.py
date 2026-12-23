@@ -11,9 +11,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
+
+from app.observability import browser
 from app.observability.http import MetricsMiddleware
 from app.observability.logging import JsonFormatter, request_id
-from app.observability import browser
 
 
 def value(name, labels=None):
@@ -224,6 +225,7 @@ async def test_mjpeg_error_and_cleanup(monkeypatch):
 def test_database_query_metrics_success_and_failure():
     from sqlalchemy import create_engine, text
     from sqlalchemy.exc import OperationalError
+
     from app.observability.database import instrument_engine
 
     engine = create_engine("sqlite://")

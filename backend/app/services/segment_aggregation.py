@@ -1,8 +1,9 @@
 """Aggregate interval observations into segment-level traffic counts."""
 
 from collections import defaultdict
-from dataclasses import dataclass
 from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
 
 from app.services.segment_observation import SegmentTrafficObservation
 from cv.proposal_emission_factors import VEHICLE_CATEGORIES
@@ -26,7 +27,7 @@ class SegmentAggregation:
     vehicle_count_semantics: str
     volume_per_hour: dict[str, float]
     stream_durations_seconds: dict[str, float]
-    observed_at: object
+    observed_at: datetime
 
 
 def select_one_camera_per_stream(observations):

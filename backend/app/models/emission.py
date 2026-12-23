@@ -1,11 +1,15 @@
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+
+if TYPE_CHECKING:
+    from app.models.camera import Camera
 
 
 class Emission(Base):
@@ -64,7 +68,7 @@ class Emission(Base):
     )
 
     # Relationship - back to parent camera
-    camera: Mapped["Camera"] = relationship(  # noqa: F821
+    camera: Mapped["Camera"] = relationship(
         "Camera",
         back_populates="emissions",
         lazy="noload",

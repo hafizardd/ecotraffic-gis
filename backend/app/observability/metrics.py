@@ -1,11 +1,11 @@
 import os
 
 from prometheus_client import (
+    REGISTRY,
+    CollectorRegistry,
     Counter,
     Gauge,
     Histogram,
-    REGISTRY,
-    CollectorRegistry,
     multiprocess,
     start_http_server,
 )

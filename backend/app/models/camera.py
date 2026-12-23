@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from geoalchemy2 import Geometry
 from sqlalchemy import Boolean, DateTime, Index, Integer, String, UniqueConstraint, func
@@ -7,6 +8,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+
+if TYPE_CHECKING:
+    from app.models.emission import Emission
 
 
 class Camera(Base):
@@ -109,7 +113,7 @@ class Camera(Base):
     )
 
     # Relationship - one camera has many emission rows
-    emissions: Mapped[list["Emission"]] = relationship(  # noqa: F821
+    emissions: Mapped[list["Emission"]] = relationship(
         "Emission",
         back_populates="camera",
         cascade="all, delete-orphan",

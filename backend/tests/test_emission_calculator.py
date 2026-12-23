@@ -1,18 +1,17 @@
 import pytest
 
 from cv.emission_factors import (
+    CH4_EMISSION_FACTORS,
+    CO2_EMISSION_FACTORS,
     CO_EMISSION_FACTORS,
     FUEL_CONSUMPTION_PER_VEHICLE,
     HC_EMISSION_FACTORS,
+    N2O_EMISSION_FACTORS,
     NOX_EMISSION_FACTORS,
     SO2_EMISSION_FACTORS,
     TSP_EMISSION_FACTORS,
-    CO2_EMISSION_FACTORS,
-    CH4_EMISSION_FACTORS,
-    N2O_EMISSION_FACTORS,
     calculate_emission,
 )
-
 
 VEHICLE_TYPES = {"car", "motorcycle", "bus", "truck"}
 

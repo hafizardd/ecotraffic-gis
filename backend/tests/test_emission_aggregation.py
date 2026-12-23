@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -10,8 +10,7 @@ from app.services.emission_aggregation import (
 )
 from cv.emission_factors import calculate_emission
 
-
-BASE_TIME = datetime(2026, 8, 21, 12, 0, tzinfo=timezone.utc)
+BASE_TIME = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
 
 
 def _observation(

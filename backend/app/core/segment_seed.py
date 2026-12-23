@@ -62,7 +62,7 @@ async def seed_road_segments(
                 ),
             },
         )
-        if result.rowcount:
+        if result.rowcount:  # ty: ignore[missing-attribute]
             inserted += 1
         else:
             skipped += 1
@@ -100,7 +100,7 @@ async def seed_camera_segment_mappings(session: AsyncSession) -> int:
         """),
             {"camera_id": camera_id, "segment_id": SEGMENT_ID},
         )
-        if reactivated.rowcount == 0:
+        if reactivated.rowcount == 0:  # ty: ignore[missing-attribute]
             result = await session.execute(
                 text("""
                 INSERT INTO camera_road_segments (id, camera_id, road_segment_id, lane_or_stream_id, is_active)
@@ -115,7 +115,7 @@ async def seed_camera_segment_mappings(session: AsyncSession) -> int:
             """),
                 {"camera_id": camera_id, "segment_id": SEGMENT_ID},
             )
-            created += max(result.rowcount, 0)
+            created += max(result.rowcount, 0)  # ty: ignore[missing-attribute]
         logger.info(
             "camera_segment_mapping_seeded",
             extra={"camera_id": camera_id, "segment_id": SEGMENT_ID},

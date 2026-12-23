@@ -15,9 +15,8 @@ import logging
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_session_factory
-from app.core.config import settings
 from app.core.cctv import CAMERAS
+from app.core.database import get_session_factory
 from app.core.segment_seed import seed_camera_segment_mappings, seed_road_segments
 
 logging.basicConfig(
@@ -61,7 +60,7 @@ async def seed_cameras(session: AsyncSession) -> None:
             },
         )
 
-        if result.rowcount == 1:
+        if result.rowcount == 1:  # ty: ignore[missing-attribute]
             inserted += 1
             logger.info(f"  Inserted: {cam['camera_id']}")
         else:

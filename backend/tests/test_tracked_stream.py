@@ -4,6 +4,7 @@ import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
+
 from app.api.routes import cameras
 
 

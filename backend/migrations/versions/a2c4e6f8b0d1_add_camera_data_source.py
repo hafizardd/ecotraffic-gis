@@ -1,7 +1,7 @@
 """add camera data source classification"""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "a2c4e6f8b0d1"
 down_revision = "f4a1c8d9e2b3"

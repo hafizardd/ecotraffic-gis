@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.camera import Camera
 from app.models.emission import Emission
@@ -14,9 +15,8 @@ from app.schemas.emission import (
     EmissionSummaryResponse,
     VehicleSummary,
 )
-from app.services.emission_aggregation import EMISSION_RATE_FIELDS
 from app.services.data_freshness import FreshnessPolicy, classify_freshness
-from app.core.config import settings
+from app.services.emission_aggregation import EMISSION_RATE_FIELDS
 
 router = APIRouter(tags=["emissions"])
 
@@ -96,7 +96,7 @@ async def get_emissions_summary(db: AsyncSession = Depends(get_db)):
     last_updated = aggregate.period_end if aggregate is not None else None
     freshness = classify_freshness(
         last_updated,
-        now=datetime.now(timezone.utc),
+        now=datetime.now(UTC),
         policy=FreshnessPolicy.from_settings(settings),
     )
     active = 1 if camera_pk is not None else 0
@@ -108,7 +108,7 @@ async def get_emissions_summary(db: AsyncSession = Depends(get_db)):
                 2 if field.endswith("g_per_min") else 4,
             )
             for field in EMISSION_RATE_FIELDS
-        },
+        },  # ty: ignore[invalid-argument-type]
         by_vehicle=VehicleSummary(
             car=aggregate.car if aggregate is not None else 0,
             motorcycle=aggregate.motorcycle if aggregate is not None else 0,

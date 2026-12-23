@@ -18,17 +18,17 @@ import logging
 import threading
 import time
 from collections import deque
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import redis
 
 from app.core.config import settings
-from app.observability import metrics
-from app.observability.logging import configure_logging
 from app.core.database import get_sync_db
 from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
+from app.observability import metrics
+from app.observability.logging import configure_logging
 from app.services.camera_management import get_active_camera_source
 from app.services.emission_aggregation import (
     EmissionObservation,
@@ -49,9 +49,9 @@ from app.services.segment_observation import (
 from app.services.segment_observation_store import observation_row
 from cv.capture import open_capture as _open_capture
 from cv.detector import VehicleDetector
+from cv.emission_factors import calculate_emission
 from cv.frame_store import RedisFrameStore
 from cv.rois import to_normalized
-from cv.emission_factors import calculate_emission
 from cv.track_emission import FlowCounter, FlowObservationWindow, occupancy_counts
 
 logger = logging.getLogger(__name__)
@@ -369,7 +369,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
             result = results[0]
             tracks = _parse_tracks(detector, frame, result)
             occupancy = occupancy_counts(tracks)
-            captured_at = datetime.now(timezone.utc)
+            captured_at = datetime.now(UTC)
             if (
                 last_flow_frame_at is not None
                 and (captured_at - last_flow_frame_at).total_seconds()
@@ -480,7 +480,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 payload = {
                     "type": "track_update",
                     "camera_id": camera_id,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "timestamp": datetime.now(UTC).isoformat(),
                     "tracks": tracks,
                     "occupancy": occupancy,
                     "flow_exits": flow_exits,

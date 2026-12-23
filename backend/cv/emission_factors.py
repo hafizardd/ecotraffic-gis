@@ -1,6 +1,5 @@
 from collections.abc import Mapping
 
-
 # Fuel consumption g/km
 FUEL_CONSUMPTION: dict[str, float] = {
     "motorcycle": 35.0,

@@ -1,8 +1,8 @@
 """Idempotent persistence for completed emission aggregation windows."""
 
+import uuid
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
-import uuid
 from typing import Any
 
 from sqlalchemy.dialects.postgresql import insert

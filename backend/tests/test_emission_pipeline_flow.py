@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.services.emission_aggregation import (
     EmissionObservation,
@@ -34,7 +34,7 @@ def _observation(captured_at: datetime, *, car: int) -> EmissionObservation:
 
 
 def test_aggregate_pipeline_produces_latest_and_historical_window_records():
-    start = datetime(2026, 8, 21, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
     aggregator = EmissionWindowAggregator(window_seconds=60)
     aggregator.add(_observation(start, car=4))
     update = aggregator.add(_observation(start + timedelta(seconds=60), car=8))

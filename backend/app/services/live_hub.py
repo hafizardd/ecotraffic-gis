@@ -7,10 +7,10 @@ FastAPI and the YOLO ByteTrack worker run in the same process).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine
 import logging
 import threading
 import time
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from cv.frame_store import FrameEncodingError, FramePayloadTooLarge, StoredFrame

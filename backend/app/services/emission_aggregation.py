@@ -1,12 +1,11 @@
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 import math
 import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cv.emission_factors import calculate_emission
-
 
 VEHICLE_TYPES = ("car", "motorcycle", "bus", "truck")
 EMISSION_RATE_FIELDS = (
@@ -252,7 +251,7 @@ class EmissionWindowAggregator:
         _require_aware(captured_at, "captured_at")
         epoch_seconds = int(captured_at.timestamp())
         aligned_epoch = epoch_seconds - (epoch_seconds % self.window_seconds)
-        return datetime.fromtimestamp(aligned_epoch, tz=timezone.utc)
+        return datetime.fromtimestamp(aligned_epoch, tz=UTC)
 
     def _flush_expired_locked(self, watermark: datetime) -> list[AggregatedEmission]:
         expired_keys = sorted(

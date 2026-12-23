@@ -14,10 +14,11 @@ Usage:
 import argparse
 import os
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 
 import cv2
 
+from cv.capture import grab_frame
 from cv.detector import VehicleDetector
 from cv.emission_factors import calculate_emission
 
@@ -37,7 +38,9 @@ def run_spot_check(
 ):
     print(f"\n--- Frame {frame_index} ---")
 
-    frame = detector.capture_frame(STREAM_URL, REFERER)
+    frame = grab_frame(STREAM_URL, REFERER)
+    if frame is None:
+        raise RuntimeError("frame capture failed")
     counts, annotated = detector.detect(frame)
     emission = calculate_emission(counts)
 
@@ -52,7 +55,7 @@ def run_spot_check(
     )
 
     # Save annotated frame
-    ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     filename = f"frame_{frame_index:02d}_{ts}.jpg"
     path = os.path.join(output_dir, filename)
     cv2.imwrite(path, annotated)

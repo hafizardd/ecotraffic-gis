@@ -1,12 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from app.services.emission_analytics import (
     AnalyticsFilter,
-    export_row,
-    serialize_fact,
     serialize_history,
     vehicle_composition,
 )
@@ -20,10 +18,10 @@ from app.workers.segment_calculation_worker import (
     _pick_observations,
     _reconciliation_start,
 )
-from cv.track_emission import FlowCounter, FlowObservationWindow
 from cv.proposal_emission_factors import POLLUTANTS
+from cv.track_emission import FlowCounter, FlowObservationWindow
 
-BASE = datetime(2026, 9, 10, 0, 0, tzinfo=timezone.utc)
+BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
 
 
 def test_reconciliation_advances_across_long_camera_outages():

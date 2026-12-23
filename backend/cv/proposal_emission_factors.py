@@ -4,9 +4,8 @@ Factors are grams per vehicle-kilometre and are kept separate from the
 legacy camera snapshot calculator until the segment pipeline is complete.
 """
 
-from collections.abc import Mapping
 import math
-
+from collections.abc import Mapping
 
 # Public application vehicle category contract.
 VEHICLE_CATEGORIES = ("car", "motorcycle", "bus", "truck")

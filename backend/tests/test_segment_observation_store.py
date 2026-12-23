@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
 
 from app.services.segment_observation import SegmentTrafficObservation
 from app.services.segment_observation_store import observation_row
@@ -10,7 +10,7 @@ def test_observation_row_preserves_audit_fields_and_raw_counts():
         camera_id="camera-a",
         road_segment_id="segment-1",
         lane_or_stream_id="northbound",
-        captured_at=datetime(2026, 9, 3, 10, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 9, 3, 10, tzinfo=UTC),
         observation_duration_seconds=60,
         raw_detected_count={"car": 3},
     )

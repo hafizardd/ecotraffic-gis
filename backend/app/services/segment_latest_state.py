@@ -20,11 +20,7 @@ class SegmentLatestStateStore:
         payload = {"segment_id": segment_id, **state}
 
         def epoch(value):
-            return (
-                datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
-                if value
-                else 0
-            )
+            return datetime.fromisoformat(value).timestamp() if value else 0
 
         payload["_observed_epoch"] = epoch(state.get("observed_at"))
         payload["_processed_epoch"] = epoch(

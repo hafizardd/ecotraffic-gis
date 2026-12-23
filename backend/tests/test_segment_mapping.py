@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -8,8 +8,7 @@ from app.services.segment_mapping import (
     resolve_camera_mapping,
 )
 
-
-CAPTURED_AT = datetime(2026, 9, 3, 10, tzinfo=timezone.utc)
+CAPTURED_AT = datetime(2026, 9, 3, 10, tzinfo=UTC)
 
 
 def test_resolves_active_mapping_for_camera_and_time():

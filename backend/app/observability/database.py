@@ -1,6 +1,8 @@
 import time
+
 from sqlalchemy import event
-from app.observability.metrics import DB_TIME, DB_ERRORS
+
+from app.observability.metrics import DB_ERRORS, DB_TIME
 
 
 def instrument_engine(engine, database):
