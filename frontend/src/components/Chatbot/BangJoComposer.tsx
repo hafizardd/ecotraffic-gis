@@ -31,7 +31,7 @@ export default function BangJoComposer({
 
   return (
     <form
-      className="border-t p-4"
+      className="border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -41,6 +41,7 @@ export default function BangJoComposer({
         <Textarea
           ref={inputRef}
           rows={1}
+          enterKeyHint="send"
           value={value}
           maxLength={MAX_QUESTION_CHARS}
           onChange={(event) => setValue(event.target.value)}

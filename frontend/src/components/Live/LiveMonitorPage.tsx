@@ -158,7 +158,7 @@ export default function LiveMonitorPage() {
                 <dt className="text-caption text-muted-foreground">
                   {metric.label}
                 </dt>
-                <dd className="mt-1 font-heading text-2xl font-medium whitespace-nowrap">
+                <dd className="mt-1 font-heading text-2xl font-medium whitespace-nowrap tabular-nums">
                   {metric.value}
                   {metric.unit && (
                     <small className="ml-1.5 font-sans text-caption font-normal text-muted-foreground">

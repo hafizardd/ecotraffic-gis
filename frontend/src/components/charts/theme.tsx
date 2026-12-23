@@ -1,10 +1,7 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import { toWibParts } from "@/utils/wib";
 
-// One look for every chart: hairline grid, muted ticks, a bordered tooltip and
-// an entrance that plays once and never on a periodic refetch.
+// One look for every chart: hairline grid, muted ticks, and a bordered tooltip.
+// Marks never animate: people are reading them.
 export const CHART_TICK = {
   fill: "var(--muted-foreground)",
   fontSize: 12,
@@ -14,6 +11,9 @@ export const CHART_GRID = {
   vertical: false,
 } as const;
 export const CHART_AXIS_LINE = { stroke: "var(--border-strong)" } as const;
+// Redrawing hundreds of marks on every frame of a panel slide drops frames, so
+// charts wait out the 200ms slide and redraw once.
+export const CHART_RESIZE_DEBOUNCE_MS = 260;
 export const CHART_CURSOR = { stroke: "var(--border-strong)" } as const;
 
 // Ranges longer than a week label days only, so give each day a single tick.
@@ -79,33 +79,4 @@ export function ChartPending({ label }: { label: string }) {
       ))}
     </div>
   );
-}
-
-export function entranceProps(active: boolean, index = 0) {
-  return {
-    isAnimationActive: active,
-    animationDuration: 500,
-    animationEasing: "ease-out" as const,
-    animationBegin: active ? index * 60 : 0,
-  };
-}
-
-export function useChartEntrance(hasData: boolean) {
-  const [animated, setAnimated] = useState(false);
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  useEffect(() => {
-    if (!hasData) return;
-    // Hold the entrance flag for one animation window, then never replay it
-    // on periodic refetches.
-    const timer = setTimeout(() => setAnimated(true), 800);
-    return () => clearTimeout(timer);
-  }, [hasData]);
-  return { active: hasData && !reduced && !animated, reduced };
 }

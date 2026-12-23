@@ -24,17 +24,17 @@ function Panel({
       )}
       {...props}
     >
-      <header className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-base">{title}</h2>
-          {description && (
-            <p className="text-caption text-muted-foreground">{description}</p>
+      <header>
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="min-w-0 text-base">{title}</h2>
+          {aside && (
+            <div className="shrink-0 text-right text-caption text-muted-foreground tabular-nums">
+              {aside}
+            </div>
           )}
         </div>
-        {aside && (
-          <div className="shrink-0 text-right text-caption leading-6 text-muted-foreground tabular-nums">
-            {aside}
-          </div>
+        {description && (
+          <p className="text-caption text-muted-foreground">{description}</p>
         )}
       </header>
       {children}

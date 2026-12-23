@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Onest, Space_Mono } from "next/font/google";
 import "./globals.css";
 import BrowserTelemetry from "@/components/BrowserTelemetry";
@@ -17,6 +17,15 @@ export const metadata: Metadata = {
   title: "EcoTraffic GIS",
   description:
     "AI-Based Decision Support System for Sustainable Public Transport Development via Transport Emission Analysis in Yogyakarta City",
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fbfbf8" },
+    { media: "(prefers-color-scheme: dark)", color: "#101013" },
+  ],
 };
 
 // Applies the stored (or OS) theme and stored language before first paint.

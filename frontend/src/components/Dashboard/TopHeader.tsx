@@ -31,7 +31,7 @@ export default function TopHeader({
   const nextLang = lang === "id" ? "en" : "id";
 
   return (
-    <header className="shrink-0 border-b">
+    <header className="shrink-0 border-b pt-[env(safe-area-inset-top)]">
       <div className="flex h-12 items-stretch">
         <MobileNav activeView={activeView} onViewChange={onViewChange} />
         <button
@@ -45,9 +45,9 @@ export default function TopHeader({
         >
           <PanelLeft className="size-4" aria-hidden="true" />
         </button>
-        <div className="flex shrink-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap lg:w-48 lg:border-r lg:px-4">
+        <div className="flex min-w-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap lg:w-48 lg:shrink-0 lg:border-r lg:px-4">
           <BrandLogo size={24} />
-          EcoTraffic GIS
+          <span className="truncate">EcoTraffic GIS</span>
         </div>
         <div className="hidden min-w-0 flex-1 items-center gap-6 px-5 md:flex">
           <span className="truncate text-sm">{LOCATION_LINE}</span>

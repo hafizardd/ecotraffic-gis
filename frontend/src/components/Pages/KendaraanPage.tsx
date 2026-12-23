@@ -14,13 +14,12 @@ import SeriesToggles from "@/components/Analytics/SeriesToggles";
 import {
   CHART_AXIS_LINE,
   CHART_GRID,
+  CHART_RESIZE_DEBOUNCE_MS,
   CHART_TICK,
   ChartPending,
   ChartTooltip,
   dailyTicks,
-  entranceProps,
   Swatch,
-  useChartEntrance,
 } from "@/components/charts/theme";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -79,9 +78,6 @@ export default function KendaraanPage() {
   const rangeFrom = query.from ?? data?.from ?? null;
   const rangeTo = query.to ?? data?.to ?? null;
   const shown = VEHICLES.filter((vehicle) => visible.includes(vehicle.key));
-  const entrance = useChartEntrance(
-    Boolean(data?.series.length && shown.length),
-  );
 
   const slices = new Map(
     (data?.composition ?? []).map((slice) => [slice.key, slice]),
@@ -143,11 +139,14 @@ export default function KendaraanPage() {
           { label: t("veh.totalFlow"), value: total, unit: t("unit.vehH") },
           { label: t("veh.totalVkt"), value: totalVkt, unit: t("unit.kmH") },
         ].map((item) => (
-          <div key={item.label} className="p-4 not-first:border-l md:p-6">
+          <div
+            key={item.label}
+            className="min-w-0 p-4 not-first:border-l md:p-6"
+          >
             <dt className="text-muted-foreground">{item.label}</dt>
-            <dd className="mt-1 font-heading text-title @3xl:text-title-lg">
+            <dd className="mt-1 font-heading text-2xl font-medium @lg:text-title @3xl:text-title-lg">
               {resolving ? (
-                <Skeleton className="my-2 h-8 w-32" />
+                <Skeleton className="inline-block h-[0.7em] w-20 @lg:w-32" />
               ) : (
                 formatLocalizedNumber(item.value, lang, 1)
               )}
@@ -281,6 +280,7 @@ export default function KendaraanPage() {
               ) : (
                 <ResponsiveContainer
                   width="100%"
+                  debounce={CHART_RESIZE_DEBOUNCE_MS}
                   height="100%"
                   initialDimension={{ width: 800, height: 320 }}
                 >
@@ -308,7 +308,7 @@ export default function KendaraanPage() {
                       tick={CHART_TICK}
                     />
                     <YAxis
-                      width={52}
+                      width="auto"
                       axisLine={false}
                       tickLine={false}
                       tick={CHART_TICK}
@@ -343,7 +343,7 @@ export default function KendaraanPage() {
                         radius={
                           index === shown.length - 1 ? [4, 4, 0, 0] : undefined
                         }
-                        {...entranceProps(entrance.active, index)}
+                        isAnimationActive={false}
                       />
                     ))}
                   </BarChart>

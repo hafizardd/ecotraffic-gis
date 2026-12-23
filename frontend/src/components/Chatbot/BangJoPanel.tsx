@@ -57,7 +57,7 @@ export default function BangJoPanel({
       // Focusing the field on a phone would cover the panel with the keyboard.
       initialFocus={mobile ? "content" : () => inputRef.current}
       className={cn(
-        "rounded-none! bg-background sm:max-w-none!",
+        "rounded-none! bg-background pt-[env(safe-area-inset-top)] sm:max-w-none!",
         minimized ? "h-12! w-72! self-end border-t" : "w-full! md:w-100!",
       )}
     >
@@ -111,8 +111,10 @@ export default function BangJoPanel({
           <div
             ref={logRef}
             role="log"
+            // With a mouse, dragging here selects text; on a phone it swipes.
+            data-drawer-no-drag={mobile ? undefined : ""}
             aria-label={t("chat.logAria")}
-            className="flex flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-4"
+            className="flex flex-1 flex-col gap-6 overflow-y-auto wrap-anywhere overscroll-contain p-4"
           >
             {!started && (
               <div className="mt-auto flex flex-col gap-6">

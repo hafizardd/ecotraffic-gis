@@ -34,7 +34,7 @@ export const analytics = {
 
     "emisi.trend.title": "Tren emisi",
     "emisi.trend.meta": "Laju massa, kg/jam",
-    "emisi.trend.log": "Skala log",
+    "emisi.trend.log": "skala log",
     "emisi.trend.presets.aria": "Pilihan seri polutan",
     "emisi.series.aria": "Polutan yang ditampilkan",
     "emisi.preset.main": "Utama",
@@ -178,7 +178,7 @@ export const analytics = {
 
     "emisi.trend.title": "Emission trends",
     "emisi.trend.meta": "Mass rate, kg/h",
-    "emisi.trend.log": "Log scale",
+    "emisi.trend.log": "log scale",
     "emisi.trend.presets.aria": "Pollutant series presets",
     "emisi.series.aria": "Pollutants shown",
     "emisi.preset.main": "Core",

@@ -31,6 +31,9 @@ export function formatG(
   lang: Language,
 ): string {
   if (value == null || !Number.isFinite(value)) return EMPTY_VALUE;
+  // Zero is reserved for a true zero, so a trace amount says "less than".
+  if (value > 0 && value < 0.005)
+    return `<${formatLocalizedNumber(0.01, lang, 2)}`;
   const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
   return formatLocalizedNumber(value, lang, digits);
 }
@@ -40,6 +43,8 @@ export function formatKg(
   lang: Language,
 ): string {
   if (value == null || !Number.isFinite(value)) return EMPTY_VALUE;
+  if (value > 0 && value < 0.0005)
+    return `<${formatLocalizedNumber(0.001, lang, 3)}`;
   const digits = value >= 10 ? 1 : value >= 1 ? 2 : 3;
   return formatLocalizedNumber(value, lang, digits);
 }

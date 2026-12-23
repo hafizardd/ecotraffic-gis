@@ -40,6 +40,11 @@ function storageSet(key: string, value: string) {
   }
 }
 
+const BROWSER_COLORS: Record<Theme, string> = {
+  light: "#fbfbf8",
+  dark: "#101013",
+};
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("dark");
 
@@ -83,6 +88,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       media.removeEventListener("change", onSystemChange);
     };
   }, []);
+
+  useEffect(() => {
+    for (const tag of document.querySelectorAll('meta[name="theme-color"]'))
+      tag.setAttribute("content", BROWSER_COLORS[theme]);
+  }, [theme]);
 
   const value = useMemo(
     () => ({ theme, setTheme, toggleTheme }),

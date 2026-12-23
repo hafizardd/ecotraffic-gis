@@ -16,11 +16,10 @@ import {
   CHART_AXIS_LINE,
   CHART_CURSOR,
   CHART_GRID,
+  CHART_RESIZE_DEBOUNCE_MS,
   CHART_TICK,
   ChartPending,
   ChartTooltip,
-  entranceProps,
-  useChartEntrance,
 } from "@/components/charts/theme";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -58,7 +57,6 @@ export default function EmissionChart({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
-  const entrance = useChartEntrance(rows.length > 0);
 
   useEffect(() => {
     if (!cameraId) return;
@@ -172,7 +170,7 @@ export default function EmissionChart({
                 </dt>
                 <dd className="font-medium">
                   {showLoading ? (
-                    <Skeleton className="my-1 h-3 w-20" />
+                    <Skeleton className="inline-block h-[0.7em] w-20" />
                   ) : (
                     `${formatG(item.value, lang)} ${t("unit.gmin")}`
                   )}
@@ -186,6 +184,7 @@ export default function EmissionChart({
             ) : (
               <ResponsiveContainer
                 width="100%"
+                debounce={CHART_RESIZE_DEBOUNCE_MS}
                 height="100%"
                 initialDimension={{ width: 300, height: 176 }}
               >
@@ -206,7 +205,7 @@ export default function EmissionChart({
                     }
                   />
                   <YAxis
-                    width={52}
+                    width="auto"
                     axisLine={false}
                     tickLine={false}
                     tickCount={4}
@@ -243,7 +242,7 @@ export default function EmissionChart({
                     dot={false}
                     activeDot={{ r: 4 }}
                     connectNulls={false}
-                    {...entranceProps(entrance.active)}
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>

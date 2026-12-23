@@ -47,9 +47,9 @@ export default function VehicleCount({
                   <Icon className="size-4" aria-hidden="true" />
                   {t(labelKey)}
                 </dt>
-                <dd className="mt-2 font-heading text-3xl font-medium">
+                <dd className="mt-2 font-heading text-3xl font-medium tabular-nums">
                   {!emission ? (
-                    <Skeleton className="my-1.5 h-6 w-10" />
+                    <Skeleton className="inline-block h-[0.7em] w-10" />
                   ) : raw == null ? (
                     EMPTY_VALUE
                   ) : isInstant ? (

@@ -40,13 +40,12 @@ import {
   CHART_AXIS_LINE,
   CHART_CURSOR,
   CHART_GRID,
+  CHART_RESIZE_DEBOUNCE_MS,
   CHART_TICK,
   ChartPending,
   ChartTooltip,
   dailyTicks,
-  entranceProps,
   Swatch,
-  useChartEntrance,
 } from "@/components/charts/theme";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -170,7 +169,6 @@ export default function EmisiTrenPage() {
         return ticks;
       })()
     : undefined;
-  const entrance = useChartEntrance(hasTrend && series.length > 0);
   const peakMax = summary
     ? Math.max(...summary.bars.map((bar) => bar.value), 0)
     : 0;
@@ -226,12 +224,7 @@ export default function EmisiTrenPage() {
       <Panel
         title={t("emisi.trend.title")}
         description={t("emisi.trend.meta")}
-        aside={
-          <>
-            {windowLabel}
-            {useLog && <div>{t("emisi.trend.log")}</div>}
-          </>
-        }
+        aside={useLog ? `${windowLabel}, ${t("emisi.trend.log")}` : windowLabel}
         aria-busy={loading}
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -288,6 +281,7 @@ export default function EmisiTrenPage() {
             ) : (
               <ResponsiveContainer
                 width="100%"
+                debounce={CHART_RESIZE_DEBOUNCE_MS}
                 height="100%"
                 initialDimension={{ width: 800, height: 320 }}
               >
@@ -314,7 +308,7 @@ export default function EmisiTrenPage() {
                     tick={CHART_TICK}
                   />
                   <YAxis
-                    width={56}
+                    width="auto"
                     axisLine={false}
                     tickLine={false}
                     tick={CHART_TICK}
@@ -341,7 +335,7 @@ export default function EmisiTrenPage() {
                       ) : null
                     }
                   />
-                  {series.map((item, index) => (
+                  {series.map((item) => (
                     <Line
                       key={item.key}
                       dataKey={`${item.key}_kg_h`}
@@ -351,7 +345,7 @@ export default function EmisiTrenPage() {
                       dot={false}
                       activeDot={{ r: 4 }}
                       connectNulls={false}
-                      {...entranceProps(entrance.active, index)}
+                      isAnimationActive={false}
                     />
                   ))}
                 </LineChart>
@@ -473,7 +467,7 @@ export default function EmisiTrenPage() {
                       </small>
                     </>
                   ) : (
-                    <Skeleton className="my-1.5 h-7 w-32" />
+                    <Skeleton className="inline-block h-[0.7em] w-32" />
                   )}
                 </div>
                 <div className="text-muted-foreground tabular-nums">
@@ -484,13 +478,14 @@ export default function EmisiTrenPage() {
                         summary.windowEnd,
                         lang,
                       )}
-                      {summary.deltaPercent != null &&
+                      {summary.bars.length > 1 &&
+                        summary.deltaPercent != null &&
                         `, ${t("emisi.peak.delta", {
                           v: formatSignedPercent(summary.deltaPercent, lang),
                         })}`}
                     </>
                   ) : (
-                    <Skeleton className="my-1 h-3 w-48" />
+                    <Skeleton className="inline-block h-[0.7em] w-48" />
                   )}
                 </div>
               </div>

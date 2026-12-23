@@ -110,7 +110,7 @@ export default function RealtimePollutants() {
               <div
                 key={pollutant}
                 className={cn(
-                  "flex flex-col bg-background p-4",
+                  "flex min-w-0 flex-col bg-background p-4",
                   lead &&
                     "col-span-2 justify-between bg-surface @3xl:col-span-1 @3xl:row-span-2",
                   pollutant === "n2o" && "col-span-2 @3xl:col-span-2",
@@ -121,29 +121,31 @@ export default function RealtimePollutants() {
                   {label}
                 </dt>
                 <dd className="mt-3">
-                  {isLoading ? (
-                    <>
-                      <Skeleton className="my-1 h-6 w-20" />
-                      <Skeleton className="my-1 h-3 w-16" />
-                    </>
-                  ) : (
-                    <>
-                      <span
-                        className={cn(
-                          "block font-heading font-medium",
-                          lead ? "text-title @3xl:text-title-lg" : "text-2xl",
-                        )}
-                      >
-                        {formatG(kgH == null ? null : (kgH * 1000) / 60, lang)}
-                        <small className="ml-1.5 font-sans text-caption font-normal tracking-normal text-muted-foreground">
-                          {t("unit.gmin")}
-                        </small>
-                      </span>
-                      <span className="text-caption text-muted-foreground">
-                        {formatKg(kgH, lang)} {t("unit.kgH")}
-                      </span>
-                    </>
-                  )}
+                  <span
+                    className={cn(
+                      "block font-heading font-medium",
+                      lead
+                        ? "text-title @6xl:text-title-lg"
+                        : "text-xl @md:text-2xl",
+                    )}
+                  >
+                    {isLoading ? (
+                      <Skeleton className="inline-block h-[0.7em] w-20" />
+                    ) : (
+                      formatG(kgH == null ? null : (kgH * 1000) / 60, lang)
+                    )}
+                    <small className="ml-1.5 inline-block font-sans text-caption font-normal tracking-normal text-muted-foreground">
+                      {t("unit.gmin")}
+                    </small>
+                  </span>
+                  <span className="text-caption text-muted-foreground">
+                    {isLoading ? (
+                      <Skeleton className="inline-block h-[0.7em] w-12" />
+                    ) : (
+                      formatKg(kgH, lang)
+                    )}{" "}
+                    {t("unit.kgH")}
+                  </span>
                 </dd>
               </div>
             );

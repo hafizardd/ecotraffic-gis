@@ -46,7 +46,7 @@ export default function EmissionStats({
           description={t("live.emis.emptyMeta")}
         />
       ) : (
-        <Table>
+        <Table className="table-fixed">
           <TableCaption className="sr-only">
             {t("live.emis.caption")}
           </TableCaption>

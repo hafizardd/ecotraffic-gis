@@ -14,7 +14,7 @@ function NumberInputControl({
   return (
     <NumberInputPrimitive.NumberInputControl
       className={cn(
-        "h-9 w-14 rounded-md border border-input bg-transparent text-center text-sm tabular-nums disabled:opacity-50",
+        "h-9 w-16 pointer-coarse:h-11 rounded-md border border-input bg-transparent text-center text-sm tabular-nums disabled:opacity-50",
         className,
       )}
       {...props}

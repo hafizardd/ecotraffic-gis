@@ -1,6 +1,5 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
-@import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -45,7 +44,8 @@
     0 1px 2px rgb(21 21 31 / 0.04);
   --shadow-lg: var(--shadow-md);
 
-  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  /* Tailwind's built-in curve is too soft to feel immediate. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* The display sizes; everything smaller uses Tailwind's own scale. */
   --text-title: 2rem;
@@ -169,14 +169,36 @@
   :is(input, textarea):focus-visible {
     outline-offset: -1px;
   }
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    ::before,
-    ::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-    }
+  html {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  button,
+  [role="radio"],
+  [role="option"] {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+/* Reduced motion drops movement and loops but keeps colour and fades. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition-property:
+      opacity, color, background-color, border-color !important;
+  }
+}
+
+/* iOS zooms the page when a focused field is smaller than this. */
+@media (pointer: coarse) {
+  input,
+  textarea {
+    font-size: 16px !important;
   }
 }
 

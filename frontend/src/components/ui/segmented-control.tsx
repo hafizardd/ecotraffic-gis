@@ -15,12 +15,12 @@ function SegmentedControl<T extends string = string>({
   return (
     <SegmentedControlPrimitive.SegmentedControl
       className={cn(
-        "relative isolate inline-flex h-10 items-stretch rounded-md border border-border-strong p-0.5",
+        "relative isolate inline-flex h-10 items-stretch pointer-coarse:h-11 rounded-md border border-border-strong p-0.5",
         className,
       )}
       {...props}
     >
-      <SegmentedControlPrimitive.SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-sm bg-secondary transition-[left,width] duration-150 ease-out data-[activation-direction=none]:transition-none" />
+      <SegmentedControlPrimitive.SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-sm bg-secondary" />
       {children}
     </SegmentedControlPrimitive.SegmentedControl>
   );

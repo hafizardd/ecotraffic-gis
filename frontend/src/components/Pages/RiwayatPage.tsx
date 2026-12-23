@@ -110,7 +110,7 @@ export default function RiwayatPage() {
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = view ? Math.min(page, totalPages) : page;
-  const canEdit = Boolean(view) && !loading && !error;
+  const canEdit = Boolean(view?.total) && !loading && !error;
 
   function choosePeriod(next: Exclude<HistoryPeriod, "custom">) {
     setPeriod(next);
@@ -197,7 +197,7 @@ export default function RiwayatPage() {
         />
       ) : (
         <section aria-label={t("history.tableAria")} aria-busy={loading}>
-          <Table className="min-w-180 border-b *:[tr]:last:border-b">
+          <Table className="min-w-240 table-fixed border-b *:[tr]:last:border-b">
             <TableCaption className="sr-only">
               {t("history.caption")}
             </TableCaption>
@@ -205,7 +205,7 @@ export default function RiwayatPage() {
               <TableRow className="hover:bg-transparent">
                 <TableHead
                   aria-sort={order === "asc" ? "ascending" : "descending"}
-                  className="md:pl-6"
+                  className="w-56 md:pl-6"
                 >
                   <button
                     type="button"
@@ -224,7 +224,7 @@ export default function RiwayatPage() {
                 <TableHead className="text-right">
                   {t("table.flow")}, {t("unit.vehH")}
                 </TableHead>
-                <TableHead>
+                <TableHead className="w-80">
                   <span className="sr-only">{t("table.composition")}: </span>
                   <span className="grid w-72 grid-cols-4 gap-2">
                     {VEHICLES.map((vehicle) => (

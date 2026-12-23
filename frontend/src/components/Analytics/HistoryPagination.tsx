@@ -38,7 +38,7 @@ export default function HistoryPagination({
   const to = from > 0 ? from + displayedCount - 1 : 0;
   const step = cn(
     buttonVariants({ variant: "outline", size: "icon" }),
-    "size-9 data-disabled:pointer-events-none data-disabled:opacity-50",
+    "size-9 pointer-coarse:size-11 data-disabled:pointer-events-none data-disabled:opacity-50",
   );
 
   return (
