@@ -18,7 +18,7 @@ export function formatNumber(
   }
   return new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: maxFractionDigits,
-  }).format(v as number);
+  }).format(v);
 }
 
 // Raw backend identifiers (camera slugs, method keys) leak snake_case into the
@@ -117,9 +117,7 @@ export function fmtIntId(v: number | null | undefined): string {
   if (isMissing(v)) {
     return MISSING_LABEL;
   }
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(
-    v as number,
-  );
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(v);
 }
 
 export function fmtFloatId(v: number | null | undefined, digits = 2): string {
@@ -129,7 +127,7 @@ export function fmtFloatId(v: number | null | undefined, digits = 2): string {
   return new Intl.NumberFormat("id-ID", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(v as number);
+  }).format(v);
 }
 
 export function fmtEmissionId(
@@ -146,9 +144,7 @@ export function fmtVehicleId(v: number | null | undefined): string {
   if (isMissing(v)) {
     return MISSING_LABEL;
   }
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(
-    v as number,
-  );
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(v);
 }
 
 export function fmtKm(v: number | null | undefined): string {
@@ -166,7 +162,7 @@ export function fmtPercentId(v: number | null | undefined, digits = 1): string {
     style: "percent",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(v as number);
+  }).format(v);
 }
 
 export function fmtDateTimeId(iso: string | null | undefined): string {

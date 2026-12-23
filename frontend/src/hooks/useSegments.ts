@@ -1,26 +1,21 @@
-import { useEffect, useState } from "react";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
 import { fetchSegmentsGeoJSON } from "@/services/api";
-import { type SegmentFeature } from "@/types";
+import type { SegmentFeature } from "@/types";
+
+const EMPTY_SEGMENTS: SegmentFeature[] = [];
 
 export default function useSegments() {
-  const [segments, setSegments] = useState<SegmentFeature[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  useEffect(() => {
-    let mounted = true;
-    fetchSegmentsGeoJSON()
-      .then((data) => mounted && setSegments(data.features))
-      .catch(
-        (err) =>
-          mounted &&
-          setError(
-            err instanceof Error ? err : new Error("Gagal memuat segmen"),
-          ),
-      )
-      .finally(() => mounted && setLoading(false));
-    return () => {
-      mounted = false;
-    };
-  }, []);
-  return { segments, loading, error };
+  const { data, isPending, error } = useQuery({
+    queryKey: ["segments"],
+    queryFn: fetchSegmentsGeoJSON,
+    staleTime: 5 * 60_000,
+  });
+
+  return {
+    segments: data?.features ?? EMPTY_SEGMENTS,
+    loading: isPending,
+    error: error instanceof Error ? error : null,
+  };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import AnalyticsFilters from "@/components/Analytics/AnalyticsFilters";
 import RealtimePollutants from "@/components/Analytics/RealtimePollutants";
 import PageHeader from "@/components/Dashboard/PageHeader";
@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { ORDERED_POLLUTANTS } from "@/constants/emissions";
 import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
-import useAnalyticsResource from "@/hooks/useAnalyticsResource";
 import { formatWindowRangeWib } from "@/i18n/format";
 import { fetchEmissionTrend, fetchPollutantComposition } from "@/services/api";
 import { buildPeakSummary } from "@/utils/emissionAnalytics";
@@ -19,23 +18,19 @@ import EmisiTrendPanel from "./EmisiTrendPanel";
 export default function EmisiTrenPage() {
   const { filter, query } = useEmissionAnalytics();
   const { t, lang } = useLanguage();
-  const [reload, setReload] = useState(0);
-  const load = useCallback(
-    async (signal: AbortSignal) => {
+  const { data, isFetching, isPending, isError, refetch } = useQuery({
+    queryKey: ["emission-trend-and-composition", query],
+    queryFn: async ({ signal }) => {
       const [trend, composition] = await Promise.all([
         fetchEmissionTrend(query, signal),
         fetchPollutantComposition(query, signal),
       ]);
       return { trend, composition };
     },
-    [query],
-  );
-  const { data, loading, error } = useAnalyticsResource(
-    `${JSON.stringify(query)}:${reload}`,
-    load,
-  );
+    placeholderData: keepPreviousData,
+  });
 
-  const resolving = loading && !data;
+  const resolving = isPending && !data;
   const trendData = data?.trend.data ?? [];
   const compositionData = data?.composition.data ?? [];
   const compositionByKey = new Map(
@@ -54,9 +49,9 @@ export default function EmisiTrenPage() {
     filter.from && filter.to
       ? formatWindowRangeWib(filter.from, filter.to, lang)
       : t(`range.window.${filter.timeRange}`);
-  const failed = Boolean(!data && error);
+  const failed = Boolean(!data && isError);
   const retryButton = (
-    <Button variant="outline" onClick={() => setReload((value) => value + 1)}>
+    <Button variant="outline" onClick={() => void refetch()}>
       {t("action.retry")}
     </Button>
   );
@@ -71,7 +66,7 @@ export default function EmisiTrenPage() {
         trendData={trendData}
         bucket={data?.trend.bucket}
         hasData={Boolean(data)}
-        loading={loading}
+        loading={isFetching}
         resolving={resolving}
         failed={failed}
         rangeFrom={rangeFrom}
@@ -83,14 +78,14 @@ export default function EmisiTrenPage() {
         <EmisiCompositionPanel
           compositionByKey={compositionByKey}
           totalMass={totalMass}
-          loading={loading}
+          loading={isFetching}
           resolving={resolving}
           failed={failed}
           retryButton={retryButton}
         />
         <EmisiPeakPanel
           summary={summary}
-          loading={loading}
+          loading={isFetching}
           resolving={resolving}
           failed={failed}
           retryButton={retryButton}

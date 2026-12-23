@@ -1,62 +1,34 @@
 "use client";
-import { useEffect, useState } from "react";
+
+import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Swatch } from "@/components/charts/theme";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import StateNotice from "@/components/ui/state-notice";
-import { useEmissionsContext } from "@/context/EmissionsContext";
-import { useLanguage } from "@/context/LanguageContext";
 import {
   EMISSION_DEFINITIONS,
   ORDERED_POLLUTANTS,
 } from "@/constants/emissions";
+import { useEmissionsContext } from "@/context/EmissionsContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
 import { fetchLatestSegmentEmissions } from "@/services/api";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
-import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
-import type { LatestSegmentEmissionsResponse } from "@/types";
 
 export default function RealtimePollutants() {
   const { segmentEmissionMap } = useEmissionsContext();
   const { t, lang } = useLanguage();
-  const [reload, setReload] = useState(0);
-  const [result, setResult] = useState<{
-    key: string;
-    value?: LatestSegmentEmissionsResponse;
-    error?: string;
-  }>({ key: "" });
-  const key = `latest:${reload}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        const value = await fetchLatestSegmentEmissions(
-          { source_mode: "CSV_AND_LIVE" },
-          controller.signal,
-        );
-        if (!controller.signal.aborted) {
-          setResult({ key, value });
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setResult({
-            key,
-            error: error instanceof Error ? error.message : "error",
-          });
-        }
-      }
-    };
-    const debounce = setTimeout(() => void load(), 150);
-    const timer = setInterval(() => void load(), 15000);
-    return () => {
-      controller.abort();
-      clearTimeout(debounce);
-      clearInterval(timer);
-    };
-  }, [key, segmentEmissionMap]);
-  const loading = result.key !== key;
-  const loadedSummary = loading ? undefined : result.value?.summary;
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["latest-segment-emissions"],
+    queryFn: ({ signal }) =>
+      fetchLatestSegmentEmissions({ source_mode: "CSV_AND_LIVE" }, signal),
+    refetchInterval: 15_000,
+  });
+
+  const loadedSummary = data?.summary;
   // One segment is mapped to the live camera; its WebSocket payload is fresher
   // than the polled summary, so prefer it when newer.
   const liveSegment = [...segmentEmissionMap.values()][0];
@@ -71,7 +43,7 @@ export default function RealtimePollutants() {
   const summary = matches
     ? { ...liveSegment, segment_count: 1 }
     : loadedSummary;
-  const isLoading = loading && !matches;
+  const isLoading = isPending && !matches;
   const rates = summary?.emissions_kg_h;
   const hasRates = Boolean(
     rates &&
@@ -79,18 +51,15 @@ export default function RealtimePollutants() {
   );
   const observed = formatTimeWib(summary?.observed_at, lang);
 
-  let content: React.ReactNode;
-  if (result.error && !matches) {
+  let content: ReactNode;
+  if (isError && !matches) {
     content = (
       <StateNotice
         error
         title={t("emisi.latestErrorTitle")}
         description={t("emisi.latestErrorMeta")}
         action={
-          <Button
-            variant="outline"
-            onClick={() => setReload((value) => value + 1)}
-          >
+          <Button variant="outline" onClick={() => void refetch()}>
             {t("action.retry")}
           </Button>
         }

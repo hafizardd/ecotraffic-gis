@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { TimeInput } from "@ui-sdk/react/time-input";
 import { CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -11,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { TimeInput } from "@/components/ui/time-input";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatWindowRangeWib, localeFor } from "@/i18n/format";
 import { fromWibParts, toWibParts, WIB_TIME_ZONE } from "@/utils/wib";
@@ -116,7 +116,6 @@ export default function RangePicker({
                 }}
                 hourCycle={24}
                 locale={localeFor(lang)}
-                className="flex h-10 items-center rounded-md border border-input px-3 text-sm tabular-nums *:data-[slot=time-input-segment]:rounded-sm *:data-[slot=time-input-segment]:text-center *:data-[type=hour]:w-7 *:data-[type=minute]:w-7 *:data-[slot=time-input-segment]:outline-none *:data-[slot=time-input-segment]:focus:bg-primary *:data-[slot=time-input-segment]:focus:text-primary-foreground"
               />
             </Field>
           ))}

@@ -18,6 +18,15 @@ correctness = "error"
   { selector = "TemplateElement[value.raw=/(^|[ :])cursor-/]", message = "Do not set a cursor here. Clickable elements follow --cursor-interactive in globals.css." },
 ]
 
+# Always use @/ path aliases instead of parent relative imports (../).
+"no-restricted-imports" = [
+  "error",
+  { patterns = [
+    { group = ["../*"], message = "Use @/ path aliases instead of parent relative imports." },
+    { group = ["@ui-sdk/react/*"], message = "Import UI SDK primitives through @/components/ui/* wrappers." },
+  ] },
+]
+
 # Design system guardrails (@shadcn/lint).
 "shadcn/no-restyle" = ["error", { allow = ["layout"] }]
 "shadcn/no-raw-colors" = "error"
@@ -26,7 +35,7 @@ correctness = "error"
 "shadcn/no-unknown-classes" = "error"
 "shadcn/require-static-classes" = "error"
 
-# Predictable React and component structure.
+# Predictable React 19 and component structure.
 "bun/jsx-no-forbidden-nesting" = "error"
 "bun/react-no-local-render-helpers" = "error"
 "bun/react-no-latest-value-ref" = "error"
@@ -43,6 +52,12 @@ correctness = "error"
   "error",
   { props = "never", children = "never" },
 ]
+"react/jsx-no-constructed-context-values" = "error"
+"react/no-danger" = "error"
+"react/set-state-in-effect" = "error"
+"react/set-state-in-render" = "error"
+"react/immutability" = "error"
+"react/purity" = "error"
 
 # Predictable TypeScript, control flow, and imports.
 "@typescript-eslint/no-explicit-any" = "error"
@@ -57,6 +72,10 @@ correctness = "error"
 "no-nested-ternary" = "error"
 "no-unneeded-ternary" = "error"
 "no-else-return" = "error"
+"no-shadow" = "error"
+"object-shorthand" = "error"
+"array-callback-return" = "error"
+"default-case-last" = "error"
 "no-console" = ["error", { allow = ["warn", "error"] }]
 "max-depth" = ["error", 4]
 "import/first" = "error"
@@ -64,6 +83,10 @@ correctness = "error"
 "import/no-cycle" = "error"
 "import/newline-after-import" = "error"
 "import/no-useless-path-segments" = "error"
+"import/order" = [
+  "error",
+  { groups = ["builtin", "external", "internal", "parent", "sibling", "index"], "newlines-between" = "never" },
+]
 
 # From eslint-config-next, outside the correctness category.
 "react/display-name" = "error"
@@ -92,7 +115,69 @@ rules = { "max-lines" = [
   { max = 250, skipBlankLines = true, skipComments = true },
 ] }
 
-# UI primitives own their styling and compose shadcn / UI SDK parts.
+# UI primitives own their styling, compose @ui-sdk/react, and stay independent of app state.
 [[lint.overrides]]
 files = ["src/components/ui/**"]
-rules = { "shadcn/no-restyle" = "off", "shadcn/no-arbitrary-values" = "off" }
+rules = {
+  "shadcn/no-restyle" = "off",
+  "shadcn/no-arbitrary-values" = "off",
+  "no-restricted-imports" = [
+    "error",
+    { patterns = [
+      { group = ["../*"], message = "Use @/ path aliases instead of parent relative imports." },
+      { group = ["@/services/*", "@/hooks/*", "@/context/*"], message = "UI primitives must stay pure and independent of app state or services." },
+    ] },
+  ],
+}
+
+# Pure utility, constant, and i18n layers never depend on React, services, or components.
+[[lint.overrides]]
+files = ["src/utils/**", "src/constants/**", "src/i18n/**"]
+rules = {
+  "no-restricted-imports" = [
+    "error",
+    { patterns = [
+      { group = ["../*"], message = "Use @/ path aliases instead of parent relative imports." },
+      { group = ["react", "react-*", "@/components/*", "@/hooks/*", "@/context/*", "@/services/*"], message = "Lower layers (utils/constants/i18n) must stay framework- and UI-free." },
+    ] },
+  ],
+}
+
+# Network/service layer stays framework- and UI-free.
+[[lint.overrides]]
+files = ["src/services/**"]
+rules = {
+  "no-restricted-imports" = [
+    "error",
+    { patterns = [
+      { group = ["../*"], message = "Use @/ path aliases instead of parent relative imports." },
+      { group = ["react", "react-*", "@/components/*", "@/hooks/*", "@/context/*"], message = "Services must stay framework- and UI-free." },
+    ] },
+  ],
+}
+
+# Components and hooks must format dates/numbers via @/i18n/format and call APIs via @/services/*.
+[[lint.overrides]]
+files = ["src/components/**", "src/hooks/**", "src/context/**"]
+rules = {
+  "no-restricted-globals" = [
+    "error",
+    { name = "fetch", message = "Call APIs through @/services/* instead of raw fetch()." },
+  ],
+  "no-restricted-syntax" = [
+    "error",
+    { selector = "Literal[value=/(^|[ :])cursor-/]", message = "Do not set a cursor here. Clickable elements follow --cursor-interactive in globals.css." },
+    { selector = "TemplateElement[value.raw=/(^|[ :])cursor-/]", message = "Do not set a cursor here. Clickable elements follow --cursor-interactive in globals.css." },
+    { selector = "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]", message = "Format dates and numbers through @/i18n/format so WIB timezone and locale stay consistent." },
+  ],
+}
+
+# Root layout inlines the synchronous theme/language boot script before hydration.
+[[lint.overrides]]
+files = ["src/app/layout.tsx"]
+rules = { "react/no-danger" = "off" }
+
+# Tests may import relative to ../src.
+[[lint.overrides]]
+files = ["tests/**"]
+rules = { "no-restricted-imports" = "off" }

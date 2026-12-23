@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   API_BASE,
   WS_URL,
@@ -14,7 +15,6 @@ import {
   isNewerSegment,
   validRealtimeSegment,
 } from "@/utils/emissionAnalytics";
-import { useEffect, useRef, useState } from "react";
 
 const MAX_BACKOFF = 30000;
 const INITIAL_BACKOFF = 1000;
@@ -134,7 +134,8 @@ export default function useEmissions() {
           return;
         }
         try {
-          const data = JSON.parse(event.data) as SegmentUpdate | EmissionUpdate;
+          const data = JSON.parse(String(event.data)) as
+            SegmentUpdate | EmissionUpdate;
           // The "last update" stamp re-renders every consumer of this context;
           // one tick per second is all the header clock can show anyway.
           const nowMs = Date.now();
@@ -147,7 +148,7 @@ export default function useEmissions() {
             setLastMessageAt(value);
           };
           if (validSegmentMessage(data)) {
-            const segment = data as SegmentUpdate;
+            const segment = data;
             const analytical = {
               ...segment.data,
               segment_id: segment.segment_id,

@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { AnalyticsQuery, EmissionAnalyticsFilter } from "@/types";
 import { analyticsQuery } from "@/utils/emissionAnalytics";
 
@@ -25,6 +26,7 @@ export function EmissionAnalyticsProvider({
 }: {
   children: ReactNode;
 }) {
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<EmissionAnalyticsFilter>({
     timeRange: "newest",
     from: null,
@@ -33,7 +35,14 @@ export function EmissionAnalyticsProvider({
   const [anchor, setAnchor] = useState(() => new Date().toISOString());
   const refresh = useCallback(() => {
     setAnchor(new Date().toISOString());
-  }, []);
+    void queryClient.invalidateQueries({
+      queryKey: ["emission-trend-and-composition"],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["vehicle-analytics"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["latest-segment-emissions"],
+    });
+  }, [queryClient]);
   const updateFilter = useCallback(
     (patch: Partial<EmissionAnalyticsFilter>) => {
       setFilter((previous) => ({ ...previous, ...patch }));
@@ -49,10 +58,12 @@ export function EmissionAnalyticsProvider({
     return () => clearInterval(timer);
   }, [filter.from, filter.to, refresh]);
   const query = useMemo(() => analyticsQuery(filter, anchor), [filter, anchor]);
+  const value = useMemo(
+    () => ({ filter, query, setFilter: updateFilter, refresh }),
+    [filter, query, updateFilter, refresh],
+  );
   return (
-    <AnalyticsContext.Provider
-      value={{ filter, query, setFilter: updateFilter, refresh }}
-    >
+    <AnalyticsContext.Provider value={value}>
       {children}
     </AnalyticsContext.Provider>
   );

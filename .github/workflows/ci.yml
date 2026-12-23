@@ -44,7 +44,7 @@ jobs:
         with:
           bun-version: "1.5.0"
       - run: bun install --frozen-lockfile
-      - run: bun lint
+      - run: bun lint --type-aware --report-unused-disable-directives --max-warnings=0
       - run: bun fmt --check
       - run: bun check
       - run: bun test

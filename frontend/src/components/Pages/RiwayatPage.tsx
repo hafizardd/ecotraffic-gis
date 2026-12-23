@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import EmissionBulkDelete from "@/components/Analytics/EmissionBulkDelete";
 import EmissionExport from "@/components/Analytics/EmissionExport";
 import HistoryPagination from "@/components/Analytics/HistoryPagination";
@@ -15,7 +20,6 @@ import {
 } from "@/components/ui/segmented-control";
 import StateNotice from "@/components/ui/state-notice";
 import { useLanguage } from "@/context/LanguageContext";
-import useAnalyticsResource from "@/hooks/useAnalyticsResource";
 import { fetchEmissionHistory } from "@/services/api";
 import type { AnalyticsQuery } from "@/types";
 import { historyWindow, type HistoryPeriod } from "@/utils/emissionAnalytics";
@@ -25,13 +29,13 @@ const PERIODS = ["today", "7d", "30d"] as const;
 
 export default function RiwayatPage() {
   const { t } = useLanguage();
+  const queryClient = useQueryClient();
   const [period, setPeriod] = useState<HistoryPeriod>("7d");
   const [anchor, setAnchor] = useState(() => Date.now());
   const [customRange, setCustomRange] = useState<DateRange | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
   const [order, setOrder] = useState<"asc" | "desc">("desc");
-  const [reload, setReload] = useState(0);
 
   const applied = useMemo(() => {
     if (period === "custom" && customRange) {
@@ -49,29 +53,30 @@ export default function RiwayatPage() {
     [applied.from, applied.to],
   );
 
-  const resourceKey = `${JSON.stringify(query)}:${page}:${pageSize}:${order}:${reload}`;
-  const load = useCallback(
-    (signal: AbortSignal) =>
-      fetchEmissionHistory(query, {
-        page,
-        pageSize,
-        sort: "period_start",
-        order,
-        signal,
-      }),
-    [query, page, pageSize, order],
-  );
-  const { data, loading, error, key } = useAnalyticsResource(resourceKey, load);
-  const view = key === resourceKey ? data : undefined;
+  const { data, isFetching, isPlaceholderData, isPending, isError, refetch } =
+    useQuery({
+      queryKey: ["emission-history", query, page, pageSize, order],
+      queryFn: ({ signal }) =>
+        fetchEmissionHistory(query, {
+          page,
+          pageSize,
+          sort: "period_start",
+          order,
+          signal,
+        }),
+      placeholderData: keepPreviousData,
+    });
+
+  const view = isPlaceholderData ? undefined : data;
   // The pager keeps the last known total so it stays put while a page loads.
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = view ? Math.min(page, totalPages) : page;
-  const canEdit = Boolean(view?.total) && !loading && !error;
+  const canEdit = Boolean(view?.total) && !isFetching && !isError;
 
   function choosePeriod(next: Exclude<HistoryPeriod, "custom">) {
     setPeriod(next);
-    setAnchor(new Date().getTime());
+    setAnchor(Date.now());
     setPage(1);
   }
   function applyCustom(range: DateRange) {
@@ -85,14 +90,14 @@ export default function RiwayatPage() {
   }
   function handleDeleted() {
     setPage(1);
-    setReload((value) => value + 1);
+    void queryClient.invalidateQueries({ queryKey: ["emission-history"] });
   }
 
-  const pending = loading && !view;
+  const pending = (isPending || isPlaceholderData) && !view;
   const rows = view?.data ?? [];
 
   let body: ReactNode;
-  if (error && !view) {
+  if (isError && !view) {
     body = (
       <StateNotice
         error
@@ -101,10 +106,7 @@ export default function RiwayatPage() {
         description={t("history.errorMeta")}
         className="min-h-80"
         action={
-          <Button
-            variant="outline"
-            onClick={() => setReload((value) => value + 1)}
-          >
+          <Button variant="outline" onClick={() => void refetch()}>
             {t("action.retry")}
           </Button>
         }
@@ -128,7 +130,7 @@ export default function RiwayatPage() {
     );
   } else {
     body = (
-      <section aria-label={t("history.tableAria")} aria-busy={loading}>
+      <section aria-label={t("history.tableAria")} aria-busy={isFetching}>
         <HistoryTable
           rows={rows}
           pending={pending}

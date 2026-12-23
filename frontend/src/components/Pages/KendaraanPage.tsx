@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import AnalyticsFilters from "@/components/Analytics/AnalyticsFilters";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import StateNotice from "@/components/ui/state-notice";
 import { VEHICLES } from "@/constants/vehicles";
 import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
-import useAnalyticsResource from "@/hooks/useAnalyticsResource";
 import { formatLocalizedNumber } from "@/i18n/format";
 import { fetchVehicleAnalytics } from "@/services/api";
 import VehicleCompositionPanel from "./VehicleCompositionPanel";
@@ -18,16 +17,13 @@ import VehicleHourlyPanel from "./VehicleHourlyPanel";
 export default function KendaraanPage() {
   const { query } = useEmissionAnalytics();
   const { t, lang } = useLanguage();
-  const [reload, setReload] = useState(0);
-  const load = useCallback(
-    (signal: AbortSignal) => fetchVehicleAnalytics(query, signal),
-    [query],
-  );
-  const { data, loading, error } = useAnalyticsResource(
-    `${JSON.stringify(query)}:${reload}`,
-    load,
-  );
-  const resolving = loading && !data;
+  const { data, isFetching, isPending, isError, refetch } = useQuery({
+    queryKey: ["vehicle-analytics", query],
+    queryFn: ({ signal }) => fetchVehicleAnalytics(query, signal),
+    placeholderData: keepPreviousData,
+  });
+
+  const resolving = isPending && !data;
   const total = data?.total_vehicles_per_hour ?? null;
   const totalVkt = data?.total_vkt_km_h ?? null;
   const hasData = Boolean(
@@ -62,22 +58,18 @@ export default function KendaraanPage() {
   );
 
   if (!resolving && !hasData) {
-    const failed = Boolean(error);
     return (
       <>
         {header}
         <StateNotice
-          error={failed}
+          error={isError}
           bordered
-          title={t(failed ? "veh.errorTitle" : "veh.emptyTitle")}
-          description={t(failed ? "veh.errorMeta" : "veh.emptyMeta")}
+          title={t(isError ? "veh.errorTitle" : "veh.emptyTitle")}
+          description={t(isError ? "veh.errorMeta" : "veh.emptyMeta")}
           className="min-h-80"
           action={
-            failed ? (
-              <Button
-                variant="outline"
-                onClick={() => setReload((value) => value + 1)}
-              >
+            isError ? (
+              <Button variant="outline" onClick={() => void refetch()}>
                 {t("action.retry")}
               </Button>
             ) : null
@@ -92,7 +84,7 @@ export default function KendaraanPage() {
       {header}
       <dl
         aria-label={t("veh.kpi.aria")}
-        aria-busy={loading}
+        aria-busy={isFetching}
         className="grid grid-cols-2 border-b"
       >
         {[
@@ -123,7 +115,7 @@ export default function KendaraanPage() {
           classes={classes}
           total={total}
           hasFlow={hasFlow}
-          loading={loading}
+          loading={isFetching}
           resolving={resolving}
         />
         <VehicleHourlyPanel
@@ -131,7 +123,7 @@ export default function KendaraanPage() {
           bucket={data?.bucket}
           rangeFrom={rangeFrom}
           rangeTo={rangeTo}
-          loading={loading}
+          loading={isFetching}
           resolving={resolving}
         />
       </div>

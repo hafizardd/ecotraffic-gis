@@ -1,18 +1,21 @@
-import { useState, useEffect } from "react";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
 import { fetchCameras } from "@/services/api";
-import { type CameraFeature } from "@/types";
+import type { CameraFeature } from "@/types";
+
+const EMPTY_CAMERAS: CameraFeature[] = [];
 
 export default function useCameras() {
-  const [cameras, setCameras] = useState<CameraFeature[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const { data, isPending, error } = useQuery({
+    queryKey: ["cameras"],
+    queryFn: fetchCameras,
+    staleTime: 5 * 60_000,
+  });
 
-  useEffect(() => {
-    fetchCameras()
-      .then((data) => setCameras(data.features))
-      .catch((err) => setError(err))
-      .finally(() => setLoading(false));
-  }, []);
-
-  return { cameras, loading, error };
+  return {
+    cameras: data?.features ?? EMPTY_CAMERAS,
+    loading: isPending,
+    error: error instanceof Error ? error : null,
+  };
 }

@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { API_BASE } from "@/services/api";
-import { readMjpeg } from "@/services/mjpeg";
+import { openMjpegStream, readMjpeg } from "@/services/mjpeg";
 import { reportTelemetry } from "@/services/telemetry";
 
 export type StreamStatus = "loading" | "streaming" | "delayed" | "error";
@@ -73,17 +72,8 @@ export function useMjpegStream({
       failed = false;
       setStatus(received ? "delayed" : "loading");
       try {
-        if (!API_BASE) {
-          throw new Error("API unavailable");
-        }
-        const response = await fetch(
-          `${API_BASE}/api/cameras/${encodeURIComponent(cameraId)}/tracked.mjpg`,
-          { signal: attempt.signal, cache: "no-store" },
-        );
-        if (!response.ok || !response.body) {
-          throw new Error("Stream unavailable");
-        }
-        await readMjpeg(response.body, async (jpeg, metadata) => {
+        const body = await openMjpegStream(cameraId, attempt.signal);
+        await readMjpeg(body, async (jpeg, metadata) => {
           if (metadata.id && metadata.id === lastId) {
             return;
           }
@@ -140,7 +130,7 @@ export function useMjpegStream({
           "error",
           performance.now() - waitingSince,
         );
-        retry = setTimeout(connect, backoff);
+        retry = setTimeout(() => void connect(), backoff);
         backoff = Math.min(backoff * 2, 30000);
       }
     };
@@ -166,7 +156,7 @@ export function useMjpegStream({
         controller?.abort();
         failed = true;
         setStatus("error");
-        retry = setTimeout(connect, backoff);
+        retry = setTimeout(() => void connect(), backoff);
         backoff = Math.min(backoff * 2, 30000);
       }
     }, 1000);
@@ -190,7 +180,7 @@ export function useMjpegStream({
   }, [cameraId, canvasRef, paused, unavailable]);
 
   return {
-    effectiveStatus: (unavailable ? "error" : status) as StreamStatus,
+    effectiveStatus: unavailable ? "error" : status,
     gap,
     hasFrame,
     frameAt,

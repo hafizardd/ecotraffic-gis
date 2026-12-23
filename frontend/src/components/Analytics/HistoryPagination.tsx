@@ -1,9 +1,12 @@
 "use client";
-import * as Pagination from "@ui-sdk/react/pagination";
-import { cn } from "cn";
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
+import {
+  Pagination,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import {
   Select,
   SelectContent,
@@ -36,10 +39,6 @@ export default function HistoryPagination({
   const { t, lang } = useLanguage();
   const from = displayedCount > 0 ? (page - 1) * pageSize + 1 : 0;
   const to = from > 0 ? from + displayedCount - 1 : 0;
-  const step = cn(
-    buttonVariants({ variant: "outline", size: "icon" }),
-    "size-9 pointer-coarse:size-11 data-disabled:pointer-events-none data-disabled:opacity-50",
-  );
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b px-4 py-3 text-caption text-muted-foreground tabular-nums md:px-6">
@@ -70,19 +69,15 @@ export default function HistoryPagination({
           total: formatLocalizedNumber(total, lang, 0),
         })}
       </div>
-      <Pagination.Pagination
+      <Pagination
         aria-label={t("pager.aria")}
         page={page}
         pageCount={totalPages}
         onPageChange={onPageChange}
-        className="flex items-center gap-2"
       >
-        <Pagination.PaginationPrevious
-          aria-label={t("pager.prev")}
-          className={step}
-        >
+        <PaginationPrevious aria-label={t("pager.prev")}>
           <ChevronLeft aria-hidden="true" />
-        </Pagination.PaginationPrevious>
+        </PaginationPrevious>
         <NumberInput
           key={page}
           defaultValue={page}
@@ -99,13 +94,10 @@ export default function HistoryPagination({
         {t("pager.ofPages", {
           total: formatLocalizedNumber(totalPages, lang, 0),
         })}
-        <Pagination.PaginationNext
-          aria-label={t("pager.next")}
-          className={step}
-        >
+        <PaginationNext aria-label={t("pager.next")}>
           <ChevronRight aria-hidden="true" />
-        </Pagination.PaginationNext>
-      </Pagination.Pagination>
+        </PaginationNext>
+      </Pagination>
     </div>
   );
 }

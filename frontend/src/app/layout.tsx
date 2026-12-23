@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Onest, Space_Mono } from "next/font/google";
 import "./globals.css";
 import BrowserTelemetry from "@/components/BrowserTelemetry";
-import { ThemeProvider } from "@/context/ThemeContext";
 import { LanguageProvider } from "@/context/LanguageContext";
+import { QueryProvider } from "@/context/QueryProvider";
+import { ThemeProvider } from "@/context/ThemeContext";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const onest = Onest({ subsets: ["latin"], variable: "--font-onest" });
@@ -46,12 +47,14 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body>
-        <ThemeProvider>
-          <LanguageProvider>
-            <BrowserTelemetry />
-            {children}
-          </LanguageProvider>
-        </ThemeProvider>
+        <QueryProvider>
+          <ThemeProvider>
+            <LanguageProvider>
+              <BrowserTelemetry />
+              {children}
+            </LanguageProvider>
+          </ThemeProvider>
+        </QueryProvider>
       </body>
     </html>
   );

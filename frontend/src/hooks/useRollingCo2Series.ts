@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchCameraEmissions } from "@/services/api";
 import type { EmissionUpdate } from "@/types";
 
@@ -10,6 +11,7 @@ export interface Co2Point {
 }
 
 const WINDOW_MS = 30 * 60 * 1000;
+const EMPTY_POINTS: Co2Point[] = [];
 
 function toPoint(timestamp: string, co2: unknown): Co2Point | null {
   const value = Number(co2);
@@ -29,52 +31,26 @@ export function useRollingCo2Series(
   cameraId: string | null,
   liveEmission: EmissionUpdate | null,
 ) {
-  const [rows, setRows] = useState<Co2Point[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [reloadToken, setReloadToken] = useState(0);
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(
+    () => ["camera-emissions", cameraId] as const,
+    [cameraId],
+  );
+
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey,
+    enabled: Boolean(cameraId),
+    queryFn: async () => {
+      const res = await fetchCameraEmissions(cameraId as string, 50);
+      return res.emissions
+        .map((row) => toPoint(row.timestamp, row.total_co2_g_per_min))
+        .filter((point): point is Co2Point => point !== null)
+        .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    },
+  });
 
   useEffect(() => {
-    if (!cameraId) {
-      return;
-    }
-    let active = true;
-    const stateTimer = window.setTimeout(() => {
-      if (active) {
-        setLoading(true);
-        setError(false);
-      }
-    }, 0);
-    fetchCameraEmissions(cameraId, 50)
-      .then((res) => {
-        if (!active) {
-          return;
-        }
-        const points = res.emissions
-          .map((row) => toPoint(row.timestamp, row.total_co2_g_per_min))
-          .filter((point): point is Co2Point => point !== null)
-          .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-        setRows(points);
-        setError(false);
-      })
-      .catch(() => {
-        if (active) {
-          setError(true);
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-      window.clearTimeout(stateTimer);
-    };
-  }, [cameraId, reloadToken]);
-
-  useEffect(() => {
-    if (!liveEmission) {
+    if (!cameraId || !liveEmission) {
       return;
     }
     const point = toPoint(
@@ -84,24 +60,18 @@ export function useRollingCo2Series(
     if (!point) {
       return;
     }
-    const timer = window.setTimeout(
-      () =>
-        setRows((previous) =>
-          [
-            ...previous.filter((item) => minuteOf(item) !== minuteOf(point)),
-            point,
-          ]
-            .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
-            .slice(-50),
-        ),
-      0,
+    queryClient.setQueryData<Co2Point[]>(queryKey, (previous = []) =>
+      [...previous.filter((item) => minuteOf(item) !== minuteOf(point)), point]
+        .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+        .slice(-50),
     );
-    return () => window.clearTimeout(timer);
-  }, [liveEmission]);
+  }, [cameraId, liveEmission, queryClient, queryKey]);
+
+  const rows = data ?? EMPTY_POINTS;
 
   const visibleData = useMemo(() => {
     if (!rows.length) {
-      return [];
+      return EMPTY_POINTS;
     }
     const latest = Math.max(
       ...rows
@@ -122,8 +92,10 @@ export function useRollingCo2Series(
   return {
     rows,
     visibleData,
-    loading,
-    error,
-    reload: () => setReloadToken((value) => value + 1),
+    loading: Boolean(cameraId) && isPending,
+    error: isError,
+    reload: () => {
+      void refetch();
+    },
   };
 }

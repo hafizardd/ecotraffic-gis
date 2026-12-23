@@ -1,6 +1,4 @@
-import { observedFetch } from "./telemetry";
 import { deriveWsUrl, normalizeBaseUrl } from "@/utils/apiConfig";
-
 import {
   type BangJoChatFocus,
   type BangJoReply,
@@ -17,6 +15,7 @@ import {
   type PollutantComposition,
   type VehicleAnalyticsResponse,
 } from "@/types";
+import { observedFetch } from "./telemetry";
 
 export { deriveWsUrl, normalizeBaseUrl };
 export const API_BASE = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
@@ -96,7 +95,9 @@ export async function fetchBangJoReply(
     }),
   });
   if (!response.ok) {
-    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
+      detail: undefined,
+    }));
     throw new Error(
       typeof body.detail === "string"
         ? body.detail
@@ -136,7 +137,9 @@ async function analyticsFetch<T>(
     throw new Error("Tidak dapat menghubungi backend analitik.");
   });
   if (!response.ok) {
-    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
+      detail: undefined,
+    }));
     throw new Error(
       typeof body.detail === "string"
         ? body.detail
@@ -231,14 +234,16 @@ export async function deleteEmissionHistory(
     { method: "DELETE", cache: "no-store" },
   );
   if (!response.ok) {
-    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
+      detail: undefined,
+    }));
     throw new Error(
       typeof body.detail === "string"
         ? body.detail
         : `Gagal menghapus riwayat (${response.status})`,
     );
   }
-  return response.json();
+  return readJson<EmissionHistoryDeleteResponse>(response);
 }
 export const fetchVehicleAnalytics = (
   query: AnalyticsQuery,
@@ -254,7 +259,9 @@ export async function exportEmissionHistory(
     { cache: "no-store" },
   );
   if (!response.ok) {
-    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
+      detail: undefined,
+    }));
     throw new Error(
       typeof body.detail === "string"
         ? body.detail

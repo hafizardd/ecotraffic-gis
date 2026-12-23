@@ -72,7 +72,7 @@ export default function LocationMap() {
     }
     centeredRef.current = primary.properties.camera_id;
     mapRef.current?.flyTo({
-      center: coordinates as [number, number],
+      center: coordinates,
       zoom: 16,
       duration: 0,
     });

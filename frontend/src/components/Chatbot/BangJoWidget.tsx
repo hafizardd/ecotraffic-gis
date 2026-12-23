@@ -37,7 +37,7 @@ export default function BangJoWidget() {
       subscribeBangJoQuestion((question) => {
         setOpen(true);
         setMinimized(false);
-        void sendMessage(question);
+        sendMessage(question);
       }),
     [sendMessage],
   );

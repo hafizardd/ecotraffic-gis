@@ -127,7 +127,7 @@ export async function observedFetch(
       performance.now() - started,
     );
     for (const method of ["json", "text", "blob"] as const) {
-      const consume = response[method].bind(response);
+      const consume = response[method].bind(response) as () => Promise<unknown>;
       Object.defineProperty(response, method, {
         value: async () => {
           try {

@@ -3,7 +3,7 @@ import type {
   EmissionAnalyticsFilter,
   EmissionTrendPoint,
   RealtimeSegmentEmission,
-} from "../types";
+} from "@/types";
 
 export function analyticsQuery(
   filter: EmissionAnalyticsFilter,
