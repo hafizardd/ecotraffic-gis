@@ -11,6 +11,7 @@ from app.analytics.dependencies import (
     AnalyticsDb,
     FiltersDep,
     HistoryFiltersDep,
+    LatestFiltersDep,
 )
 from app.live.dependencies import LiveStoreDep
 
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"
 
 
 @router.get("/latest")
-async def latest(db: AnalyticsDb, filters: FiltersDep):
+async def latest(db: AnalyticsDb, filters: LatestFiltersDep):
     return await service.latest(db, filters)
 
 

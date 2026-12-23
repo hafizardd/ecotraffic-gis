@@ -126,8 +126,7 @@ async def vehicles(
     db: AsyncSession, filters: AnalyticsFilter, bucket: str | None
 ) -> dict:
     name, seconds = _bucket(filters, bucket)
-    totals = await repository.vehicle_totals(db, filters)
-    series = await repository.vehicle_series(db, filters, seconds)
+    totals, series = await repository.vehicle_totals_and_series(db, filters, seconds)
     volume = {key: totals[f"{key}_veh_h"] for key in VEHICLE_KEYS}
     vkt = {key: totals[f"{key}_vkt"] for key in VEHICLE_KEYS}
     present = any(value is not None for value in volume.values())
@@ -138,9 +137,7 @@ async def vehicles(
         else None
     )
     segment_name = (
-        await repository.segment_name(db) or SEGMENT_ID
-        if totals["sample_count"]
-        else None
+        totals["segment_name"] or SEGMENT_ID if totals["sample_count"] else None
     )
     # One monitored segment: `ranking` stays for the current client but is a single row.
     ranking = (
@@ -171,7 +168,7 @@ async def vehicles(
         else None,
         "composition": vehicle_composition(volume),
         "ranking": ranking,
-        "series": [dict(row) for row in series],
+        "series": series,
         "sample_count": totals["sample_count"] or 0,
         "estimated_sample_count": totals["estimated_sample_count"] or 0,
     }
@@ -187,12 +184,14 @@ async def history(
 ) -> dict:
     _check_sort(sort)
     now = datetime.now(UTC)
-    rows = await repository.history_page(db, filters, sort, order, page, page_size)
+    rows, total = await repository.history_page(
+        db, filters, sort, order, page, page_size
+    )
     return {
         **envelope(filters),
         "page": page,
         "page_size": page_size,
-        "total": await repository.count_history(db, filters),
+        "total": total,
         "sort": sort,
         "order": order,
         "data": [

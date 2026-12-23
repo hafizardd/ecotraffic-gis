@@ -11,7 +11,9 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AnalyticsQuery, EmissionAnalyticsFilter } from "@/types";
-import { analyticsQuery } from "@/utils/emissionAnalytics";
+import { expireAnalyticsHttpCache } from "@/services/api";
+import { analyticsAnchor, analyticsQuery } from "@/utils/emissionAnalytics";
+import { useEmissionsContext } from "./EmissionsContext";
 
 interface AnalyticsContextValue {
   filter: EmissionAnalyticsFilter;
@@ -27,14 +29,15 @@ export function EmissionAnalyticsProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const { segmentEmissionMap, connectionStatus } = useEmissionsContext();
   const [filter, setFilter] = useState<EmissionAnalyticsFilter>({
     timeRange: "newest",
     from: null,
     to: null,
   });
-  const [anchor, setAnchor] = useState(() => new Date().toISOString());
-  const refresh = useCallback(() => {
-    setAnchor(new Date().toISOString());
+  const [anchor, setAnchor] = useState(() => analyticsAnchor(Date.now()));
+  const refetch = useCallback(() => {
+    expireAnalyticsHttpCache();
     void queryClient.invalidateQueries({
       queryKey: ["emission-trend-and-composition"],
     });
@@ -43,21 +46,40 @@ export function EmissionAnalyticsProvider({
       queryKey: ["latest-segment-emissions"],
     });
   }, [queryClient]);
+  const refresh = useCallback(() => {
+    setAnchor(analyticsAnchor(Date.now()));
+    refetch();
+  }, [refetch]);
   const updateFilter = useCallback(
     (patch: Partial<EmissionAnalyticsFilter>) => {
       setFilter((previous) => ({ ...previous, ...patch }));
-      setAnchor(new Date().toISOString());
+      setAnchor(analyticsAnchor(Date.now()));
     },
     [],
   );
+  const following = !filter.from && !filter.to;
+  // The backend pushes a segment after storing its new fact, so that push is the
+  // moment the charts are out of date. Repeated pushes of one fact change nothing.
+  const latestFact = [...segmentEmissionMap.values()]
+    .map((segment) => new Date(segment.processed_at).toISOString())
+    .reduce((latest, time) => (time > latest ? time : latest), "");
   useEffect(() => {
-    if (filter.from || filter.to) {
+    if (following && latestFact) {
+      refetch();
+    }
+  }, [following, latestFact, refetch]);
+  // Without the socket nothing announces new facts, so poll until it is back.
+  const polling = following && connectionStatus !== "connected";
+  useEffect(() => {
+    if (!polling) {
       return;
     }
     const timer = setInterval(refresh, 60000);
     return () => clearInterval(timer);
-  }, [filter.from, filter.to, refresh]);
-  const query = useMemo(() => analyticsQuery(filter, anchor), [filter, anchor]);
+  }, [polling, refresh]);
+  const latestMinute = latestFact && analyticsAnchor(Date.parse(latestFact));
+  const now = latestMinute > anchor ? latestMinute : anchor;
+  const query = useMemo(() => analyticsQuery(filter, now), [filter, now]);
   const value = useMemo(
     () => ({ filter, query, setFilter: updateFilter, refresh }),
     [filter, query, updateFilter, refresh],

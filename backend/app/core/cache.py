@@ -1,32 +1,53 @@
-"""Short-TTL in-memory HTTP response cache for read-only dashboard endpoints.
+"""Stale-while-revalidate in-memory cache for read-only dashboard endpoints.
 
 Dashboard queries hit a remote Postgres database (1-2 s per round trip on free
 hosting) while underlying traffic aggregates change at most once per minute.
-Caching 200 JSON responses in memory with single-flight coalescing cuts repeat
-and concurrent dashboard requests to sub-millisecond server time.
+A 200 JSON response is fresh for a short TTL, then served stale for a bounded
+window while one background request replaces it. Clients revalidate with ETags.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import logging
+import math
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import parse_qsl, urlencode
+
+from starlette.datastructures import Headers
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings
 
-_SKIP_HEADERS = frozenset({b"x-request-id", b"x-cache", b"date", b"server"})
+logger = logging.getLogger(__name__)
+
+_SKIP_HEADERS = frozenset(
+    {b"x-request-id", b"x-cache", b"date", b"server", b"etag", b"cache-control"}
+)
+# How long browsers may show an expired copy while they fetch a new one.
+_CLIENT_STALE_SECONDS = 60
 
 
 @dataclass(frozen=True, slots=True)
 class CachedResponse:
     expires_at: float
-    status: int
+    stale_until: float
     headers: tuple[tuple[bytes, bytes], ...]
     body: bytes
+    etag: str
+
+
+@dataclass(frozen=True, slots=True)
+class CacheVersion:
+    """Which invalidations a response was computed after."""
+
+    cleared: int = 0
+    marked_stale: int = 0
 
 
 def is_cacheable_path(path: str) -> bool:
@@ -55,7 +76,7 @@ def cache_key(path: str, query_bytes: bytes) -> str:
 
 
 class ResponseCache:
-    """Thread-safe bounded TTL cache with per-key async single-flight locks."""
+    """Thread-safe bounded cache with per-key async single-flight locks."""
 
     def __init__(
         self,
@@ -63,29 +84,45 @@ class ResponseCache:
         ttl_seconds: Callable[[], float] = lambda: float(
             settings.DASHBOARD_CACHE_TTL_SECONDS
         ),
+        stale_seconds: Callable[[], float] = lambda: float(
+            settings.DASHBOARD_CACHE_STALE_SECONDS
+        ),
         max_entries: Callable[[], int] = lambda: int(
             settings.DASHBOARD_CACHE_MAX_ENTRIES
         ),
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._ttl_seconds = ttl_seconds
+        self._stale_seconds = stale_seconds
         self._max_entries = max_entries
         self._clock = clock
         self._lock = threading.Lock()
         self._entries: OrderedDict[str, CachedResponse] = OrderedDict()
+        self._version = CacheVersion()
         self._inflight: dict[str, asyncio.Lock] = {}
 
     @property
     def ttl(self) -> float:
         return self._ttl_seconds()
 
+    @property
+    def version(self) -> CacheVersion:
+        """Read this before computing a response, and pass it to `set`."""
+        with self._lock:
+            return self._version
+
+    def seconds_fresh(self, entry: CachedResponse) -> float:
+        """How long the entry stays fresh; zero once it is stale."""
+        return max(0.0, entry.expires_at - self._clock())
+
     def get(self, key: str) -> CachedResponse | None:
+        """Return the entry while it is fresh or still inside its stale window."""
         now = self._clock()
         with self._lock:
             entry = self._entries.get(key)
             if entry is None:
                 return None
-            if entry.expires_at <= now:
+            if entry.expires_at <= now and entry.stale_until <= now:
                 self._entries.pop(key, None)
                 return None
             self._entries.move_to_end(key)
@@ -94,29 +131,49 @@ class ResponseCache:
     def set(
         self,
         key: str,
-        status: int,
         headers: list[tuple[bytes, bytes]],
         body: bytes,
-    ) -> None:
-        ttl = self.ttl
-        if ttl <= 0:
-            return
-        cleaned = tuple((k, v) for k, v in headers if k.lower() not in _SKIP_HEADERS)
+        version: CacheVersion,
+    ) -> CachedResponse:
+        """Store a response, unless the cache was cleared while it was computed."""
+        now = self._clock()
+        expires_at = now + self.ttl
         entry = CachedResponse(
-            expires_at=self._clock() + ttl,
-            status=status,
-            headers=cleaned,
+            expires_at=expires_at,
+            stale_until=expires_at + self._stale_seconds(),
+            headers=tuple((k, v) for k, v in headers if k.lower() not in _SKIP_HEADERS),
             body=body,
+            # Weak: the same representation may be sent gzipped or plain.
+            etag=f'W/"{hashlib.sha256(body).hexdigest()[:32]}"',
         )
         max_entries = max(1, self._max_entries())
         with self._lock:
-            self._entries[key] = entry
-            self._entries.move_to_end(key)
-            while len(self._entries) > max_entries:
-                self._entries.popitem(last=False)
+            if version != self._version:
+                # Newer data landed meanwhile, so this may already be out of date.
+                entry = replace(entry, expires_at=now)
+            if version.cleared == self._version.cleared:
+                self._entries[key] = entry
+                self._entries.move_to_end(key)
+                while len(self._entries) > max_entries:
+                    self._entries.popitem(last=False)
+        return entry
+
+    def mark_stale(self) -> None:
+        """New data exists: keep serving entries, but refresh each on its next use."""
+        now = self._clock()
+        with self._lock:
+            self._version = replace(
+                self._version, marked_stale=self._version.marked_stale + 1
+            )
+            for key, entry in self._entries.items():
+                self._entries[key] = replace(
+                    entry, expires_at=min(entry.expires_at, now)
+                )
 
     def clear(self) -> None:
+        """Data was removed: entries must never be served again."""
         with self._lock:
+            self._version = replace(self._version, cleared=self._version.cleared + 1)
             self._entries.clear()
 
     def key_lock(self, key: str) -> asyncio.Lock:
@@ -134,98 +191,185 @@ class ResponseCache:
 dashboard_cache = ResponseCache()
 
 
+class DashboardGZipMiddleware(GZipMiddleware):
+    """Compress dashboard JSON and exports only.
+
+    Video streams and JPEGs must pass through: gzip would buffer live frames.
+    """
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and (
+            is_cacheable_path(scope["path"])
+            or scope["path"] == "/api/analytics/emissions/export"
+        ):
+            return await super().__call__(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 class ResponseCacheMiddleware:
     """Pure ASGI response cache for dashboard GET endpoints."""
 
     def __init__(self, app, *, cache: ResponseCache = dashboard_cache) -> None:
         self.app = app
         self.cache = cache
+        # The event loop only keeps weak references to tasks.
+        self._refreshes: dict[str, asyncio.Task[None]] = {}
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or self.cache.ttl <= 0:
+        if (
+            scope["type"] != "http"
+            or self.cache.ttl <= 0
+            or not is_cacheable_path(scope["path"])
+        ):
             return await self.app(scope, receive, send)
 
-        method = scope["method"]
-        path = scope["path"]
-
-        if method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/"):
-            status = 500
-
-            async def track_mutation(message):
-                nonlocal status
-                if message["type"] == "http.response.start":
-                    status = message["status"]
-                await send(message)
-
-            await self.app(scope, receive, track_mutation)
-            if status < 400:
-                self.cache.clear()
-            return
-
-        if method != "GET" or not is_cacheable_path(path):
+        if scope["method"] in ("POST", "PUT", "PATCH", "DELETE"):
+            return await self._mutate(scope, receive, send)
+        if scope["method"] != "GET":
             return await self.app(scope, receive, send)
 
-        key = cache_key(path, scope.get("query_string", b""))
+        key = cache_key(scope["path"], scope.get("query_string", b""))
         cached = self.cache.get(key)
         if cached is not None:
-            await self._send_cached(send, cached)
-            return
+            if self.cache.seconds_fresh(cached) > 0:
+                return await self._reply(scope, send, cached, "HIT")
+            if not _wants_revalidation(scope):
+                self._refresh_in_background(scope, key)
+                return await self._reply(scope, send, cached, "STALE")
 
-        # Coalesce concurrent requests for the same uncached key.
+        # Coalesce concurrent requests for the same key.
         lock = self.cache.key_lock(key)
         try:
             async with lock:
                 cached = self.cache.get(key)
-                if cached is not None:
-                    await self._send_cached(send, cached)
-                    return
+                if cached is not None and self.cache.seconds_fresh(cached) > 0:
+                    return await self._reply(scope, send, cached, "HIT")
                 await self._call_and_store(scope, receive, send, key)
         finally:
             self.cache.release_key_lock(key, lock)
 
-    async def _call_and_store(self, scope, receive, send, key: str) -> None:
+    async def _mutate(self, scope, receive, send) -> None:
         status = 500
+
+        async def track_status(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        await self.app(scope, receive, track_status)
+        if status < 400:
+            self.cache.clear()
+
+    def _refresh_in_background(self, scope, key: str) -> None:
+        if key in self._refreshes:
+            return
+        # Routing writes to the scope, and the current request still uses it.
+        task = asyncio.create_task(self._refresh(dict(scope), key))
+        self._refreshes[key] = task
+        task.add_done_callback(lambda _: self._refreshes.pop(key, None))
+
+    async def _refresh(self, scope, key: str) -> None:
+        body_read = False
+
+        async def receive():
+            nonlocal body_read
+            if body_read:
+                # Nobody is connected, so there is no disconnect to report either.
+                await asyncio.Future()
+            body_read = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def discard(message):
+            pass
+
+        lock = self.cache.key_lock(key)
+        try:
+            async with lock:
+                cached = self.cache.get(key)
+                if cached is None or self.cache.seconds_fresh(cached) <= 0:
+                    await self._call_and_store(scope, receive, discard, key)
+        except Exception:
+            logger.warning("dashboard_cache_refresh_failed", exc_info=True)
+        finally:
+            self.cache.release_key_lock(key, lock)
+
+    async def _call_and_store(self, scope, receive, send, key: str) -> None:
+        version = self.cache.version
         headers: list[tuple[bytes, bytes]] = []
         chunks: list[bytes] = []
         cacheable = False
 
         async def capture_send(message):
-            nonlocal status, headers, cacheable
+            nonlocal headers, cacheable
             if message["type"] == "http.response.start":
-                status = message["status"]
                 headers = list(message.get("headers", []))
-                content_type = {k.lower(): v for k, v in headers}.get(
-                    b"content-type", b""
+                content_type = Headers(raw=headers).get("content-type", "")
+                cacheable = message["status"] == 200 and content_type.startswith(
+                    "application/json"
                 )
-                cacheable = status == 200 and content_type.startswith(
-                    b"application/json"
-                )
-                out_headers = [*headers, (b"x-cache", b"MISS")]
-                message = {**message, "headers": out_headers}
-            elif message["type"] == "http.response.body" and cacheable:
-                body = message.get("body", b"")
-                if body:
-                    chunks.append(body)
+                if not cacheable:
+                    await send(
+                        {**message, "headers": [*headers, (b"x-cache", b"MISS")]}
+                    )
+            elif cacheable and message["type"] == "http.response.body":
+                # The ETag header needs the whole body before anything is sent.
+                chunks.append(message.get("body", b""))
                 if not message.get("more_body", False):
-                    self.cache.set(key, status, headers, b"".join(chunks))
-            await send(message)
+                    entry = self.cache.set(key, headers, b"".join(chunks), version)
+                    await self._reply(scope, send, entry, "MISS")
+            else:
+                await send(message)
 
         await self.app(scope, receive, capture_send)
 
-    @staticmethod
-    async def _send_cached(send, entry: CachedResponse) -> None:
-        headers = [*entry.headers, (b"x-cache", b"HIT")]
+    async def _reply(self, scope, send, entry: CachedResponse, state: str) -> None:
+        fresh = math.ceil(self.cache.seconds_fresh(entry))
+        not_modified = _etag_matches(scope, entry.etag)
+        # A stale copy may be stored but must be checked again before reuse.
+        cache_control = (
+            f"public, max-age={fresh}, stale-while-revalidate={_CLIENT_STALE_SECONDS}"
+            if fresh
+            else "no-cache"
+        )
+        headers = [
+            (name, value)
+            for name, value in entry.headers
+            if not (not_modified and name.lower().startswith(b"content-"))
+        ]
+        headers += [
+            (b"cache-control", cache_control.encode()),
+            (b"etag", entry.etag.encode()),
+            # CORS headers are only added for requests that have an Origin.
+            (b"vary", b"Origin"),
+            (b"x-cache", state.encode()),
+        ]
         await send(
             {
                 "type": "http.response.start",
-                "status": entry.status,
+                "status": 304 if not_modified else 200,
                 "headers": headers,
             }
         )
         await send(
             {
                 "type": "http.response.body",
-                "body": entry.body,
+                "body": b"" if not_modified else entry.body,
                 "more_body": False,
             }
         )
+
+
+def _wants_revalidation(scope) -> bool:
+    """True when the client refuses a stale copy, as `fetch(cache: "no-cache")` does."""
+    directives = Headers(scope=scope).get("cache-control", "").lower().split(",")
+    return any(item.strip() in ("no-cache", "max-age=0") for item in directives)
+
+
+def _etag_matches(scope, etag: str) -> bool:
+    candidates = Headers(scope=scope).get("if-none-match", "").split(",")
+    opaque = etag.removeprefix("W/")
+    return any(
+        item.strip() == "*" or item.strip().removeprefix("W/") == opaque
+        for item in candidates
+    )

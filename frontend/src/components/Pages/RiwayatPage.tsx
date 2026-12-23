@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { cn } from "cn";
 import EmissionBulkDelete from "@/components/Analytics/EmissionBulkDelete";
 import EmissionExport from "@/components/Analytics/EmissionExport";
 import HistoryPagination from "@/components/Analytics/HistoryPagination";
@@ -67,12 +68,11 @@ export default function RiwayatPage() {
       placeholderData: keepPreviousData,
     });
 
-  const view = isPlaceholderData ? undefined : data;
-  // The pager keeps the last known total so it stays put while a page loads.
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const currentPage = view ? Math.min(page, totalPages) : page;
-  const canEdit = Boolean(view?.total) && !isFetching && !isError;
+  // The previous page stays on screen while the next loads; its total may differ.
+  const currentPage = isPlaceholderData ? page : Math.min(page, totalPages);
+  const canEdit = Boolean(data?.total) && !isFetching && !isError;
 
   function choosePeriod(next: Exclude<HistoryPeriod, "custom">) {
     setPeriod(next);
@@ -93,11 +93,12 @@ export default function RiwayatPage() {
     void queryClient.invalidateQueries({ queryKey: ["emission-history"] });
   }
 
-  const pending = (isPending || isPlaceholderData) && !view;
-  const rows = view?.data ?? [];
+  const rows = data?.data ?? [];
+  // An empty previous period says nothing about the one being loaded.
+  const pending = isPending || (isPlaceholderData && !rows.length);
 
   let body: ReactNode;
-  if (isError && !view) {
+  if (isError && !data) {
     body = (
       <StateNotice
         error
@@ -130,7 +131,14 @@ export default function RiwayatPage() {
     );
   } else {
     body = (
-      <section aria-label={t("history.tableAria")} aria-busy={isFetching}>
+      <section
+        aria-label={t("history.tableAria")}
+        aria-busy={isFetching}
+        className={cn(
+          "transition-opacity duration-150",
+          isPlaceholderData && !pending && "opacity-60",
+        )}
+      >
         <HistoryTable
           rows={rows}
           pending={pending}
@@ -140,7 +148,7 @@ export default function RiwayatPage() {
         />
         {data ? (
           <HistoryPagination
-            displayedCount={(view ?? data).data.length}
+            displayedCount={rows.length}
             total={total}
             pageSize={pageSize}
             onPageSizeChange={(size) => {

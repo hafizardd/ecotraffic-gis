@@ -9,7 +9,7 @@ const EMPTY_CAMERAS: CameraFeature[] = [];
 export default function useCameras() {
   const { data, isPending, error } = useQuery({
     queryKey: ["cameras"],
-    queryFn: fetchCameras,
+    queryFn: ({ signal }) => fetchCameras(signal),
     staleTime: 5 * 60_000,
   });
 

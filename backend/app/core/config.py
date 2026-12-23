@@ -63,6 +63,8 @@ class Settings(BaseSettings):
 
     # Short-TTL in-memory cache for read-only dashboard JSON endpoints.
     DASHBOARD_CACHE_TTL_SECONDS: float = Field(default=15.0, ge=0)
+    # After the TTL, serve the old response this long while refreshing it.
+    DASHBOARD_CACHE_STALE_SECONDS: float = Field(default=300.0, ge=0)
     DASHBOARD_CACHE_MAX_ENTRIES: int = Field(default=256, gt=0)
 
     EMISSION_AGGREGATION_WINDOW_SECONDS: int = Field(default=60, gt=0)

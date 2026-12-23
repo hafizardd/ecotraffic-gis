@@ -9,7 +9,7 @@ const EMPTY_SEGMENTS: SegmentFeature[] = [];
 export default function useSegments() {
   const { data, isPending, error } = useQuery({
     queryKey: ["segments"],
-    queryFn: fetchSegmentsGeoJSON,
+    queryFn: ({ signal }) => fetchSegmentsGeoJSON(signal),
     staleTime: 5 * 60_000,
   });
 

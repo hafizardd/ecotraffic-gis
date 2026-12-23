@@ -80,6 +80,7 @@ export default function useEmissions() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let backoff = INITIAL_BACKOFF;
     let socket: WebSocket | undefined;
@@ -89,10 +90,10 @@ export default function useEmissions() {
         if (!API_BASE) {
           throw new Error("API URL is not configured");
         }
-        const cameras = await fetchCameras();
+        const cameras = await fetchCameras(controller.signal);
         for (const camera of cameras.features ?? []) {
           const id = camera.properties.camera_id;
-          const response = await fetchCameraEmissions(id, 1);
+          const response = await fetchCameraEmissions(id, 1, controller.signal);
           const latest = response.emissions[0];
           if (latest) {
             const hydrated = {
@@ -108,6 +109,9 @@ export default function useEmissions() {
           }
         }
       } catch {
+        if (cancelled) {
+          return;
+        }
         setError("Gagal memuat data awal");
       }
     };
@@ -220,6 +224,7 @@ export default function useEmissions() {
     connect();
     return () => {
       cancelled = true;
+      controller.abort();
       if (timer) {
         clearTimeout(timer);
       }

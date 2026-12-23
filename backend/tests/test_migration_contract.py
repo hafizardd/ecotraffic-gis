@@ -20,7 +20,7 @@ def test_segment_migration_declares_all_pipeline_tables():
         assert f'"{table}"' in source
 
 
-def test_single_head_is_the_single_camera_cleanup():
+def test_single_head_is_the_latest_emission_index():
     config = Config(str(_backend_dir() / "alembic.ini"))
     config.set_main_option("script_location", str(_backend_dir() / "migrations"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["d4e5f6a7b8c9"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["b6d8f0a2c4e7"]
