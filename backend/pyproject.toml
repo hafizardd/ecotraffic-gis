@@ -37,8 +37,10 @@ cv = [
     "torch==2.8.0",
     "torchvision==0.23.0",
     "ultralytics>=8.3.0",
-    # Ultralytics ByteTrack dependency; auto-install is disabled in the worker image.
-    "lapx>=0.5.2",
+    # Ultralytics looks up "lap" by name and pip-installs it at runtime when missing.
+    "lap>=0.5.12",
+    # Runs the model about twice as fast as PyTorch on the deployed CPUs.
+    "openvino>=2026.0",
     "opencv-python-headless>=4.10.0",
     "numpy>=2",
 ]

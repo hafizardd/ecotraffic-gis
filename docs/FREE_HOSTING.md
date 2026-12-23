@@ -49,11 +49,11 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
 3. Push the contents of `backend/` to the Space repo, with:
    - `hf_app.py` and `packages.txt` at the Space root
    - `requirements.txt` generated from `backend/uv.lock` (the export command is in `.github/workflows/sync-hf-space.yml`)
-   - `yolo/best30.pt` tracked via Git LFS (`git lfs track "*.pt"`)
+   - `yolo/best100.pt` tracked via Git LFS (`git lfs track "*.pt"`)
 
    After the first push, `.github/workflows/sync-hf-space.yml` keeps the Space in
    sync: every push to `main` that touches `backend/` mirrors it into the Space
-   (weights, tests and secrets excluded) and overlays the Space-specific
+   (tests and secrets excluded), uploads `backend/yolo/*.pt`, and overlays the Space-specific
    `README.md` from `deploy/hf-space/` plus a `requirements.txt` exported from
    `backend/uv.lock`. Add the repository
    secret `HF_TOKEN` (a Hugging Face token with write access) under GitHub →
@@ -70,8 +70,8 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `CORS_ORIGINS` = `https://<your-frontend>.workers.dev`
      - `EMBEDDED_TRACKER` = `true`
      - `TRACK_CAMS` = `atcs_balaikota_timur`
-     - `TRACK_FPS` = `3.0`
-     - `STREAM_FPS` = `3.0`
+     - `TRACK_FPS` = `6.0`
+     - `STREAM_FPS` = `6.0`
      - `DEBUG` = `false`
 4. Once the Space shows **Running**, verify:
    - `https://<your-hf-user>-<your-space>.hf.space/health`

@@ -30,13 +30,13 @@ def _resolve_yolo_weights(default_path: Path) -> str:
         return hf_hub_download(
             repo_id=space_id,
             repo_type="space",
-            filename="yolo/best30.pt",
+            filename=f"yolo/{default_path.name}",
         )
     return str(default_path)
 
 
 os.environ.setdefault(
-    "YOLO_MODEL_PATH", _resolve_yolo_weights(_ROOT / "yolo" / "best30.pt")
+    "YOLO_MODEL_PATH", _resolve_yolo_weights(_ROOT / "yolo" / "best100.pt")
 )
 os.environ.setdefault("YOLO_DEVICE", "cpu")
 
@@ -58,8 +58,8 @@ os.environ.setdefault("YOLO_CONFIG_DIR", "/tmp/Ultralytics")
 os.environ.setdefault("DEPLOY_MODE", "full")
 os.environ.setdefault("EMBEDDED_TRACKER", "true")
 os.environ.setdefault("TRACK_CAMS", "atcs_balaikota_timur")
-os.environ.setdefault("TRACK_FPS", "3.0")
-os.environ.setdefault("STREAM_FPS", "3.0")
+os.environ.setdefault("TRACK_FPS", "6.0")
+os.environ.setdefault("STREAM_FPS", "6.0")
 
 from app.main import app as fastapi_app
 

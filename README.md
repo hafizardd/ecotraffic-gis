@@ -116,7 +116,7 @@ $env:NEXT_PUBLIC_WS_URL="ws://127.0.0.1:8000"
 bun dev
 ```
 
-The active model is `backend/yolo/best30.pt`; `YOLO_MODEL_PATH` defaults to it. A stale path to a removed weight falls back to `best30.pt` with a warning.
+The active model is `backend/yolo/best100.pt`; `YOLO_MODEL_PATH` defaults to it. A stale path to a removed weight falls back to `best30.pt` with a warning.
 
 ## Single-CCTV data flow
 

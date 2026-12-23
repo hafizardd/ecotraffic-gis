@@ -5,14 +5,19 @@ without explicit FFmpeg timeouts. Both the tracking worker and the historical
 snapshot worker open captures this way; keep the behavior here only.
 """
 
-from __future__ import annotations
-
 import os
 import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from app.core.config import settings
 
 _capture_open_lock = threading.Lock()
+
+_CAP_PROP_POS_MSEC = 0  # cv2.CAP_PROP_POS_MSEC
 
 
 def open_capture(cv2_module, stream_url: str, referer: str | None):
@@ -29,7 +34,7 @@ def _open_capture_locked(cv2_module, stream_url: str, referer: str | None):
         if not referer:
             os.environ.pop(env_key, None)
         if referer:
-            os.environ[env_key] = f"headers=Referer: {referer}\r\n"
+            os.environ[env_key] = f"headers;Referer: {referer}\r\n"
         cap = cv2_module.VideoCapture()
         open_ms = int(float(settings.FRAME_CAPTURE_OPEN_TIMEOUT_SECONDS) * 1000)
         read_ms = int(float(settings.FRAME_CAPTURE_READ_TIMEOUT_SECONDS) * 1000)
@@ -53,6 +58,74 @@ def _open_capture_locked(cv2_module, stream_url: str, referer: str | None):
             os.environ.pop(env_key, None)
         else:
             os.environ[env_key] = previous
+
+
+@dataclass(frozen=True, slots=True)
+class PlaybackClock:
+    """Which stream time (seconds) was due at which wall time, and the last one read.
+
+    ``captured_at`` advances with the stream, so a stalled download delays it but
+    leaves no gap in it, while segments that were really skipped do.
+    """
+
+    wall: float
+    media: float
+    last: float
+    captured_at: datetime
+
+
+# Further off schedule than this means the stream stalled or jumped, not slow inference.
+_RESYNC_SECONDS = 1.0
+
+
+def read_live(
+    cap,
+    clock: PlaybackClock | None,
+    interval: float,
+    *,
+    now: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], object] = time.sleep,
+    today: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> tuple[Any | None, PlaybackClock | None]:
+    """Return the frame due ``interval`` stream-seconds after the last one.
+
+    HLS delivers whole segments at 25 fps. Reading one frame per tick would replay
+    traffic in slow motion, and draining the buffer stalls until the next segment,
+    so frames are skipped by their timestamps at real-time speed. When inference is
+    slower than ``interval`` more frames are skipped instead of falling behind.
+    """
+    target = (
+        None
+        if clock is None
+        else max(clock.last + interval, clock.media + now() - clock.wall)
+    )
+    previous = None if clock is None else clock.last
+    while True:
+        if not cap.grab():
+            return None, None
+        position = cap.get(_CAP_PROP_POS_MSEC) / 1000
+        # Timestamps that stop or go back mean a restarted stream: resync on it.
+        if (
+            target is None
+            or position >= target - 0.001
+            or (previous is not None and position <= previous)
+        ):
+            break
+        previous = position
+    ok, frame = cap.retrieve()
+    if not ok or frame is None:
+        return None, None
+    wall, media, captured_at = now(), position, today()
+    if clock is not None:
+        if position > clock.last:
+            advanced = clock.captured_at + timedelta(seconds=position - clock.last)
+            captured_at = min(captured_at, advanced)
+        early = clock.wall + position - clock.media - wall
+        if abs(early) <= interval + _RESYNC_SECONDS:
+            wall, media = clock.wall, clock.media
+            if early > 0:
+                sleep(early)
+    return frame, PlaybackClock(wall, media, position, captured_at)
 
 
 def grab_frame(stream_url: str, referer: str | None):

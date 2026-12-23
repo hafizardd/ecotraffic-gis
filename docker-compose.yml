@@ -82,7 +82,7 @@ services:
       - OMP_NUM_THREADS=1
       - OPENBLAS_NUM_THREADS=1
       - TORCH_NUM_THREADS=2
-      - TRACK_FPS=${TRACK_FPS:-2.0}
+      - TRACK_FPS=${TRACK_FPS:-6.0}
     volumes:
       - ./backend/yolo:/app/yolo
     depends_on:
