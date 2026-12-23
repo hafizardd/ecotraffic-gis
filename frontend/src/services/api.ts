@@ -21,6 +21,19 @@ export { deriveWsUrl, normalizeBaseUrl };
 export const API_BASE = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 export const WS_URL = deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, API_BASE);
 
+// The backend lets browsers reuse a response for 15 s and show it for 60 s more
+// while they fetch a new one (Cache-Control in backend/app/core/cache.py).
+const HTTP_CACHE_LIFETIME_MS = 75_000;
+let revalidateUntil = 0;
+
+/**
+ * Call when analytics data changed: until every response cached before now has
+ * expired, reads check with the backend instead of trusting the HTTP cache.
+ */
+export function expireAnalyticsHttpCache() {
+  revalidateUntil = Date.now() + HTTP_CACHE_LIFETIME_MS;
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType && !contentType.includes("json")) {
@@ -31,8 +44,10 @@ async function readJson<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function fetchCameras(): Promise<CameraFeatureCollection> {
-  const response = await observedFetch(`${API_BASE}/api/cameras`);
+export async function fetchCameras(
+  signal?: AbortSignal,
+): Promise<CameraFeatureCollection> {
+  const response = await observedFetch(`${API_BASE}/api/cameras`, { signal });
 
   if (!response.ok) {
     throw new Error(`Failed to fetch cameras: ${response.statusText}`);
@@ -41,8 +56,12 @@ export async function fetchCameras(): Promise<CameraFeatureCollection> {
   return readJson<CameraFeatureCollection>(response);
 }
 
-export async function fetchSegmentsGeoJSON(): Promise<SegmentFeatureCollection> {
-  const response = await observedFetch(`${API_BASE}/api/segments/geojson`);
+export async function fetchSegmentsGeoJSON(
+  signal?: AbortSignal,
+): Promise<SegmentFeatureCollection> {
+  const response = await observedFetch(`${API_BASE}/api/segments/geojson`, {
+    signal,
+  });
   if (!response.ok) {
     throw new Error(`Failed to fetch segments: ${response.statusText}`);
   }
@@ -51,9 +70,11 @@ export async function fetchSegmentsGeoJSON(): Promise<SegmentFeatureCollection> 
 
 export async function fetchSegmentEmission(
   segmentId: string,
+  signal?: AbortSignal,
 ): Promise<SegmentEmissionDetail> {
   const response = await observedFetch(
     `${API_BASE}/api/emissions/${encodeURIComponent(segmentId)}`,
+    { signal },
   );
   if (!response.ok) {
     throw new Error(`Failed to fetch segment emission: ${response.statusText}`);
@@ -64,9 +85,11 @@ export async function fetchSegmentEmission(
 export async function fetchCameraEmissions(
   camera_id: string,
   limit: number = 1,
+  signal?: AbortSignal,
 ): Promise<CameraEmissionsResponse> {
   const response = await observedFetch(
     `${API_BASE}/api/cameras/${camera_id}/emissions?limit=${limit}`,
+    { signal },
   );
 
   if (!response.ok) {
@@ -129,7 +152,7 @@ async function analyticsFetch<T>(
 ): Promise<T> {
   const response = await observedFetch(analyticsUrl(path, query, extra), {
     signal,
-    cache: "no-store",
+    cache: Date.now() < revalidateUntil ? "no-cache" : "default",
   }).catch((error: Error) => {
     if (signal?.aborted) {
       throw error;
@@ -242,6 +265,9 @@ export async function deleteEmissionHistory(
         ? body.detail
         : `Gagal menghapus riwayat (${response.status})`,
     );
+  }
+  if (!dry_run) {
+    expireAnalyticsHttpCache();
   }
   return readJson<EmissionHistoryDeleteResponse>(response);
 }

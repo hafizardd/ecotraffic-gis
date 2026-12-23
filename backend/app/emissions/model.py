@@ -9,6 +9,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -208,7 +209,15 @@ class SegmentEmission(Base):
             "calculation_version",
             name="uq_segment_emission_period_version",
         ),
-        Index("ix_segment_emissions_segment_period", "road_segment_id", "period_end"),
+        # The latest fact of a segment is the first entry. Reads by period_start use
+        # the unique constraint above, which Postgres also scans backwards.
+        Index(
+            "ix_segment_emissions_latest",
+            "road_segment_id",
+            text("period_end DESC"),
+            text("calculation_version DESC"),
+            text("calculated_at DESC"),
+        ),
         Index("ix_segment_emissions_period_segment", "period_start", "road_segment_id"),
         Index("ix_segment_emissions_calculated_at", "calculated_at"),
     )

@@ -96,7 +96,7 @@ def reconcile_in_background(open_db: SyncSessions, live: LivePublisher) -> None:
             # A run that starts while another is busy returns at once: see its lock.
             result = reconcile(open_db, live)
             if result.get("calculated"):
-                dashboard_cache.clear()
+                dashboard_cache.mark_stale()
                 logger.info("tracking_inline_reconcile", extra=result)
         except Exception:
             logger.exception("tracking_inline_reconcile_failed")

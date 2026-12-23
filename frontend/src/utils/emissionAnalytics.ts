@@ -5,6 +5,15 @@ import type {
   RealtimeSegmentEmission,
 } from "@/types";
 
+/**
+ * "Now" for a rolling range, on the whole minute. Facts cover closed one-minute
+ * windows, so nothing is missed, and viewers in the same minute share one URL
+ * that the backend and the browser can cache.
+ */
+export function analyticsAnchor(nowMs: number): string {
+  return new Date(Math.floor(nowMs / 60000) * 60000).toISOString();
+}
+
 export function analyticsQuery(
   filter: EmissionAnalyticsFilter,
   now: string,

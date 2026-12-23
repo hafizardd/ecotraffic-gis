@@ -51,6 +51,20 @@ async def get_filters(
     )
 
 
+async def get_latest_filters(
+    db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
+) -> AnalyticsFilter:
+    """The latest fact ignores dates, so skip the query that finds the newest range."""
+    return await service.resolve_filters(
+        db,
+        params.from_,
+        params.to,
+        params.quality_status,
+        "CSV_AND_LIVE" if params.source_mode is None else params.source_mode,
+        newest=False,
+    )
+
+
 async def get_history_filters(
     db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
 ) -> AnalyticsFilter:
@@ -61,4 +75,5 @@ async def get_history_filters(
 
 
 FiltersDep = Annotated[AnalyticsFilter, Depends(get_filters)]
+LatestFiltersDep = Annotated[AnalyticsFilter, Depends(get_latest_filters)]
 HistoryFiltersDep = Annotated[AnalyticsFilter, Depends(get_history_filters)]

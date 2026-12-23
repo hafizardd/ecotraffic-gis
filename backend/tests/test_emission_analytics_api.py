@@ -16,7 +16,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
-from sqlalchemy import insert, text
+from sqlalchemy import event, insert, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.analytics.dependencies import analytics_db
@@ -468,3 +468,94 @@ async def test_replay_rows_stay_out_of_live_history_and_export(api):
     assert len(rows) == 2
     assert all(row["source_mode"] == "LIVE" for row in rows)
     assert all(row["is_interpolated"] == "False" for row in rows)
+
+
+async def _selects(engine, client, path, params):
+    statements = []
+
+    def record(_conn, _cursor, statement, *_):
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        response = await client.get(f"/api/analytics/emissions/{path}", params=params)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+    assert response.status_code == 200, response.text
+    return response.json(), len(statements)
+
+
+async def test_dashboard_reads_use_few_round_trips(api):
+    client, params, engine = api
+    # Without dates, vehicles must first find the period; latest never needs it.
+    assert (await _selects(engine, client, "latest", {}))[1] == 1
+    assert (await _selects(engine, client, "vehicles", {}))[1] == 2
+    assert (await _selects(engine, client, "history", params))[1] == 1
+
+
+async def test_history_page_past_the_end_still_reports_the_total(api):
+    client, params, engine = api
+    body, queries = await _selects(engine, client, "history", {**params, "page": 9})
+    assert body["data"] == [] and body["total"] == 2
+    assert queries == 2
+
+
+async def test_vehicle_totals_average_samples_not_buckets(api):
+    client, params, engine = api
+    await _insert_snapshot_row(engine, minute=10)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE segment_emissions SET volume_per_hour = "
+                "jsonb_set(volume_per_hour, '{car}', '120') WHERE calculation_version = 1"
+            )
+        )
+    body, _ = await _selects(engine, client, "vehicles", {**params, "bucket": "5m"})
+    # Samples 60, 60 | 120: buckets average 60 and 120, the period averages 80.
+    assert [point["car_veh_h"] for point in body["series"]] == [60, 120]
+    assert set(body["series"][0]) == {
+        "timestamp",
+        *[f"{c}_veh_h" for c in VEHICLE_CATEGORIES],
+        "segment_count",
+    }
+    assert body["totals"]["car"] == 80
+    assert body["sample_count"] == 3 and body["estimated_sample_count"] == 1
+    assert body["ranking"][0]["segment_name"] == "Jalan Kenari"
+
+
+async def test_vehicles_without_facts_are_empty_not_zero(api):
+    client, _, engine = api
+    empty = {
+        "from": (BASE + timedelta(days=1)).isoformat(),
+        "to": (BASE + timedelta(days=2)).isoformat(),
+    }
+    body, _ = await _selects(engine, client, "vehicles", empty)
+    assert body["totals"]["car"] is None and body["total_vkt_km_h"] is None
+    assert body["series"] == [] and body["ranking"] == []
+    assert body["sample_count"] == 0
+
+
+async def test_latest_and_period_reads_can_use_an_index(api):
+    _, _, engine = api
+    async with engine.begin() as conn:
+        # The table is tiny, so forbid the plans Postgres prefers for tiny tables.
+        await conn.execute(text("SET LOCAL enable_seqscan = off"))
+        await conn.execute(text("SET LOCAL enable_bitmapscan = off"))
+        await conn.execute(text("SET LOCAL enable_sort = off"))
+        for order, index in [
+            (
+                "period_end DESC, calculation_version DESC, calculated_at DESC",
+                "Index Scan using ix_segment_emissions_latest",
+            ),
+            (
+                "period_start DESC",
+                "Index Scan Backward using uq_segment_emission_period_version",
+            ),
+        ]:
+            plan = await conn.execute(
+                text(
+                    "EXPLAIN SELECT * FROM segment_emissions WHERE road_segment_id = "
+                    f"'{uuid.uuid4()}' ORDER BY {order} LIMIT 1"
+                )
+            )
+            assert index in "\n".join(plan.scalars())

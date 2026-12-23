@@ -40,8 +40,8 @@ export function useRollingCo2Series(
   const { data, isPending, isError, refetch } = useQuery({
     queryKey,
     enabled: Boolean(cameraId),
-    queryFn: async () => {
-      const res = await fetchCameraEmissions(cameraId as string, 50);
+    queryFn: async ({ signal }) => {
+      const res = await fetchCameraEmissions(cameraId as string, 50, signal);
       return res.emissions
         .map((row) => toPoint(row.timestamp, row.total_co2_g_per_min))
         .filter((point): point is Co2Point => point !== null)

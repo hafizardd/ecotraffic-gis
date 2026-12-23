@@ -9,7 +9,17 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from sqlalchemy import Float, Row, RowMapping, Select, cast, delete, func, select
+from sqlalchemy import (
+    Float,
+    Row,
+    RowMapping,
+    Select,
+    cast,
+    delete,
+    func,
+    select,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics.domain import HISTORY_SORTS, VEHICLE_KEYS, AnalyticsFilter
@@ -167,56 +177,45 @@ def composition_query(filters: AnalyticsFilter):
     )
 
 
-def vehicle_segment_means(filters: AnalyticsFilter, bucket_seconds: int | None = None):
-    """Per-segment mean volume/VKT per vehicle type, optionally bucketed in time."""
+def vehicle_query(filters: AnalyticsFilter, bucket_seconds: int):
+    """Per-segment mean volume/VKT, per time bucket and over the whole period.
+
+    Both come from one scan of the facts. The whole-period row has no timestamp.
+    """
     facts = fact_query(filters).cte("facts")
-    keys = [facts.c.segment_id, facts.c.segment_name]
-    if bucket_seconds:
-        keys.insert(
-            0,
-            func.to_timestamp(
-                func.floor(func.extract("epoch", facts.c.period_start) / bucket_seconds)
-                * bucket_seconds
-            ).label("timestamp"),
-        )
-    return (
+    bucket = func.to_timestamp(
+        func.floor(func.extract("epoch", facts.c.period_start) / bucket_seconds)
+        * bucket_seconds
+    )
+    # Named first: Postgres would not match the bound parameters in GROUP BY.
+    samples = select(facts, bucket.label("timestamp")).cte("samples")
+    segment = [samples.c.segment_id, samples.c.segment_name]
+    means = (
         select(
-            *keys,
+            samples.c.timestamp,
+            *segment,
             *[
-                func.avg(cast(facts.c.volume_per_hour[key].astext, Float)).label(
+                func.avg(cast(samples.c.volume_per_hour[key].astext, Float)).label(
                     f"{key}_veh_h"
                 )
                 for key in VEHICLE_KEYS
             ],
             *[
-                func.avg(cast(facts.c.vkt_km_h[key].astext, Float)).label(f"{key}_vkt")
+                func.avg(cast(samples.c.vkt_km_h[key].astext, Float)).label(
+                    f"{key}_vkt"
+                )
                 for key in VEHICLE_KEYS
             ],
             func.count().label("sample_count"),
             func.count()
-            .filter(facts.c.vehicle_count_semantics == "snapshot_occupancy")
+            .filter(samples.c.vehicle_count_semantics == "snapshot_occupancy")
             .label("estimated_sample_count"),
         )
-        .group_by(*keys)
+        .group_by(
+            func.grouping_sets(tuple_(samples.c.timestamp, *segment), tuple_(*segment))
+        )
         .cte("vehicle_means")
     )
-
-
-def vehicle_totals_query(filters: AnalyticsFilter):
-    means = vehicle_segment_means(filters)
-    return select(
-        *[
-            func.sum(means.c[f"{key}_veh_h"]).label(f"{key}_veh_h")
-            for key in VEHICLE_KEYS
-        ],
-        *[func.sum(means.c[f"{key}_vkt"]).label(f"{key}_vkt") for key in VEHICLE_KEYS],
-        func.sum(means.c.sample_count).label("sample_count"),
-        func.sum(means.c.estimated_sample_count).label("estimated_sample_count"),
-    )
-
-
-def vehicle_series_query(filters: AnalyticsFilter, seconds: int):
-    means = vehicle_segment_means(filters, seconds)
     return (
         select(
             means.c.timestamp,
@@ -224,7 +223,14 @@ def vehicle_series_query(filters: AnalyticsFilter, seconds: int):
                 func.sum(means.c[f"{key}_veh_h"]).label(f"{key}_veh_h")
                 for key in VEHICLE_KEYS
             ],
+            *[
+                func.sum(means.c[f"{key}_vkt"]).label(f"{key}_vkt")
+                for key in VEHICLE_KEYS
+            ],
             func.count().label("segment_count"),
+            func.max(means.c.segment_name).label("segment_name"),
+            func.sum(means.c.sample_count).label("sample_count"),
+            func.sum(means.c.estimated_sample_count).label("estimated_sample_count"),
         )
         .group_by(means.c.timestamp)
         .order_by(means.c.timestamp)
@@ -272,15 +278,6 @@ async def period_bounds(
     return first, last
 
 
-async def segment_name(db: AsyncSession) -> str | None:
-    result = await db.execute(
-        select(RoadSegment.name)
-        .where(RoadSegment.road_segment_id == SEGMENT_ID)
-        .limit(1)
-    )
-    return result.scalar_one_or_none()
-
-
 async def latest_facts(db: AsyncSession, filters: AnalyticsFilter) -> list[RowMapping]:
     facts = fact_query(filters, latest=True).cte("latest_facts")
     return await _rows(db, select(facts))
@@ -296,14 +293,20 @@ async def composition(db: AsyncSession, filters: AnalyticsFilter) -> RowMapping:
     return (await db.execute(composition_query(filters))).mappings().one()
 
 
-async def vehicle_totals(db: AsyncSession, filters: AnalyticsFilter) -> RowMapping:
-    return (await db.execute(vehicle_totals_query(filters))).mappings().one()
-
-
-async def vehicle_series(
+async def vehicle_totals_and_series(
     db: AsyncSession, filters: AnalyticsFilter, seconds: int
-) -> list[RowMapping]:
-    return await _rows(db, vehicle_series_query(filters, seconds))
+) -> tuple[dict, list[dict]]:
+    """Every total is None when the period has no facts."""
+    query = vehicle_query(filters, seconds)
+    totals: dict = dict.fromkeys(query.selected_columns.keys())
+    series = []
+    fields = ["timestamp", *[f"{key}_veh_h" for key in VEHICLE_KEYS], "segment_count"]
+    for row in await _rows(db, query):
+        if row["timestamp"] is None:
+            totals = dict(row)
+        else:
+            series.append({field: row[field] for field in fields})
+    return totals, series
 
 
 async def count_history(db: AsyncSession, filters: AnalyticsFilter) -> int:
@@ -319,9 +322,16 @@ async def history_page(
     order: str,
     page: int,
     page_size: int,
-) -> list[RowMapping]:
-    query = history_query(filters, sort, order)
-    return await _rows(db, query.offset((page - 1) * page_size).limit(page_size))
+) -> tuple[list[RowMapping], int]:
+    """One page of facts and how many there are on all pages."""
+    query = history_query(filters, sort, order).add_columns(
+        func.count().over().label("total_count")
+    )
+    rows = await _rows(db, query.offset((page - 1) * page_size).limit(page_size))
+    if rows:
+        return rows, rows[0]["total_count"]
+    # A page past the end has no row to carry the count.
+    return rows, await count_history(db, filters) if page > 1 else 0
 
 
 async def stream_history(

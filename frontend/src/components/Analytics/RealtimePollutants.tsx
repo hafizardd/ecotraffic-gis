@@ -19,13 +19,14 @@ import { fetchLatestSegmentEmissions } from "@/services/api";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
 
 export default function RealtimePollutants() {
-  const { segmentEmissionMap } = useEmissionsContext();
+  const { segmentEmissionMap, connectionStatus } = useEmissionsContext();
   const { t, lang } = useLanguage();
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["latest-segment-emissions"],
     queryFn: ({ signal }) =>
       fetchLatestSegmentEmissions({ source_mode: "CSV_AND_LIVE" }, signal),
-    refetchInterval: 15_000,
+    // The socket pushes every new fact; poll only while it is down.
+    refetchInterval: connectionStatus === "connected" ? false : 15_000,
   });
 
   const loadedSummary = data?.summary;

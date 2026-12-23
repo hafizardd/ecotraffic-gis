@@ -9,7 +9,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 
-from app.core.cache import ResponseCache, ResponseCacheMiddleware, is_cacheable_path
+from app.core.cache import (
+    DashboardGZipMiddleware,
+    ResponseCache,
+    ResponseCacheMiddleware,
+    is_cacheable_path,
+)
 
 
 def test_cacheable_path_rules():
@@ -65,7 +70,10 @@ def _make_app(cache: ResponseCache):
 async def test_caches_json_normalizes_query_and_expires():
     now = [100.0]
     cache = ResponseCache(
-        ttl_seconds=lambda: 10.0, max_entries=lambda: 8, clock=lambda: now[0]
+        ttl_seconds=lambda: 10.0,
+        stale_seconds=lambda: 20.0,
+        max_entries=lambda: 8,
+        clock=lambda: now[0],
     )
     app, calls = _make_app(cache)
 
@@ -79,7 +87,8 @@ async def test_caches_json_normalizes_query_and_expires():
         assert r1.json() == r2.json() == {"a": "1", "b": "2", "calls": 1}
         assert calls["trend"] == 1
 
-        now[0] += 11.0
+        # Past the TTL (10 s) and the stale window (20 s).
+        now[0] += 31.0
         r3 = await client.get("/api/analytics/emissions/trend?a=1&b=2")
         assert r3.headers["x-cache"] == "MISS"
         assert r3.json()["calls"] == 2
@@ -113,3 +122,159 @@ async def test_coalesces_concurrent_requests_and_clears_on_mutation():
         after = await client.get("/api/emissions/summary")
         assert after.headers["x-cache"] == "MISS"
         assert after.json() == {"count": 2}
+
+
+SUMMARY = "/api/emissions/summary"
+
+
+def _client(app):
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    )
+
+
+@pytest.mark.asyncio
+async def test_expired_entry_is_served_at_once_and_refreshed_in_background():
+    now = [100.0]
+    cache = ResponseCache(
+        ttl_seconds=lambda: 10.0, stale_seconds=lambda: 300.0, clock=lambda: now[0]
+    )
+    app, calls = _make_app(cache)
+    async with _client(app) as client:
+        await client.get(SUMMARY)
+        now[0] += 11.0
+        stale = await asyncio.gather(*(client.get(SUMMARY) for _ in range(4)))
+        assert {r.headers["x-cache"] for r in stale} == {"STALE"}
+        assert all(r.json() == {"count": 1} for r in stale)
+        assert all(r.headers["cache-control"] == "no-cache" for r in stale)
+
+        await asyncio.sleep(0.1)
+        assert calls["summary"] == 2
+        fresh = await client.get(SUMMARY)
+        assert fresh.headers["x-cache"] == "HIT" and fresh.json() == {"count": 2}
+
+
+@pytest.mark.asyncio
+async def test_new_data_is_stale_for_readers_and_awaited_by_revalidations():
+    cache = ResponseCache(ttl_seconds=lambda: 15.0, stale_seconds=lambda: 300.0)
+    app, _ = _make_app(cache)
+    async with _client(app) as client:
+        await client.get(SUMMARY)
+        cache.mark_stale()
+        assert (await client.get(SUMMARY)).headers["x-cache"] == "STALE"
+        await asyncio.sleep(0.1)
+
+        cache.mark_stale()
+        revalidated = await client.get(SUMMARY, headers={"Cache-Control": "max-age=0"})
+        assert revalidated.headers["x-cache"] == "MISS"
+        assert revalidated.json() == {"count": 3}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deleted", [True, False])
+async def test_response_computed_before_an_invalidation_is_not_fresh_after(deleted):
+    cache = ResponseCache(ttl_seconds=lambda: 15.0, stale_seconds=lambda: 300.0)
+    app, _ = _make_app(cache)
+    async with _client(app) as client:
+        pending = asyncio.create_task(client.get(SUMMARY))
+        await asyncio.sleep(0.01)
+        cache.clear() if deleted else cache.mark_stale()
+        assert (await pending).json() == {"count": 1}
+        after = await client.get(SUMMARY)
+        assert after.headers["x-cache"] == ("MISS" if deleted else "STALE")
+
+
+@pytest.mark.asyncio
+async def test_failed_refresh_keeps_the_stale_entry():
+    now = [100.0]
+    cache = ResponseCache(
+        ttl_seconds=lambda: 10.0, stale_seconds=lambda: 300.0, clock=lambda: now[0]
+    )
+    app = FastAPI()
+    app.add_middleware(ResponseCacheMiddleware, cache=cache)
+    calls = 0
+
+    @app.get(SUMMARY)
+    async def summary():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("database down")
+        return {"count": calls}
+
+    async with _client(app) as client:
+        await client.get(SUMMARY)
+        now[0] += 11.0
+        for expected_calls in (2, 3):
+            stale = await client.get(SUMMARY)
+            assert stale.headers["x-cache"] == "STALE" and stale.json() == {"count": 1}
+            await asyncio.sleep(0.01)
+            assert calls == expected_calls
+        assert (await client.get(SUMMARY)).json() == {"count": 3}
+
+
+@pytest.mark.asyncio
+async def test_unrelated_posts_do_not_empty_the_cache():
+    cache = ResponseCache(ttl_seconds=lambda: 15.0)
+    app, _ = _make_app(cache)
+
+    @app.post("/api/telemetry")
+    async def telemetry():
+        return {}
+
+    async with _client(app) as client:
+        await client.get(SUMMARY)
+        await client.post("/api/telemetry")
+        assert (await client.get(SUMMARY)).headers["x-cache"] == "HIT"
+
+
+@pytest.mark.asyncio
+async def test_etag_revalidation_and_caching_headers():
+    now = [100.0]
+    cache = ResponseCache(ttl_seconds=lambda: 15.0, clock=lambda: now[0])
+    app, _ = _make_app(cache)
+    async with _client(app) as client:
+        first = await client.get(SUMMARY)
+        assert (
+            first.headers["cache-control"]
+            == "public, max-age=15, stale-while-revalidate=60"
+        )
+        assert "Origin" in first.headers["vary"]
+        now[0] += 5.0
+        same = await client.get(
+            SUMMARY, headers={"If-None-Match": f'"other", {first.headers["etag"]}'}
+        )
+        assert same.status_code == 304 and same.content == b""
+        assert same.headers["etag"] == first.headers["etag"]
+        # The browser may only add what is left of the server's own TTL.
+        assert same.headers["cache-control"].startswith("public, max-age=10,")
+        assert "content-length" not in same.headers
+        changed = await client.get(SUMMARY, headers={"If-None-Match": '"other"'})
+        assert changed.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_gzip_covers_dashboard_json_but_never_streams():
+    app = FastAPI()
+    app.add_middleware(
+        ResponseCacheMiddleware, cache=ResponseCache(ttl_seconds=lambda: 15.0)
+    )
+    app.add_middleware(DashboardGZipMiddleware)
+
+    @app.get(SUMMARY)
+    async def summary():
+        return {"text": "x" * 5000}
+
+    @app.get("/api/cameras/cam/tracked.mjpg")
+    async def frames():
+        return PlainTextResponse("x" * 5000, media_type="multipart/x-mixed-replace")
+
+    async with _client(app) as client:
+        for state in ("MISS", "HIT"):
+            response = await client.get(SUMMARY)
+            assert response.headers["x-cache"] == state
+            assert response.headers["content-encoding"] == "gzip"
+            assert int(response.headers["content-length"]) < 500
+            assert response.json() == {"text": "x" * 5000}
+        stream = await client.get("/api/cameras/cam/tracked.mjpg")
+        assert "content-encoding" not in stream.headers
