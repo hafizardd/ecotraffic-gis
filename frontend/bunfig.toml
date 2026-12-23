@@ -4,6 +4,12 @@ correctness = "error"
 [lint.rules]
 "unicorn/*" = "off"
 "@typescript-eslint/no-base-to-string" = "off"
+# Cursors come from --cursor-interactive in src/app/globals.css.
+"no-restricted-syntax" = [
+  "error",
+  { selector = "Literal[value=/(^|[ :])cursor-/]", message = "Do not set a cursor here. Clickable elements follow --cursor-interactive in globals.css." },
+  { selector = "TemplateElement[value.raw=/(^|[ :])cursor-/]", message = "Do not set a cursor here. Clickable elements follow --cursor-interactive in globals.css." },
+]
 # From eslint-config-next, outside the correctness category.
 "react/display-name" = "error"
 "react/jsx-no-comment-textnodes" = "error"

@@ -62,6 +62,8 @@
 }
 
 :root {
+  --cursor-interactive: pointer;
+
   color-scheme: light;
   --background: #fbfbf8;
   --foreground: #18181b;
@@ -159,9 +161,26 @@
   h3 {
     @apply font-heading font-medium;
   }
-  button:not(:disabled),
-  summary {
-    cursor: pointer;
+  /* The one place that sets a cursor. Everything clickable follows
+     --cursor-interactive; components never set their own. */
+  :is(
+    a[href],
+    button,
+    label,
+    select,
+    summary,
+    [role="button"],
+    [role="link"],
+    [role="combobox"],
+    [role="option"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="tab"],
+    [role^="menuitem"],
+    [role="gridcell"][tabindex]
+  ):not(:disabled, [aria-disabled="true"], input, textarea) {
+    cursor: var(--cursor-interactive);
   }
   :focus-visible {
     outline: 2px solid var(--ring);

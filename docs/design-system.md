@@ -197,6 +197,7 @@ Each figure appears once per view. A bar may repeat the numbers in the list unde
 - UI SDK supplies focus, keyboard and dismissal. Do not hand-roll a popup.
 - Popups fade and scale from 0.97 in 150ms and leave in 100ms with CSS transitions, so they reverse from wherever they are. Do not use `@keyframes` for anything that opens and closes.
 - Range, tab and view switches are instant.
+- The hover cursor of everything clickable is `--cursor-interactive` in `globals.css`. Components never set a cursor, and `bun lint` rejects `cursor-*` classes.
 - Free-standing buttons scale to 0.97 while pressed. Cells that share a rule change colour only.
 - The sidebar slide is 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch.
 - Reduced motion drops movement and loops and keeps fades and colour.
