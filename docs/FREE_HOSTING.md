@@ -50,6 +50,15 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
    - `hf_app.py` and `packages.txt` at the Space root
    - `requirements.txt` containing both `backend/requirements.txt` and `backend/requirements.cv.txt` (or copy `requirements.hf.txt` content into `requirements.txt` and keep `requirements.cv.txt` alongside it)
    - `yolo/best30.pt` tracked via Git LFS (`git lfs track "*.pt"`)
+
+   After the first push, `.github/workflows/sync-hf-space.yml` keeps the Space in
+   sync: every push to `main` that touches `backend/` mirrors it into the Space
+   (weights, tests and secrets excluded) and overlays the Space-specific
+   `README.md` and `requirements.txt` from `deploy/hf-space/`. Add the repository
+   secret `HF_TOKEN` (a Hugging Face token with write access) under GitHub →
+   Settings → Secrets and variables → Actions. When you add a backend
+   dependency, add it to `deploy/hf-space/requirements.txt` as well. The Space
+   never runs database migrations: apply them to Supabase yourself.
 4. In **Space → Settings → Variables and secrets**, add:
    - **Secrets:**
      - `DATABASE_URL` = your Supabase `postgresql+asyncpg://...` URL
