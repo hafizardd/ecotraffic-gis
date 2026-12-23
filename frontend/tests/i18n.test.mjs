@@ -102,7 +102,6 @@ test("analytics and chat copy cover both languages without stale scope terms", (
   }
   for (const key of [
     "chat.sub",
-    "chat.note",
     "chat.questions.peakHour",
     "chat.questions.about",
     "chat.error.unavailable",

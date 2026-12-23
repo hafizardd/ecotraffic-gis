@@ -53,7 +53,6 @@ export const analytics = {
     "measure.estimated": "Estimasi",
 
     "emisi.comp.title": "Komposisi massa",
-    "emisi.comp.meta": "Pangsa tiap polutan pada rentang terpilih",
     "emisi.comp.barAria": "Pita komposisi massa delapan polutan",
     "emisi.comp.emptyTitle": "Belum ada komposisi pada rentang ini",
     "emisi.comp.emptyMeta":
@@ -61,7 +60,6 @@ export const analytics = {
     "emisi.comp.errorTitle": "Komposisi tidak tersedia",
 
     "emisi.peak.title": "Puncak CO₂",
-    "emisi.peak.meta": "Laju tertinggi pada rentang terpilih",
     "emisi.peak.delta": "{v} dari rata-rata rentang",
     "emisi.peak.barsAria": "Laju CO₂ pada rentang terpilih, puncak {t}",
     "emisi.peak.emptyTitle": "Belum ada puncak pada rentang ini",
@@ -196,7 +194,6 @@ export const analytics = {
     "measure.estimated": "Estimated",
 
     "emisi.comp.title": "Mass composition",
-    "emisi.comp.meta": "Share of each pollutant in the selected range",
     "emisi.comp.barAria": "Mass composition band for eight pollutants",
     "emisi.comp.emptyTitle": "No composition data in this range",
     "emisi.comp.emptyMeta":
@@ -204,7 +201,6 @@ export const analytics = {
     "emisi.comp.errorTitle": "Composition unavailable",
 
     "emisi.peak.title": "CO₂ peak",
-    "emisi.peak.meta": "Highest rate in the selected range",
     "emisi.peak.delta": "{v} vs the range average",
     "emisi.peak.barsAria": "CO₂ rate in the selected range, peaking at {t}",
     "emisi.peak.emptyTitle": "No peak data in this range",

@@ -78,7 +78,7 @@ export default function LocationMap() {
   const notice = basemapError
     ? { title: t("map.error"), meta: t("map.errorMeta"), error: true }
     : !mapReady
-      ? { title: t("map.loading"), meta: t("map.loadingMeta"), error: false }
+      ? { title: t("map.loading"), error: false }
       : dataError
         ? {
             title: t("map.dataError"),
@@ -151,9 +151,11 @@ export default function LocationMap() {
             className="absolute inset-0 grid place-content-center gap-1 bg-surface p-6 text-center"
           >
             <strong className="font-heading font-medium">{notice.title}</strong>
-            <span className="text-caption text-muted-foreground">
-              {notice.meta}
-            </span>
+            {notice.meta && (
+              <span className="text-caption text-muted-foreground">
+                {notice.meta}
+              </span>
+            )}
           </div>
         )}
       </div>

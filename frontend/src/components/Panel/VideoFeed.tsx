@@ -318,9 +318,6 @@ export default function VideoFeed({
               <strong className="font-heading text-base font-medium">
                 {t("stream.loading")}
               </strong>
-              <span className="text-caption text-white/70">
-                {t("stream.loadingMeta")}
-              </span>
             </div>
           )}
           {showOffline && (

@@ -69,10 +69,11 @@ export default function BangJoComposer({
           <ArrowUp aria-hidden="true" />
         </Button>
       </div>
-      <p className="mt-2 flex justify-between text-xs text-muted-foreground">
-        {t("chat.note")}
-        {remaining <= 100 && <span className="tabular-nums">{remaining}</span>}
-      </p>
+      {remaining <= 100 && (
+        <p className="mt-2 text-right text-xs text-muted-foreground tabular-nums">
+          {remaining}
+        </p>
+      )}
     </form>
   );
 }

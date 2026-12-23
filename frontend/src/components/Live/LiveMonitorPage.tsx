@@ -130,7 +130,7 @@ export default function LiveMonitorPage() {
         onScreen == null
           ? EMPTY_VALUE
           : formatLocalizedNumber(onScreen, lang, 1),
-      unit: onScreen == null ? "" : t("unit.obj"),
+      unit: "",
     },
     {
       key: "latency",

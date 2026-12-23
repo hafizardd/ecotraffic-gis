@@ -12,7 +12,6 @@ export const chat = {
     "chat.placeholder": "Tanyakan data kamera ini…",
     "chat.inputAria": "Pertanyaan untuk Bang Jo",
     "chat.send": "Kirim pertanyaan",
-    "chat.note": "Angka mengikuti data di layar.",
     "chat.you": "Anda",
     "chat.assistant": "Bang Jo",
     "chat.citations": "Sumber ({n})",
@@ -29,7 +28,7 @@ export const chat = {
     "chat.newChat": "Percakapan baru",
     "chat.welcomeTitle": "Halo, saya Bang Jo",
     "chat.welcomeBody":
-      "Tanya soal arus kendaraan, emisi, atau kondisi Simpang Balaikota. Jawaban saya memakai data kamera terbaru.",
+      "Tanya soal arus kendaraan, emisi, atau kondisi Simpang Balaikota.",
     "chat.questions.peakHour": "Jam berapa paling padat hari ini?",
     "chat.questions.motorcycles": "Berapa banyak motor lewat hari ini?",
     "chat.questions.morningEmissions": "Kenapa emisi naik pagi ini?",
@@ -49,7 +48,6 @@ export const chat = {
     "chat.placeholder": "Ask about this camera…",
     "chat.inputAria": "Question for Bang Jo",
     "chat.send": "Send question",
-    "chat.note": "Figures follow the data on screen.",
     "chat.you": "You",
     "chat.assistant": "Bang Jo",
     "chat.citations": "Sources ({n})",
@@ -67,7 +65,7 @@ export const chat = {
     "chat.newChat": "New conversation",
     "chat.welcomeTitle": "Hi, I'm Bang Jo",
     "chat.welcomeBody":
-      "Ask about traffic flow, emissions, or conditions at Simpang Balaikota. My answers use the latest camera data.",
+      "Ask about traffic flow, emissions, or conditions at Simpang Balaikota.",
     "chat.questions.peakHour": "What is the busiest hour today?",
     "chat.questions.motorcycles": "How many motorcycles passed today?",
     "chat.questions.morningEmissions": "Why did emissions rise this morning?",

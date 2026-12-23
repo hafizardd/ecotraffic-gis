@@ -368,7 +368,6 @@ export default function EmisiTrenPage() {
       <div className="@4xl:grid @4xl:grid-cols-2">
         <Panel
           title={t("emisi.comp.title")}
-          description={t("emisi.comp.meta")}
           aside={t("unit.kgH")}
           aria-busy={loading}
           className="@4xl:border-r"
@@ -438,11 +437,7 @@ export default function EmisiTrenPage() {
           )}
         </Panel>
 
-        <Panel
-          title={t("emisi.peak.title")}
-          description={t("emisi.peak.meta")}
-          aria-busy={loading}
-        >
+        <Panel title={t("emisi.peak.title")} aria-busy={loading}>
           {failed ? (
             <StateNotice
               error
