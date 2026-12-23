@@ -116,7 +116,7 @@ CCTV HLS stream
 The segment worker reconciles closed observation windows. Run it with the `segment-worker` Compose service, or invoke it manually during local work:
 
 ```bash
-docker compose exec backend python -c "from app.workers.segment_calculation_worker import recalculate_segment_emissions; recalculate_segment_emissions()"
+docker compose exec backend python -c "from app.emissions.worker import recalculate_segment_emissions; recalculate_segment_emissions()"
 ```
 
 History starts empty on a fresh database by design; the ledger fills as the live tracker produces segment windows. Values flagged as estimated are never presented as measured.

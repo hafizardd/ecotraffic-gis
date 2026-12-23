@@ -1,14 +1,9 @@
-"""Resolve explicit CCTV camera-to-road-segment stream mappings."""
+"""The monitored road segment and which camera stream maps to it."""
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.cameras.model import Camera
-from app.models.camera_road_segment import CameraRoadSegment
-from app.models.road_segment import RoadSegment
+SEGMENT_ID = "SEG-0137"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,21 +48,3 @@ def resolve_camera_mapping(
             f"ambiguous active road-segment mapping for camera {camera_id}"
         )
     return matches[0]
-
-
-async def load_active_mappings(db: AsyncSession) -> list[CameraSegmentMapping]:
-    """Load active database mappings using stable public identifiers."""
-    result = await db.execute(
-        select(
-            Camera.camera_id,
-            RoadSegment.road_segment_id,
-            CameraRoadSegment.lane_or_stream_id,
-            CameraRoadSegment.is_active,
-            CameraRoadSegment.valid_from,
-            CameraRoadSegment.valid_to,
-        )
-        .join(CameraRoadSegment, CameraRoadSegment.camera_id == Camera.id)
-        .join(RoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
-        .where(CameraRoadSegment.is_active.is_(True))
-    )
-    return [CameraSegmentMapping(*row) for row in result.all()]

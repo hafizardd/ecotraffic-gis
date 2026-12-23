@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from app.services.segment_mapping import CameraSegmentMapping
+from app.segments.domain import CameraSegmentMapping
 from app.workers import tracking_worker
 
 CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=UTC)

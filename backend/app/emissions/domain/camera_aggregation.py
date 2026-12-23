@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from cv.emission_factors import calculate_emission
+from app.emissions.domain.fuel_model import calculate_emission
 
 VEHICLE_TYPES = ("car", "motorcycle", "bus", "truck")
 EMISSION_RATE_FIELDS = (

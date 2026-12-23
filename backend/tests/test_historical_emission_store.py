@@ -1,11 +1,11 @@
 import uuid
 from datetime import UTC, datetime
 
-from app.services.emission_aggregation import (
+from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
 )
-from app.services.historical_emission_store import HistoricalEmissionStore
+from app.emissions.repository import SyncEmissionRepository, aggregate_row
 
 
 def _aggregate():
@@ -29,7 +29,7 @@ def _aggregate():
 
 
 def test_historical_row_preserves_window_mean_semantics():
-    row = HistoricalEmissionStore.row_for(_aggregate())
+    row = aggregate_row(_aggregate())
 
     assert isinstance(row["id"], uuid.UUID)
     assert row["camera_id"] == uuid.UUID("12345678-1234-5678-1234-567812345678")
@@ -43,7 +43,7 @@ def test_historical_row_preserves_window_mean_semantics():
 
 def test_historical_store_skips_empty_completed_windows():
     calls = []
-    store = HistoricalEmissionStore(session_factory=lambda: calls.append("session"))
+    repository = SyncEmissionRepository(session_factory=lambda: calls.append("session"))
 
-    assert store.save_many([]) == 0
+    assert repository.save_aggregates([]) == 0
     assert calls == []

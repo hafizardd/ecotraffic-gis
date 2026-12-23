@@ -3,7 +3,7 @@
 import math
 from collections.abc import Mapping
 
-from cv.proposal_emission_factors import VEHICLE_CATEGORIES
+from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
 
 
 def _validate_non_negative(value: float, name: str) -> float:

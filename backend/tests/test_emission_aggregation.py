@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.services.emission_aggregation import (
+from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
     LateEmissionObservation,
 )
-from cv.emission_factors import calculate_emission
+from app.emissions.domain.fuel_model import calculate_emission
 
 BASE_TIME = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
 

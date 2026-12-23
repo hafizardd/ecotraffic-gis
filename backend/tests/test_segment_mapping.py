@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.services.segment_mapping import (
+from app.segments.domain import (
     CameraSegmentMapping,
     MappingResolutionError,
     resolve_camera_mapping,

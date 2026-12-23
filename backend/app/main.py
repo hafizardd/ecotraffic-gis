@@ -10,13 +10,12 @@ from fastapi.responses import JSONResponse
 from app.api.routes import (
     analytics_emissions,
     bangjo,
-    emissions,
-    segment_emissions,
 )
 from app.cameras.handler import router as cameras_router
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.redis import close_redis
+from app.emissions.handler import router as emissions_router
 from app.live.handler import manager
 from app.live.handler import router as live_router
 from app.live.repository.memory import live_hub
@@ -25,6 +24,7 @@ from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware
 from app.observability.logging import configure_logging
 from app.observability.metrics import start_exporter
+from app.segments.handler import router as segments_router
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -96,9 +96,9 @@ app.add_middleware(
 
 app.include_router(telemetry_router)
 app.include_router(cameras_router)
-app.include_router(emissions.router)
+app.include_router(emissions_router)
 app.include_router(analytics_emissions.router)
-app.include_router(segment_emissions.router)
+app.include_router(segments_router)
 app.include_router(bangjo.router)
 app.include_router(live_router)
 

@@ -5,8 +5,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.services.segment_observation import SegmentTrafficObservation
-from cv.proposal_emission_factors import VEHICLE_CATEGORIES
+from app.emissions.domain.segment_observation import SegmentTrafficObservation
+from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
 
 
 class SegmentAggregationError(ValueError):

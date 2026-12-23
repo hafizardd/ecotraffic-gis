@@ -1,11 +1,11 @@
 from datetime import UTC, datetime, timedelta
 
-from app.live.repository.camera_state import LatestEmissionStateStore
-from app.services.emission_aggregation import (
+from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
 )
-from app.services.historical_emission_store import HistoricalEmissionStore
+from app.emissions.repository import aggregate_row
+from app.live.repository.camera_state import LatestEmissionStateStore
 
 
 class _Redis:
@@ -41,7 +41,7 @@ def test_aggregate_pipeline_produces_latest_and_historical_window_records():
 
     latest_store = LatestEmissionStateStore(_Redis(), ttl_seconds=3600)
     latest = latest_store.save(update.current)
-    historical = HistoricalEmissionStore.row_for(update.completed[0])
+    historical = aggregate_row(update.completed[0])
 
     assert latest["camera_id"] == "camera-1"
     assert str(historical["camera_id"]) == "12345678-1234-5678-1234-567812345678"

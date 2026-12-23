@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from app.services.segment_emission_pipeline import calculate_segment_emission
-from app.services.segment_observation import (
+from app.emissions.domain.segment_emission import calculate_segment_emission
+from app.emissions.domain.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
 )

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from app.services.emission_aggregation import (
+from app.emissions.domain.camera_aggregation import (
     EMISSION_RATE_FIELDS,
     VEHICLE_TYPES,
     AggregatedEmission,

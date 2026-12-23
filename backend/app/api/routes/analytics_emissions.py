@@ -15,14 +15,14 @@ from starlette.background import BackgroundTask
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.road_segment import RoadSegment
-from app.models.segment_emission import SegmentEmission
+from app.emissions.domain.fact_serializer import UNITS, serialize_fact
+from app.emissions.model import SegmentEmission
+from app.segments.domain import SEGMENT_ID
+from app.segments.model import RoadSegment
 from app.services.emission_analytics import (
     EXPORT_FIELDS,
     HISTORY_SORTS,
     POLLUTANTS,
-    SEGMENT_ID,
-    UNITS,
     VEHICLE_KEYS,
     AnalyticsFilter,
     composition_query,
@@ -30,7 +30,6 @@ from app.services.emission_analytics import (
     fact_query,
     history_id_query,
     history_query,
-    serialize_fact,
     serialize_history,
     source_scope,
     trend_query,

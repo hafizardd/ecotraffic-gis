@@ -5,14 +5,14 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from app.emissions.domain.camera_aggregation import (
+    AggregatedEmission,
+)
 from app.live.domain import (
     FreshnessPolicy,
     add_freshness,
     camera_state,
     parse_observed_at,
-)
-from app.services.emission_aggregation import (
-    AggregatedEmission,
 )
 
 

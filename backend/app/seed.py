@@ -12,7 +12,7 @@ import logging
 
 from app.cameras.repository import CameraRepository
 from app.core.database import get_session_factory
-from app.core.segment_seed import seed_camera_segment_mappings, seed_road_segments
+from app.segments.repository import SegmentRepository
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
@@ -25,8 +25,9 @@ async def main() -> None:
     factory = get_session_factory()
     async with factory() as session:
         await CameraRepository(session).seed()
-        await seed_road_segments(session)
-        await seed_camera_segment_mappings(session)
+        segments = SegmentRepository(session)
+        await segments.seed_segments()
+        await segments.seed_camera_mappings()
 
 
 if __name__ == "__main__":

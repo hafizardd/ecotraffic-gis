@@ -3,10 +3,10 @@ from datetime import UTC, datetime
 
 from app.cameras.repository import CameraRepository
 from app.core.config import settings
+from app.emissions.model import Emission
 from app.emissions.repository import EmissionRepository
 from app.live.domain import FreshnessPolicy, add_freshness
 from app.live.repository.reader import LiveRepository
-from app.models.emission import Emission
 from app.segments.repository import SegmentRepository
 
 logger = logging.getLogger(__name__)

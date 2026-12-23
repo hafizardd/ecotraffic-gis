@@ -9,6 +9,7 @@ import app.services.bangjo_guardrails as guardrails
 import app.services.bangjo_project_knowledge as project_knowledge
 from app.api.routes import bangjo
 from app.api.routes.bangjo import BangJoLLMError, _validate_markdown
+from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.services import bangjo_context
 from app.services.bangjo_context import (
     build_context,
@@ -17,7 +18,6 @@ from app.services.bangjo_context import (
     verify_context_result,
 )
 from app.services.emission_analytics import VEHICLE_KEYS
-from cv.proposal_emission_factors import POLLUTANTS
 
 
 def test_validate_markdown_accepts_natural_prose():

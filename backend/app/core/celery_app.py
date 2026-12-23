@@ -9,7 +9,7 @@ celery_app = Celery(
     broker=redis_url,
     backend=redis_url,
     include=[
-        "app.workers.segment_calculation_worker",
+        "app.emissions.worker",
     ],
 )
 

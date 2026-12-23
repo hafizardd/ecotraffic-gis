@@ -1,4 +1,5 @@
 import logging
+import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 
@@ -40,6 +41,16 @@ class CameraRepository:
             .where(Camera.camera_id.in_(settings.track_cams_list))
         )
         return list(result.scalars().all())
+
+    async def get_active_tracked_id(self) -> uuid.UUID | None:
+        result = await self.db.execute(
+            select(Camera.id)
+            .where(Camera.is_active.is_(True))
+            .where(Camera.camera_id.in_(settings.track_cams_list))
+            .order_by(Camera.created_at)
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def seed(self) -> None:
         """Insert the known cameras; safe to run multiple times."""

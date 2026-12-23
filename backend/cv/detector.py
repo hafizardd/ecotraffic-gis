@@ -6,7 +6,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from cv.proposal_emission_factors import VEHICLE_CATEGORIES
+from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
 from cv.rois import FILL, resolve, to_polygon_for_camera
 
 logger = logging.getLogger(__name__)

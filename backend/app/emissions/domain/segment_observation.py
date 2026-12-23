@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
-from cv.proposal_emission_factors import VEHICLE_CATEGORIES
+from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
 
 
 class VehicleCountSemantics(str, Enum):

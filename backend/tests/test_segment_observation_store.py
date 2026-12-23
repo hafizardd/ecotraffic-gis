@@ -1,8 +1,8 @@
 import uuid
 from datetime import UTC, datetime
 
-from app.services.segment_observation import SegmentTrafficObservation
-from app.services.segment_observation_store import observation_row
+from app.emissions.domain.segment_observation import SegmentTrafficObservation
+from app.emissions.repository import observation_row
 
 
 def test_observation_row_preserves_audit_fields_and_raw_counts():

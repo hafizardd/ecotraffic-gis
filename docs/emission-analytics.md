@@ -82,7 +82,7 @@ same ordering check before updating its segment map.
 
 ## Data provenance and current assumptions
 
-Emission factors come from `cv/proposal_emission_factors.py`; the factor set and
+Emission factors come from `app/emissions/domain/tier2_factors.py`; the factor set and
 road/control assumptions are copied into each fact's calculation metadata.
 Road segment length is required for VKT. The analytics envelope keeps
 `corridor_id`/`corridor_name` only as compatibility fields; the current product

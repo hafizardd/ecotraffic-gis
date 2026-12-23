@@ -4,8 +4,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes import analytics_emissions, bangjo
-from app.api.routes.segment_emissions import _iso
-from app.schemas.segment_emission import SegmentEmissionMapItem
+from app.emissions.schema import SegmentEmissionMapItem
+from app.segments.service import _iso
 
 
 def test_map_response_is_lightweight():

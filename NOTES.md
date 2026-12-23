@@ -44,7 +44,7 @@ History starts empty by design. The tracker writes camera aggregates and segment
 To run the segment reconciliation manually after local observations exist:
 
 ```bash
-docker compose exec backend python -c "from app.workers.segment_calculation_worker import recalculate_segment_emissions; recalculate_segment_emissions()"
+docker compose exec backend python -c "from app.emissions.worker import recalculate_segment_emissions; recalculate_segment_emissions()"
 ```
 
 ## Updating after a git pull

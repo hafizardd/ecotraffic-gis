@@ -3,7 +3,7 @@
 import math
 from collections.abc import Mapping
 
-from cv.proposal_emission_factors import (
+from app.emissions.domain.tier2_factors import (
     EMISSION_FACTORS,
     POLLUTANTS,
     VEHICLE_CATEGORIES,

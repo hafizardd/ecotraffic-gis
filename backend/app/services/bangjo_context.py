@@ -15,18 +15,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cameras.model import Camera
 from app.core.config import settings
+from app.emissions.domain.display_fact import OBSERVED, DisplayFact
+from app.emissions.domain.tier2_factors import POLLUTANTS
+from app.emissions.model import SegmentEmission, SegmentTrafficObservationRecord
+from app.emissions.repository import EmissionRepository, rate, source_mode_expression
+from app.emissions.service.display_fact import DisplayFactService
 from app.live.domain import FreshnessPolicy, classify_freshness
-from app.models.road_segment import RoadSegment
-from app.models.segment_emission import SegmentEmission
-from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
+from app.segments.model import RoadSegment
+from app.segments.repository import SegmentRepository
 from app.services.bangjo_retrieval import SEGMENT_ID
-from app.services.emission_analytics import VEHICLE_KEYS, rate, source_mode_expression
-from app.services.segment_estimate import OBSERVED, build_display_fact
-from cv.proposal_emission_factors import POLLUTANTS
+from app.services.emission_analytics import VEHICLE_KEYS
 
 SERIES_WINDOW_HOURS = 24
 WIB = timezone(timedelta(hours=7))
 logger = logging.getLogger(__name__)
+
+
+async def build_display_fact(
+    db: AsyncSession, road_segment_id: str
+) -> DisplayFact | None:
+    return await DisplayFactService(EmissionRepository(db), SegmentRepository(db)).get(
+        road_segment_id
+    )
 
 
 def _iso(value: datetime | None) -> str | None:

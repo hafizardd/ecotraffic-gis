@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.services.segment_emission_pipeline import calculate_segment_emission
-from app.services.segment_observation import SegmentTrafficObservation
+from app.emissions.domain.segment_emission import calculate_segment_emission
+from app.emissions.domain.segment_observation import SegmentTrafficObservation
 
 
 def test_category_pollutants_reconcile_to_pollutant_totals():

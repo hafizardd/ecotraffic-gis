@@ -20,8 +20,8 @@ from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.api.routes.analytics_emissions import analytics_db, router
-from app.models.segment_emission import SegmentEmission
-from cv.proposal_emission_factors import POLLUTANTS, VEHICLE_CATEGORIES
+from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
+from app.emissions.model import SegmentEmission
 
 URL = os.getenv("ANALYTICS_TEST_DATABASE_URL")
 pytestmark = [

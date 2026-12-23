@@ -1,9 +1,9 @@
 from datetime import UTC, datetime, timedelta
 
-from app.services.segment_aggregation import (
+from app.emissions.domain.segment_aggregation import (
     aggregate_segment_observations,
 )
-from app.services.segment_observation import (
+from app.emissions.domain.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
 )

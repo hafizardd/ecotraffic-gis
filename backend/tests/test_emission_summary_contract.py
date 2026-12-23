@@ -4,9 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.api.routes import emissions
-from app.schemas.emission import EmissionSummaryResponse
-from app.services.emission_aggregation import EMISSION_RATE_FIELDS
+from app.cameras.repository import CameraRepository
+from app.emissions.domain.camera_aggregation import EMISSION_RATE_FIELDS
+from app.emissions.repository import EmissionRepository
+from app.emissions.schema import EmissionSummaryResponse
+from app.emissions.service.emission import EmissionService
 
 
 def test_summary_preserves_fractional_aggregated_vehicle_counts():
@@ -27,6 +29,10 @@ def test_summary_preserves_fractional_aggregated_vehicle_counts():
     assert response.by_vehicle.bus == pytest.approx(0.85276)
     assert response.by_vehicle.truck == pytest.approx(0.39107)
     assert response.historical_cameras == 0
+
+
+def _service(db):
+    return EmissionService(EmissionRepository(db), CameraRepository(db), None, None)
 
 
 class _Scalar:
@@ -57,9 +63,7 @@ async def test_summary_is_the_single_active_camera_latest_aggregate():
         **{field: 10.0 for field in EMISSION_RATE_FIELDS},
     )
 
-    response = await emissions.get_emissions_summary(
-        _SummaryDB(uuid.uuid4(), aggregate)
-    )
+    response = await _service(_SummaryDB(uuid.uuid4(), aggregate)).summary()
 
     assert response.total_cameras_active == 1
     assert response.active_cameras == 1
@@ -77,7 +81,7 @@ async def test_summary_is_the_single_active_camera_latest_aggregate():
 
 @pytest.mark.asyncio
 async def test_summary_without_the_camera_is_inactive_not_citywide():
-    response = await emissions.get_emissions_summary(_SummaryDB(None))
+    response = await _service(_SummaryDB(None)).summary()
 
     assert response.total_cameras_active == 0
     assert response.active_cameras == 0

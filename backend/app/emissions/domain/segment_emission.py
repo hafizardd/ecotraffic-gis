@@ -11,10 +11,10 @@ volume, VKT and emissions.
 
 from datetime import UTC, datetime
 
-from app.services.segment_aggregation import aggregate_segment_observations
-from app.services.segment_observation import VehicleCountSemantics
-from app.services.tier2_emission_calculator import calculate_tier2_emissions
-from app.services.traffic_calculator import vkt_by_category
+from app.emissions.domain.segment_aggregation import aggregate_segment_observations
+from app.emissions.domain.segment_observation import VehicleCountSemantics
+from app.emissions.domain.tier2_calculator import calculate_tier2_emissions
+from app.emissions.domain.traffic import vkt_by_category
 
 
 def calculate_segment_emission(

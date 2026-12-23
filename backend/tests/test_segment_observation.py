@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.services.segment_observation import (
+from app.emissions.domain.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
 )

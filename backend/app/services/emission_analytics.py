@@ -6,27 +6,17 @@ synthetic backfills are silently mixed into observed segment analytics.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import Float, cast, func, select
 
-from app.models.road_segment import RoadSegment
-from app.models.segment_emission import SegmentEmission
-from cv.proposal_emission_factors import POLLUTANTS, VEHICLE_CATEGORIES
+from app.emissions.domain.fact_serializer import serialize_fact, utc
+from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
+from app.emissions.model import SegmentEmission
+from app.emissions.repository import rate, source_mode_expression
+from app.segments.model import RoadSegment
 
-SEGMENT_ID = "SEG-0137"
 BUCKETS = {"1m": 60, "5m": 300, "10m": 600, "15m": 900, "30m": 1800, "1h": 3600}
-UNITS = {
-    "emissions": "kg/hour",
-    "volume_per_hour": "vehicles/hour",
-    "vkt_km_h": "km/hour",
-}
-
-
-def utc(value: datetime) -> datetime:
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError("Datetime must include a timezone")
-    return value.astimezone(UTC)
 
 
 @dataclass(frozen=True)
@@ -69,26 +59,10 @@ class AnalyticsFilter:
         return name, BUCKETS[name]
 
 
-def source_mode_expression():
-    from sqlalchemy import case
-
-    metadata = SegmentEmission.ahp_metadata
-    # All legacy data_source=HISTORICAL rows came from the repository's random
-    # backfill generator. Explicit source_mode wins for future real imports.
-    return func.coalesce(
-        metadata["source_mode"].astext,
-        case(
-            (metadata["data_source"].astext == "HISTORICAL", "SYNTHETIC"),
-            else_=metadata["data_source"].astext,
-        ),
-        "HISTORICAL",
-    )
-
-
 def source_scope(mode):
     """Source provenance is independent from observation quality and date."""
     from app.cameras.model import Camera
-    from app.models.camera_road_segment import CameraRoadSegment
+    from app.segments.model import CameraRoadSegment
 
     active_segments = (
         select(CameraRoadSegment.road_segment_id)
@@ -137,7 +111,7 @@ def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
         stmt = stmt.where(source_scope(filters.source_mode))
     if latest:
         from app.cameras.model import Camera
-        from app.models.camera_road_segment import CameraRoadSegment
+        from app.segments.model import CameraRoadSegment
 
         stmt = stmt.where(
             RoadSegment.id.in_(
@@ -167,11 +141,6 @@ def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
         SegmentEmission.calculation_version.desc(),
         SegmentEmission.calculated_at.desc(),
     )
-
-
-def rate(column, pollutant: str):
-    # Missing old pollutant values stay null; absence must never become zero.
-    return cast(column[pollutant].astext, Float) / 1000.0
 
 
 def segment_means(filters: AnalyticsFilter, bucket_seconds: int | None = None):
@@ -354,66 +323,6 @@ def history_id_query(
     )
 
 
-def serialize_fact(row, now: datetime | None = None) -> dict:
-    """One serializer for REST, exports, Redis and WebSocket segment facts."""
-    now = now or datetime.now(UTC)
-    metadata = row["ahp_metadata"] or {}
-    calc_meta = metadata.get("calculation_metadata") or {}
-    observed = metadata.get("observed_at") or row["period_end"]
-    if isinstance(observed, str):
-        observed = datetime.fromisoformat(observed)
-    age = max(0, (now - utc(observed)).total_seconds())
-    estimated = row["vehicle_count_semantics"] == "snapshot_occupancy"
-    from app.core.config import settings
-
-    stale_after = max(
-        settings.DATA_AGING_THRESHOLD_SECONDS,
-        settings.SEGMENT_OBSERVATION_WINDOW_SECONDS * 3,
-    )
-    totals = row["pollutant_totals_g_h"] or {}
-
-    def iso(value):
-        return value.isoformat() if isinstance(value, datetime) else value
-
-    return {
-        "id": str(row["id"]),
-        "segment_id": row["segment_id"],
-        "segment_name": row["segment_name"],
-        "corridor_id": row["corridor_id"],
-        "corridor_name": row["corridor_name"],
-        "period_start": iso(row["period_start"]),
-        "period_end": iso(row["period_end"]),
-        "observed_at": iso(observed),
-        "processed_at": iso(row["calculated_at"]),
-        "calculation_version": row["calculation_version"],
-        "source_mode": row["source_mode"],
-        "vehicle_count_semantics": row["vehicle_count_semantics"],
-        "calculation_mode": metadata.get("calculation_mode")
-        or ("live_occupancy_estimate" if estimated else "flow_based_segment"),
-        "quality_status": "estimated" if estimated else "observed",
-        "freshness_seconds": age,
-        "stale_after_seconds": stale_after,
-        "freshness_status": "fresh" if age <= stale_after else "stale",
-        "emissions_kg_h": {
-            p.lower(): float(totals[p]) / 1000 if p in totals else None
-            for p in POLLUTANTS
-        },
-        "volume_per_hour": row["volume_per_hour"],
-        "vkt_km_h": row["vkt_km_h"],
-        "raw_counts": row["raw_counts"],
-        "source_cameras": row["source_cameras"],
-        "source_streams": row["source_streams"],
-        "source_observation_count": row["source_observation_count"],
-        "observation_duration_seconds": row["observation_duration_seconds"],
-        "aggregation_policy": row["aggregation_policy"],
-        "category_pollutant_breakdown_g_h": row["category_pollutant_breakdown_g_h"],
-        "is_interpolated": bool(calc_meta.get("is_interpolated")),
-        "interpolation_method": calc_meta.get("interpolation_method"),
-        "calculation_metadata": calc_meta,
-        "units": UNITS,
-    }
-
-
 def serialize_history(row, now: datetime | None = None) -> dict:
     """Curated, user-facing history record. Raw provenance sits under `detail`."""
     fact = serialize_fact(row, now)
@@ -455,29 +364,6 @@ def serialize_history(row, now: datetime | None = None) -> dict:
             "observation_duration_seconds": fact["observation_duration_seconds"],
         },
     }
-
-
-def serialize_model(segment, emission):
-    spatial = segment.spatial_metadata or {}
-    metadata = emission.ahp_metadata or {}
-    row = {
-        column.name: getattr(emission, column.name)
-        for column in SegmentEmission.__table__.columns
-    }
-    row.update(
-        segment_id=segment.road_segment_id,
-        segment_name=segment.name,
-        corridor_id=spatial.get("corridor_id") or segment.road_segment_id,
-        corridor_name=spatial.get("corridor_name") or segment.name,
-        source_mode=metadata.get("source_mode")
-        or (
-            "SYNTHETIC"
-            if metadata.get("data_source") == "HISTORICAL"
-            else metadata.get("data_source")
-        )
-        or "HISTORICAL",
-    )
-    return serialize_fact(row)
 
 
 EXPORT_FIELDS = [

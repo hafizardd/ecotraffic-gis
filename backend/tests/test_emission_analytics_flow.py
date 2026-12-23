@@ -3,22 +3,22 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.emissions.domain.reconciliation import (
+    pick_observations,
+    reconciliation_start,
+)
+from app.emissions.domain.segment_emission import calculate_segment_emission
+from app.emissions.domain.segment_observation import (
+    SegmentTrafficObservation,
+    VehicleCountSemantics,
+)
+from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.live.repository.segment_state import SegmentLatestStateStore
 from app.services.emission_analytics import (
     AnalyticsFilter,
     serialize_history,
     vehicle_composition,
 )
-from app.services.segment_emission_pipeline import calculate_segment_emission
-from app.services.segment_observation import (
-    SegmentTrafficObservation,
-    VehicleCountSemantics,
-)
-from app.workers.segment_calculation_worker import (
-    _pick_observations,
-    _reconciliation_start,
-)
-from cv.proposal_emission_factors import POLLUTANTS
 from cv.track_emission import FlowCounter, FlowObservationWindow
 
 BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
@@ -26,7 +26,7 @@ BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
 
 def test_reconciliation_advances_across_long_camera_outages():
     next_observation = BASE + timedelta(days=2)
-    start = _reconciliation_start(BASE, BASE, next_observation, 60)
+    start = reconciliation_start(BASE, BASE, next_observation, 60)
     assert start <= next_observation < start + timedelta(seconds=120 * 60)
 
 
@@ -123,7 +123,7 @@ def test_flow_is_preferred_over_many_occupancy_records():
             vehicle_count_semantics=semantics,
         )
 
-    chosen, note = _pick_observations(
+    chosen, note = pick_observations(
         [record("snapshot_occupancy")] * 100 + [record("interval_count")], "seg"
     )
     assert len(chosen) == 1

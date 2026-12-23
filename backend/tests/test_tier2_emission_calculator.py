@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.tier2_emission_calculator import calculate_tier2_emissions
+from app.emissions.domain.tier2_calculator import calculate_tier2_emissions
 
 
 def test_motorcycle_co_uses_proposal_factor():

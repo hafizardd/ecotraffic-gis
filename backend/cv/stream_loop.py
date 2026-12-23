@@ -22,9 +22,9 @@ from datetime import UTC, datetime
 
 import cv2
 
+from app.emissions.domain.fuel_model import calculate_emission
 from cv.capture import grab_frame
 from cv.detector import VehicleDetector
-from cv.emission_factors import calculate_emission
 
 # ------------------------------------------------------------------
 # Logging setup

@@ -22,31 +22,29 @@ from datetime import UTC, datetime
 from app.cameras.repository import SyncCameraRepository
 from app.core.config import settings
 from app.core.database import get_sync_db
-from app.live.dependencies import get_live_writer
-from app.live.domain import camera_state
-from app.models.camera_road_segment import CameraRoadSegment
-from app.models.road_segment import RoadSegment
-from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
-from app.observability import metrics
-from app.observability.logging import configure_logging
-from app.services.emission_aggregation import (
+from app.emissions.dependencies import get_reconciliation_service
+from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
 )
-from app.services.historical_emission_store import HistoricalEmissionStore
-from app.services.segment_mapping import (
+from app.emissions.domain.fuel_model import calculate_emission
+from app.emissions.domain.segment_observation import (
+    SegmentTrafficObservation,
+    VehicleCountSemantics,
+)
+from app.emissions.repository import SyncEmissionRepository
+from app.live.dependencies import get_live_writer
+from app.live.domain import camera_state
+from app.observability import metrics
+from app.observability.logging import configure_logging
+from app.segments.domain import (
     CameraSegmentMapping,
     MappingResolutionError,
     resolve_camera_mapping,
 )
-from app.services.segment_observation import (
-    SegmentTrafficObservation,
-    VehicleCountSemantics,
-)
-from app.services.segment_observation_store import observation_row
+from app.segments.repository import SyncSegmentRepository
 from cv.capture import open_capture as _open_capture
 from cv.detector import VehicleDetector
-from cv.emission_factors import calculate_emission
 from cv.rois import to_normalized
 from cv.track_emission import FlowCounter, FlowObservationWindow, occupancy_counts
 
@@ -70,25 +68,8 @@ def _load_segment_mappings_cached() -> list[CameraSegmentMapping]:
         < settings.SEGMENT_MAPPING_CACHE_TTL_SECONDS
     ):
         return _segment_mappings_cache[1]
-    from sqlalchemy import select
-
-    from app.cameras.model import Camera
-
-    with get_sync_db() as db:
-        rows = db.execute(
-            select(
-                Camera.camera_id,
-                RoadSegment.road_segment_id,
-                CameraRoadSegment.lane_or_stream_id,
-                CameraRoadSegment.is_active,
-                CameraRoadSegment.valid_from,
-                CameraRoadSegment.valid_to,
-            )
-            .join(CameraRoadSegment, CameraRoadSegment.camera_id == Camera.id)
-            .join(RoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
-            .where(CameraRoadSegment.is_active.is_(True))
-        ).all()
-    _segment_mappings_cache = (now, [CameraSegmentMapping(*row) for row in rows])
+    mappings = SyncSegmentRepository(get_sync_db).list_active_mappings()
+    _segment_mappings_cache = (now, mappings)
     return _segment_mappings_cache[1]
 
 
@@ -103,8 +84,6 @@ def _persist_segment_flow(
 
     Returns a segment_pipeline_status string; never raises (loop must survive).
     """
-    from sqlalchemy import select
-
     try:
         mapping = resolve_camera_mapping(
             _load_segment_mappings_cached(),
@@ -129,22 +108,9 @@ def _persist_segment_flow(
         vehicle_count_semantics=VehicleCountSemantics.INTERVAL_COUNT,
     )
     try:
-        with get_sync_db() as db:
-            segment = db.execute(
-                select(RoadSegment).where(
-                    RoadSegment.road_segment_id == mapping.road_segment_id
-                )
-            ).scalar_one()
-            db.add(
-                SegmentTrafficObservationRecord(
-                    **observation_row(
-                        observation,
-                        road_segment_database_id=segment.id,
-                        camera_database_id=camera_database_id,
-                    )
-                )
-            )
-            db.flush()
+        SyncEmissionRepository(get_sync_db).save_observation(
+            observation, camera_database_id
+        )
     except Exception:
         logger.exception(
             "tracking_segment_observation_persistence_failed",
@@ -175,11 +141,7 @@ def _reconcile_in_background() -> None:
 
     def run() -> None:
         try:
-            from app.workers.segment_calculation_worker import (
-                reconcile_segment_emissions,
-            )
-
-            result = reconcile_segment_emissions()
+            result = get_reconciliation_service().reconcile()
             if result.get("calculated"):
                 logger.info("tracking_inline_reconcile", extra=result)
         except Exception:
@@ -266,7 +228,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
         min_frames=settings.TRACK_FLOW_MIN_FRAMES,
         exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
     )
-    historical_store = HistoricalEmissionStore()
+    emissions = SyncEmissionRepository()
     interval = 1.0 / float(settings.TRACK_FPS)
     next_deadline = time.monotonic()
     flow_window = FlowObservationWindow(
@@ -415,7 +377,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                     )
             for completed in current.completed:
                 try:
-                    historical_store.save_many((completed,))
+                    emissions.save_aggregates((completed,))
                 except Exception:
                     logger.exception(
                         "tracking_historical_emission_store_failed",
