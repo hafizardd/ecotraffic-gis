@@ -21,8 +21,9 @@ export { deriveWsUrl, normalizeBaseUrl };
 export const API_BASE = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 export const WS_URL = deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, API_BASE);
 
-// The backend lets browsers reuse a response for 15 s and show it for 60 s more
-// while they fetch a new one (Cache-Control in backend/app/core/cache.py).
+// The backend lets caches reuse a response for 15 s and show it for 60 s more
+// while they fetch a new one (Cache-Control in backend/app/core/cache.py). Time
+// spent in the edge cache (worker/index.ts) counts towards the same window.
 const HTTP_CACHE_LIFETIME_MS = 75_000;
 let revalidateUntil = 0;
 
@@ -32,6 +33,25 @@ let revalidateUntil = 0;
  */
 export function expireAnalyticsHttpCache() {
   revalidateUntil = Date.now() + HTTP_CACHE_LIFETIME_MS;
+}
+
+/**
+ * Read dashboard data through the edge cache when this build is deployed with it.
+ * Only for paths the Worker caches; everything else goes straight to API_BASE.
+ */
+async function dashboardFetch(
+  path: string,
+  init: RequestInit,
+): Promise<Response> {
+  if (process.env.NEXT_PUBLIC_EDGE_CACHE === "true") {
+    const response = await observedFetch(path, init);
+    // Only the Worker sets this. Without it the Worker did not answer, for
+    // example because its daily quota ran out, so ask the backend directly.
+    if (response.headers.has("x-edge-cache")) {
+      return response;
+    }
+  }
+  return observedFetch(`${API_BASE}${path}`, init);
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -47,7 +67,7 @@ async function readJson<T>(response: Response): Promise<T> {
 export async function fetchCameras(
   signal?: AbortSignal,
 ): Promise<CameraFeatureCollection> {
-  const response = await observedFetch(`${API_BASE}/api/cameras`, { signal });
+  const response = await dashboardFetch("/api/cameras", { signal });
 
   if (!response.ok) {
     throw new Error(`Failed to fetch cameras: ${response.statusText}`);
@@ -59,7 +79,7 @@ export async function fetchCameras(
 export async function fetchSegmentsGeoJSON(
   signal?: AbortSignal,
 ): Promise<SegmentFeatureCollection> {
-  const response = await observedFetch(`${API_BASE}/api/segments/geojson`, {
+  const response = await dashboardFetch("/api/segments/geojson", {
     signal,
   });
   if (!response.ok) {
@@ -72,8 +92,8 @@ export async function fetchSegmentEmission(
   segmentId: string,
   signal?: AbortSignal,
 ): Promise<SegmentEmissionDetail> {
-  const response = await observedFetch(
-    `${API_BASE}/api/emissions/${encodeURIComponent(segmentId)}`,
+  const response = await dashboardFetch(
+    `/api/emissions/${encodeURIComponent(segmentId)}`,
     { signal },
   );
   if (!response.ok) {
@@ -87,8 +107,8 @@ export async function fetchCameraEmissions(
   limit: number = 1,
   signal?: AbortSignal,
 ): Promise<CameraEmissionsResponse> {
-  const response = await observedFetch(
-    `${API_BASE}/api/cameras/${camera_id}/emissions?limit=${limit}`,
+  const response = await dashboardFetch(
+    `/api/cameras/${camera_id}/emissions?limit=${limit}`,
     { signal },
   );
 
@@ -130,7 +150,7 @@ export async function fetchBangJoReply(
   return readJson<BangJoReply>(response);
 }
 
-function analyticsUrl(
+function analyticsPath(
   path: string,
   query: Partial<AnalyticsQuery> = {},
   extra: Record<string, string> = {},
@@ -141,7 +161,7 @@ function analyticsUrl(
       params.set(key, String(value));
     }
   }
-  return `${API_BASE ?? ""}/api/analytics/emissions/${path}?${params}`;
+  return `/api/analytics/emissions/${path}?${params}`;
 }
 
 async function analyticsFetch<T>(
@@ -150,7 +170,7 @@ async function analyticsFetch<T>(
   signal?: AbortSignal,
   extra?: Record<string, string>,
 ): Promise<T> {
-  const response = await observedFetch(analyticsUrl(path, query, extra), {
+  const response = await dashboardFetch(analyticsPath(path, query, extra), {
     signal,
     cache: Date.now() < revalidateUntil ? "no-cache" : "default",
   }).catch((error: Error) => {
@@ -281,7 +301,7 @@ export async function exportEmissionHistory(
   format: "csv" | "json",
 ): Promise<void> {
   const response = await observedFetch(
-    analyticsUrl("export", query, { format }),
+    `${API_BASE}${analyticsPath("export", query, { format })}`,
     { cache: "no-store" },
   );
   if (!response.ok) {

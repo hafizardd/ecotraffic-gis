@@ -51,7 +51,10 @@ class CacheVersion:
 
 
 def is_cacheable_path(path: str) -> bool:
-    """Return True for read-only JSON dashboard endpoints."""
+    """Return True for read-only JSON dashboard endpoints.
+
+    `isCacheablePath` in frontend/worker/index.ts mirrors this list.
+    """
     if path == "/api/cameras":
         return True
     if path.startswith("/api/cameras/"):
