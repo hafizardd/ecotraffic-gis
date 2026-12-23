@@ -4,7 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.dialects import postgresql
 
-from app.services.emission_analytics import AnalyticsFilter, fact_query
+from app.analytics.domain import AnalyticsFilter
+from app.analytics.repository import fact_query
 
 
 def test_source_scopes():

@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from app.services.segment_estimate import (
+from app.emissions.domain.display_fact import (
     DisplayFact,
     is_interpolated_of,
     source_mode_of,

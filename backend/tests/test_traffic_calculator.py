@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.traffic_calculator import vkt_by_category, volume_per_hour
+from app.emissions.domain.traffic import vkt_by_category, volume_per_hour
 
 
 def test_interval_counts_are_converted_to_hourly_volume():

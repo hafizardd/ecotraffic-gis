@@ -1,6 +1,6 @@
 import pytest
 
-from cv.emission_factors import (
+from app.emissions.domain.fuel_model import (
     CH4_EMISSION_FACTORS,
     CO2_EMISSION_FACTORS,
     CO_EMISSION_FACTORS,

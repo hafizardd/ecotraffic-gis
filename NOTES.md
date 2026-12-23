@@ -30,7 +30,7 @@ docker compose exec postgres psql -U postgres -d ecotraffic -c "CREATE EXTENSION
 
 ```bash
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.core.seed
+docker compose exec backend python -m app.seed
 ```
 
 5. For live data, start the live profile and let the tracker and segment worker run:
@@ -44,7 +44,7 @@ History starts empty by design. The tracker writes camera aggregates and segment
 To run the segment reconciliation manually after local observations exist:
 
 ```bash
-docker compose exec backend python -c "from app.workers.segment_calculation_worker import recalculate_segment_emissions; recalculate_segment_emissions()"
+docker compose exec backend python -c "from app.emissions.worker import recalculate_segment_emissions; recalculate_segment_emissions()"
 ```
 
 ## Updating after a git pull
@@ -56,7 +56,7 @@ git pull origin <branch>
 docker compose up -d postgres redis backend
 docker compose exec backend alembic heads          # expect one head
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.core.seed
+docker compose exec backend python -m app.seed
 docker compose up --build
 ```
 
@@ -74,7 +74,7 @@ Redis live state uses keys matching `emission:segment:*` and `emission:camera:*`
 
 ## Migrations
 
-1. Change the model in `backend/app/models/*`.
+1. Change the model in `backend/app/<feature>/model.py`.
 2. Generate a migration:
 
 ```bash

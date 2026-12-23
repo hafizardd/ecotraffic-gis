@@ -124,6 +124,13 @@ class Settings(BaseSettings):
         return [c.strip() for c in self.TRACK_CAMS.split(",") if c.strip()]
 
     @property
+    def fact_stale_after_seconds(self) -> int:
+        return max(
+            self.DATA_AGING_THRESHOLD_SECONDS,
+            self.SEGMENT_OBSERVATION_WINDOW_SECONDS * 3,
+        )
+
+    @property
     def is_lite_mode(self) -> bool:
         import os
 

@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.api.routes import cameras
+from app.cameras import handler, service
 
 
 class TrackedStreamTests(unittest.IsolatedAsyncioTestCase):
@@ -13,12 +13,9 @@ class TrackedStreamTests(unittest.IsolatedAsyncioTestCase):
         calls = []
 
         class Redis:
-            def mget(self, keys):
+            async def mget(self, keys):
                 calls.append(keys)
                 return [b"jpeg-content", b"1000.25"]
-
-            def close(self):
-                pass
 
         class DB:
             async def execute(self, *args):
@@ -26,11 +23,8 @@ class TrackedStreamTests(unittest.IsolatedAsyncioTestCase):
                     scalar_one_or_none=lambda: SimpleNamespace(is_active=True)
                 )
 
-        with (
-            patch.object(cameras.redis.Redis, "from_url", return_value=Redis()),
-            patch.object(cameras.time, "time", return_value=1002.25),
-        ):
-            response = await cameras.get_tracked_stream("test-camera", DB())
+        with patch.object(service.time, "time", return_value=1002.25):
+            response = await handler.get_tracked_stream("test-camera", DB(), Redis())
             try:
                 frame = await asyncio.wait_for(anext(response.body_iterator), 1)
             finally:

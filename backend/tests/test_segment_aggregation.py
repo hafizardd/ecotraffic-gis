@@ -2,12 +2,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.services.segment_aggregation import (
+from app.emissions.domain.segment_aggregation import (
     SegmentAggregationError,
     aggregate_segment_observations,
     select_one_camera_per_stream,
 )
-from app.services.segment_observation import SegmentTrafficObservation
+from app.emissions.domain.segment_observation import SegmentTrafficObservation
 
 BASE = datetime(2026, 9, 3, 10, tzinfo=UTC)
 

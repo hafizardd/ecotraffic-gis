@@ -1,4 +1,8 @@
-from app.services.segment_latest_state import SegmentLatestStateStore
+from app.live.repository.segment_state import (
+    load_segment_state,
+    load_segment_states,
+    save_segment_state,
+)
 
 
 class FakeRedis:
@@ -16,8 +20,10 @@ class FakeRedis:
 
 
 def test_segment_latest_state_round_trip_and_listing():
-    store = SegmentLatestStateStore(FakeRedis(), ttl_seconds=60)
-    stored = store.save("SEG-0001", {"total_emission_g_h": 49.05})
+    redis = FakeRedis()
+    stored = save_segment_state(
+        redis, "SEG-0001", {"total_emission_g_h": 49.05}, ttl_seconds=60
+    )
     assert stored["segment_id"] == "SEG-0001"
-    assert store.load("SEG-0001")["total_emission_g_h"] == 49.05
-    assert store.load_all() == {"SEG-0001": stored}
+    assert load_segment_state(redis, "SEG-0001")["total_emission_g_h"] == 49.05
+    assert load_segment_states(redis) == {"SEG-0001": stored}

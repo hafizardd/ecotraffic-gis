@@ -24,14 +24,18 @@ A single-CCTV live traffic and emission monitoring dashboard for **Simpang Balai
 ```text
 backend/
   app/
-    api/routes/          # cameras, emissions, analytics, segment, websocket, Bang Jo
-    core/                # config, database, CCTV registry, seeds
-    models/              # camera, road segment, emission facts and aggregates
-    services/            # emission calculation, analytics, live state, Bang Jo
-    workers/             # embedded tracker and segment calculation worker
-  cv/                    # YOLO detector, ROI, emission factors, tracking helpers
+    core/                # config, database, redis, Celery app, HTTP errors
+    cameras/             # CCTV registry, HLS proxy, snapshots
+    segments/            # road segment and camera mapping
+    emissions/           # calculation rules, facts, reconciliation task
+    analytics/           # charts, history table, exports
+    live/                # current state, WebSocket, browser updates
+    tracking/            # stream capture, YOLO detector, ROI, vehicle counting
+    bangjo/              # chat assistant
+    observability/       # metrics and logging
   data/                  # single road segment GeoJSON and seed data
   migrations/            # Alembic migrations
+  scripts/               # manual camera and detector checks
   tests/
 frontend/
   src/
@@ -44,6 +48,19 @@ docs/
   design-system.md
   mockups/
 ```
+
+Backend features share the same file names, and imports only point down this list. A file that grows too big becomes a folder with the same name. `uv run lint-imports` checks this.
+
+Code is written as functions that take what they need as arguments. State is a frozen dataclass, and a step returns a new one: `(state, input) -> (new state, output)`.
+
+| File | Holds |
+| --- | --- |
+| `handler.py` / `worker.py` | HTTP and WebSocket routes / Celery tasks and the tracker loop |
+| `dependencies.py` | what routes and the tracker are given: database, live store, HTTP client, filters |
+| `service.py` | what the feature does |
+| `repository.py` / `client.py` | our data (Postgres, Redis) / systems we call (CCTV, LLM, YOLO) |
+| `domain.py` | pure rules and calculations: no I/O, clock or settings; those are passed in |
+| `model.py` / `schema.py` | tables / request and response shapes |
 
 ## Quick start (Docker)
 
@@ -62,7 +79,7 @@ Set the database/Redis URLs in `backend/.env` for the Compose network (`postgres
 docker compose up -d postgres redis backend
 docker compose exec postgres psql -U postgres -d ecotraffic -c "CREATE EXTENSION IF NOT EXISTS postgis;"
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.core.seed
+docker compose exec backend python -m app.seed
 ```
 
 3. Run the full live stack (tracker + segment worker + frontend):
@@ -85,7 +102,7 @@ $env:DATABASE_URL_SYNC="postgresql+psycopg2://postgres:password@localhost:5432/e
 $env:REDIS_URL="redis://localhost:6379/0"
 $env:EMBEDDED_TRACKER="true"
 uv run python -m alembic upgrade head
-uv run python -m app.core.seed
+uv run python -m app.seed
 uv run python -m uvicorn app.main:app --port 8000
 ```
 
@@ -116,7 +133,7 @@ CCTV HLS stream
 The segment worker reconciles closed observation windows. Run it with the `segment-worker` Compose service, or invoke it manually during local work:
 
 ```bash
-docker compose exec backend python -c "from app.workers.segment_calculation_worker import recalculate_segment_emissions; recalculate_segment_emissions()"
+docker compose exec backend python -c "from app.emissions.worker import recalculate_segment_emissions; recalculate_segment_emissions()"
 ```
 
 History starts empty on a fresh database by design; the ledger fills as the live tracker produces segment windows. Values flagged as estimated are never presented as measured.

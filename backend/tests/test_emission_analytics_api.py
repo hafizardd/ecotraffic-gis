@@ -19,9 +19,11 @@ from fastapi import FastAPI
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.api.routes.analytics_emissions import analytics_db, router
-from app.models.segment_emission import SegmentEmission
-from cv.proposal_emission_factors import POLLUTANTS, VEHICLE_CATEGORIES
+from app.analytics.dependencies import analytics_db
+from app.analytics.handler import router
+from app.core.errors import add_app_error_handler
+from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
+from app.emissions.model import SegmentEmission
 
 URL = os.getenv("ANALYTICS_TEST_DATABASE_URL")
 pytestmark = [
@@ -109,6 +111,7 @@ async def api():
                 )
             )
     app = FastAPI()
+    add_app_error_handler(app)
     app.include_router(router)
 
     async def session():

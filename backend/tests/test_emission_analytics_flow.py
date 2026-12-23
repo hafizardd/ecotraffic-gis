@@ -3,30 +3,30 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.emission_analytics import (
+from app.analytics.domain import (
     AnalyticsFilter,
     serialize_history,
     vehicle_composition,
 )
-from app.services.segment_emission_pipeline import calculate_segment_emission
-from app.services.segment_latest_state import SegmentLatestStateStore
-from app.services.segment_observation import (
+from app.emissions.domain.reconciliation import (
+    pick_observations,
+    reconciliation_start,
+)
+from app.emissions.domain.segment_emission import calculate_segment_emission
+from app.emissions.domain.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
 )
-from app.workers.segment_calculation_worker import (
-    _pick_observations,
-    _reconciliation_start,
-)
-from cv.proposal_emission_factors import POLLUTANTS
-from cv.track_emission import FlowCounter, FlowObservationWindow
+from app.emissions.domain.tier2_factors import POLLUTANTS
+from app.live.repository.segment_state import save_segment_state
+from app.tracking.domain.flow import FlowState, FlowWindow, add_exits, count_exits
 
 BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
 
 
 def test_reconciliation_advances_across_long_camera_outages():
     next_observation = BASE + timedelta(days=2)
-    start = _reconciliation_start(BASE, BASE, next_observation, 60)
+    start = reconciliation_start(BASE, BASE, next_observation, 60)
     assert start <= next_observation < start + timedelta(seconds=120 * 60)
 
 
@@ -35,23 +35,26 @@ def track(inside=True):
 
 
 def test_flow_never_recounts_a_returning_id_and_prunes_expired_ids():
-    counter = FlowCounter(min_frames=1, exit_frames=2)
-    counter.update([track()])
-    assert counter.update([track(False)])["car"] == 1
-    counter.update([track()])
-    assert counter.update([track(False)])["car"] == 0
-    for _ in range(counter.retention_frames):
-        counter.update([])
-    assert not counter._tracks
+    state = FlowState(min_frames=1, exit_frames=2)
+    state, _ = count_exits(state, [track()])
+    state, exits = count_exits(state, [track(False)])
+    assert exits["car"] == 1
+    state, _ = count_exits(state, [track()])
+    state, exits = count_exits(state, [track(False)])
+    assert exits["car"] == 0
+    for _ in range(state.retention_frames):
+        state, _ = count_exits(state, [])
+    assert not state.tracks
 
 
 def test_flow_window_measures_duration_and_preserves_tracks_across_windows():
-    window = FlowObservationWindow(10, max_gap_seconds=6)
-    assert window.add({}, BASE) is None
-    assert window.add({"car": 2}, BASE + timedelta(seconds=5)) is None
-    counts, duration, observed_at = window.add(
-        {"car": 3}, BASE + timedelta(seconds=10.5)
-    )
+    window = FlowWindow(10, max_gap_seconds=6)
+    window, completed = add_exits(window, {}, BASE)
+    assert completed is None
+    window, completed = add_exits(window, {"car": 2}, BASE + timedelta(seconds=5))
+    assert completed is None
+    window, completed = add_exits(window, {"car": 3}, BASE + timedelta(seconds=10.5))
+    counts, duration, observed_at = completed
     assert counts["car"] == 5
     assert duration == 10.5
     assert observed_at == BASE + timedelta(seconds=10.5)
@@ -59,13 +62,15 @@ def test_flow_window_measures_duration_and_preserves_tracks_across_windows():
 
 
 def test_capture_gaps_are_not_recorded_as_zero_flow():
-    window = FlowObservationWindow(10)
-    window.add({}, BASE)
-    window.add({"car": 5}, BASE + timedelta(seconds=3))
-    assert window.add({}, BASE + timedelta(seconds=60)) is None
+    window = FlowWindow(10)
+    window, _ = add_exits(window, {}, BASE)
+    window, _ = add_exits(window, {"car": 5}, BASE + timedelta(seconds=3))
+    window, completed = add_exits(window, {}, BASE + timedelta(seconds=60))
+    assert completed is None
     assert window.counts["car"] == 0
-    window.add({}, BASE + timedelta(seconds=65))
-    assert window.add({}, BASE + timedelta(seconds=70))[0]["car"] == 0
+    window, _ = add_exits(window, {}, BASE + timedelta(seconds=65))
+    _, completed = add_exits(window, {}, BASE + timedelta(seconds=70))
+    assert completed[0]["car"] == 0
 
 
 def test_multiple_intervals_and_durations_do_not_sum_hourly_rates():
@@ -123,7 +128,7 @@ def test_flow_is_preferred_over_many_occupancy_records():
             vehicle_count_semantics=semantics,
         )
 
-    chosen, note = _pick_observations(
+    chosen, note = pick_observations(
         [record("snapshot_occupancy")] * 100 + [record("interval_count")], "seg"
     )
     assert len(chosen) == 1
@@ -170,7 +175,9 @@ def test_history_record_is_curated_with_server_side_totals():
         "category_pollutant_breakdown_g_h": {},
         "ahp_metadata": {"observed_at": BASE.isoformat()},
     }
-    record = serialize_history(row, now=BASE + timedelta(minutes=2))
+    record = serialize_history(
+        row, now=BASE + timedelta(minutes=2), stale_after_seconds=180
+    )
     assert (
         record["total_emissions_kg_h"] == 16
     )  # 8 pollutants x 2000 g/h -> 2 kg/h each
@@ -204,7 +211,7 @@ def test_late_processed_old_observation_cannot_replace_newer_redis_state():
         def setex(self, key, ttl, value):
             self.values[key] = value
 
-    store = SegmentLatestStateStore(Redis())
+    redis = Redis()
     newer = {
         "observed_at": (BASE + timedelta(seconds=20)).isoformat(),
         "processed_at": (BASE + timedelta(seconds=21)).isoformat(),
@@ -213,5 +220,6 @@ def test_late_processed_old_observation_cannot_replace_newer_redis_state():
         "observed_at": BASE.isoformat(),
         "processed_at": (BASE + timedelta(seconds=40)).isoformat(),
     }
-    store.save("seg", newer)
-    assert store.save("seg", older)["observed_at"] == newer["observed_at"]
+    save_segment_state(redis, "seg", newer, ttl_seconds=3600)
+    saved = save_segment_state(redis, "seg", older, ttl_seconds=3600)
+    assert saved["observed_at"] == newer["observed_at"]

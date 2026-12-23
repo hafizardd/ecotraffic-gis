@@ -1,4 +1,4 @@
-from cv.detector import resolve_model_path
+from app.tracking.client.detector import resolve_model_path
 
 
 def test_missing_weight_path_falls_back_to_best30(tmp_path):

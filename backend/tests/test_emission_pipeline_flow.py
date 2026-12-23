@@ -1,11 +1,12 @@
 from datetime import UTC, datetime, timedelta
 
-from app.services.emission_aggregation import (
+from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
-    EmissionWindowAggregator,
+    EmissionWindows,
+    observe,
 )
-from app.services.historical_emission_store import HistoricalEmissionStore
-from app.services.latest_emission_state import LatestEmissionStateStore
+from app.emissions.repository import aggregate_row
+from app.live.repository.camera_state import save_camera_state
 
 
 class _Redis:
@@ -35,13 +36,14 @@ def _observation(captured_at: datetime, *, car: int) -> EmissionObservation:
 
 def test_aggregate_pipeline_produces_latest_and_historical_window_records():
     start = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
-    aggregator = EmissionWindowAggregator(window_seconds=60)
-    aggregator.add(_observation(start, car=4))
-    update = aggregator.add(_observation(start + timedelta(seconds=60), car=8))
+    windows = EmissionWindows(window_seconds=60)
+    windows, _ = observe(windows, _observation(start, car=4))
+    _, update = observe(windows, _observation(start + timedelta(seconds=60), car=8))
 
-    latest_store = LatestEmissionStateStore(_Redis(), ttl_seconds=3600)
-    latest = latest_store.save(update.current)
-    historical = HistoricalEmissionStore.row_for(update.completed[0])
+    latest = save_camera_state(
+        _Redis(), update.current, ttl_seconds=3600, now=datetime.now(UTC)
+    )
+    historical = aggregate_row(update.completed[0])
 
     assert latest["camera_id"] == "camera-1"
     assert str(historical["camera_id"]) == "12345678-1234-5678-1234-567812345678"

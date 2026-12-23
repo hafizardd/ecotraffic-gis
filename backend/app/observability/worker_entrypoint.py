@@ -14,7 +14,7 @@ if __name__ == "__main__":
         [
             "celery",
             "-A",
-            "app.workers.celery_app",
+            "app.core.celery_app",
             "worker",
             "-Q",
             "inference",

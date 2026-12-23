@@ -7,11 +7,15 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from app.api.routes import analytics_emissions
-from app.workers import segment_calculation_worker as worker
+from app.analytics.handler import router
+from app.core.database import get_db
+from app.core.errors import add_app_error_handler
+from app.emissions import repository
+from app.emissions.service import reconciliation
+from app.live.repository.memory import InMemoryLiveHub
 
 
-def test_database_outage_returns_503(monkeypatch):
+def test_database_outage_returns_503():
     class Unavailable:
         async def execute(self, statement):
             raise OperationalError("SELECT", {}, Exception("database unavailable"))
@@ -19,9 +23,10 @@ def test_database_outage_returns_503(monkeypatch):
     async def unavailable_db():
         yield Unavailable()
 
-    monkeypatch.setattr(analytics_emissions, "get_db", unavailable_db)
     app = FastAPI()
-    app.include_router(analytics_emissions.router)
+    add_app_error_handler(app)
+    app.dependency_overrides[get_db] = unavailable_db
+    app.include_router(router)
     response = TestClient(app).get("/api/analytics/emissions/trend")
     assert response.status_code == 503
     assert response.json()["detail"] == "Emission analytics database unavailable"
@@ -35,21 +40,20 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
         "processed_at": "2026-09-10T00:00:01Z",
         "emissions_kg_h": rates,
     }
-    monkeypatch.setattr(worker, "serialize_model", lambda *_: dict(payload))
+    monkeypatch.setattr(reconciliation, "serialize_model", lambda *_: dict(payload))
     published = []
-    monkeypatch.setattr(
-        worker,
-        "redis_client",
-        SimpleNamespace(publish=lambda *args: published.append(args)),
+    redis = SimpleNamespace(
+        get=lambda key: None,
+        setex=lambda *args: None,
+        publish=lambda *args: published.append(args),
     )
-    store = SimpleNamespace(save=lambda segment, state: state)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
         calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
     segment = SimpleNamespace(road_segment_id="A", spatial_metadata={})
-    worker._publish(segment, emission, store)
+    reconciliation._publish(redis, segment, emission)
     import json
 
     channel, encoded = published[0]
@@ -61,33 +65,31 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     def fail(*args):
         raise ConnectionError("redis down")
 
-    monkeypatch.setattr(worker, "redis_client", SimpleNamespace(publish=fail))
+    redis.publish = fail
     # Publishing failure is contained after the durable fact has been committed.
-    worker._publish(segment, emission, store)
+    reconciliation._publish(redis, segment, emission)
 
 
 def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
     """Embedded-tracker deployments (no Redis) still push segment updates to browsers."""
     import json
 
-    from app.services import live_hub as hub_module
-
     payload = {
         "segment_id": "A",
         "observed_at": "2026-09-10T00:00:00Z",
         "processed_at": "2026-09-10T00:00:01Z",
     }
-    monkeypatch.setattr(worker, "serialize_model", lambda *_: dict(payload))
-    monkeypatch.setattr(worker, "redis_client", None)
+    monkeypatch.setattr(reconciliation, "serialize_model", lambda *_: dict(payload))
     sent = []
-    monkeypatch.setattr(hub_module.live_hub, "publish", sent.append)
+    hub = InMemoryLiveHub()
+    monkeypatch.setattr(hub, "publish", sent.append)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
         calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
-    worker._publish(
-        SimpleNamespace(road_segment_id="A", spatial_metadata={}), emission, None
+    reconciliation._publish(
+        hub, SimpleNamespace(road_segment_id="A", spatial_metadata={}), emission
     )
     message = json.loads(sent[0])
     assert message["type"] == "segment_update"
@@ -97,12 +99,12 @@ def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
 def test_reconciliation_skips_while_another_run_holds_the_lock(monkeypatch):
     """Tracker-inline and Celery-beat runs never write the same windows concurrently."""
 
-    def must_not_run():
+    def must_not_run(*_):
         raise AssertionError("reconciliation ran while locked")
 
-    monkeypatch.setattr(worker, "_reconcile_segment_emissions", must_not_run)
-    assert worker._local_lock.acquire(blocking=False)
+    monkeypatch.setattr(reconciliation, "_reconcile", must_not_run)
+    assert repository._local_lock.acquire(blocking=False)
     try:
-        assert worker.reconcile_segment_emissions()["reasons"] == {"locked": 1}
+        assert reconciliation.reconcile(None, None)["reasons"] == {"locked": 1}
     finally:
-        worker._local_lock.release()
+        repository._local_lock.release()

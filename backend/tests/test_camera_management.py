@@ -2,7 +2,8 @@ import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-from app.services import camera_management
+from app.cameras.domain import CameraSource
+from app.cameras.repository import get_active_source
 
 
 class _FakeResult:
@@ -26,18 +27,17 @@ class _FakeSession:
         return _FakeResult(self.camera)
 
 
-def _install_fake_database(monkeypatch, camera):
+def _fake_db(camera):
     session = _FakeSession(camera)
 
     @contextmanager
     def fake_get_sync_db():
         yield session
 
-    monkeypatch.setattr(camera_management, "get_sync_db", fake_get_sync_db)
-    return session
+    return fake_get_sync_db, session
 
 
-def test_get_active_camera_source_returns_detached_processing_data(monkeypatch):
+def test_get_active_camera_source_returns_detached_processing_data():
     database_id = uuid.uuid4()
     record = SimpleNamespace(
         id=database_id,
@@ -46,12 +46,12 @@ def test_get_active_camera_source_returns_detached_processing_data(monkeypatch):
         referer="https://example.test/",
         is_active=True,
     )
-    session = _install_fake_database(monkeypatch, record)
+    open_db, session = _fake_db(record)
 
-    source = camera_management.get_active_camera_source("camera-12")
+    source = get_active_source(open_db, "camera-12")
 
     assert session.executed is True
-    assert source == camera_management.CameraSource(
+    assert source == CameraSource(
         id=database_id,
         camera_id="camera-12",
         stream_url="https://example.test/camera-12/playlist.m3u8",
@@ -59,7 +59,7 @@ def test_get_active_camera_source_returns_detached_processing_data(monkeypatch):
     )
 
 
-def test_get_active_camera_source_rejects_inactive_camera(monkeypatch):
+def test_get_active_camera_source_rejects_inactive_camera():
     record = SimpleNamespace(
         id=uuid.uuid4(),
         camera_id="camera-12",
@@ -67,12 +67,12 @@ def test_get_active_camera_source_rejects_inactive_camera(monkeypatch):
         referer=None,
         is_active=False,
     )
-    _install_fake_database(monkeypatch, record)
+    open_db, _ = _fake_db(record)
 
-    assert camera_management.get_active_camera_source("camera-12") is None
+    assert get_active_source(open_db, "camera-12") is None
 
 
-def test_get_active_camera_source_returns_none_when_missing(monkeypatch):
-    _install_fake_database(monkeypatch, None)
+def test_get_active_camera_source_returns_none_when_missing():
+    open_db, _ = _fake_db(None)
 
-    assert camera_management.get_active_camera_source("missing") is None
+    assert get_active_source(open_db, "missing") is None

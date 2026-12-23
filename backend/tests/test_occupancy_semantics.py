@@ -3,20 +3,20 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from app.services.segment_emission_pipeline import calculate_segment_emission
-from app.services.segment_observation import (
+from app.emissions.domain.segment_emission import calculate_segment_emission
+from app.emissions.domain.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
 )
-from cv.detector import VehicleDetector
+from app.tracking.client.detector import Detector, count_vehicles, load_detector
 
 
 class _FakeModel:
     names = {0: "car", 1: "motorcycle", 2: "bus", 3: "truck"}
 
 
-def _fake_detector() -> VehicleDetector:
-    return VehicleDetector(model_factory=lambda path: _FakeModel())
+def _fake_detector() -> Detector:
+    return load_detector(model_factory=lambda path: _FakeModel())
 
 
 def _box(cls_id: int, xyxy, conf: float = 0.9):
@@ -25,28 +25,22 @@ def _box(cls_id: int, xyxy, conf: float = 0.9):
     )
 
 
-def test_parse_result_for_camera_uses_whole_frame_without_roi():
+def test_count_vehicles_uses_whole_frame_without_roi():
     detector = _fake_detector()
     frame = np.zeros((100, 100, 3), dtype=np.uint8)
     result = SimpleNamespace(boxes=[_box(0, [80, 0, 100, 10])])
 
-    assert detector.parse_result_for_camera(frame, result, None)["car"] == 1
+    assert count_vehicles(detector, frame, result, None)["car"] == 1
 
 
-def test_parse_result_for_camera_filters_outside_roi():
+def test_count_vehicles_filters_outside_roi():
     detector = _fake_detector()
     frame = np.zeros((100, 100, 3), dtype=np.uint8)
     outside = SimpleNamespace(boxes=[_box(0, [80, 0, 100, 10])])
     inside = SimpleNamespace(boxes=[_box(0, [40, 80, 60, 100])])
 
-    assert (
-        detector.parse_result_for_camera(frame, outside, "atcs_balaikota_timur")["car"]
-        == 0
-    )
-    assert (
-        detector.parse_result_for_camera(frame, inside, "atcs_balaikota_timur")["car"]
-        == 1
-    )
+    assert count_vehicles(detector, frame, outside, "atcs_balaikota_timur")["car"] == 0
+    assert count_vehicles(detector, frame, inside, "atcs_balaikota_timur")["car"] == 1
 
 
 def test_snapshot_occupancy_is_estimated_as_hourly_volume():

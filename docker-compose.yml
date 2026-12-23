@@ -61,7 +61,7 @@ services:
     profiles: ["live-cv"]
     build: ./backend
     restart: unless-stopped
-    command: celery -A app.workers.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    command: celery -A app.core.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
     env_file: ./backend/.env
     depends_on:
       redis:
@@ -76,7 +76,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile.worker
     restart: unless-stopped
-    command: python -m app.workers.tracking_worker
+    command: python -m app.tracking.worker
     env_file: ./backend/.env
     environment:
       - OMP_NUM_THREADS=1
@@ -96,7 +96,7 @@ services:
     profiles: ["live-cv"]
     build: ./backend
     restart: unless-stopped
-    command: celery -A app.workers.celery_app worker -Q inference --loglevel=info --concurrency=1
+    command: celery -A app.core.celery_app worker -Q inference --loglevel=info --concurrency=1
     env_file: ./backend/.env
     depends_on:
       postgres:

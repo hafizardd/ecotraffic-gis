@@ -1,0 +1,85 @@
+"""Segment emission analytics and exports with one shared filter contract."""
+
+from typing import Literal
+
+from fastapi import APIRouter, Query
+from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
+
+from app.analytics import service
+from app.analytics.dependencies import (
+    AnalyticsDb,
+    FiltersDep,
+    HistoryFiltersDep,
+)
+from app.live.dependencies import LiveStoreDep
+
+router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"])
+
+
+@router.get("/latest")
+async def latest(db: AnalyticsDb, filters: FiltersDep):
+    return await service.latest(db, filters)
+
+
+@router.get("/trend")
+async def trend(db: AnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)):
+    return await service.trend(db, filters, bucket)
+
+
+@router.get("/composition")
+async def composition(db: AnalyticsDb, filters: FiltersDep):
+    return await service.composition(db, filters)
+
+
+@router.get("/vehicles")
+async def vehicles(
+    db: AnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
+):
+    return await service.vehicles(db, filters, bucket)
+
+
+@router.get("/history")
+async def history(
+    db: AnalyticsDb,
+    filters: HistoryFiltersDep,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=200),
+    sort: str = Query("period_start"),
+    order: Literal["asc", "desc"] = "desc",
+):
+    return await service.history(db, filters, page, page_size, sort, order)
+
+
+@router.delete("/history")
+async def delete_history(
+    db: AnalyticsDb,
+    live: LiveStoreDep,
+    filters: HistoryFiltersDep,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=200),
+    sort: str = Query("period_start"),
+    order: Literal["asc", "desc"] = "desc",
+    scope: Literal["beyond", "page"] = "beyond",
+    dry_run: bool = False,
+):
+    return await service.delete_history(
+        db, live, filters, page, page_size, sort, order, scope, dry_run
+    )
+
+
+@router.get("/export")
+async def export(
+    db: AnalyticsDb,
+    filters: HistoryFiltersDep,
+    format: Literal["csv", "json"] = "csv",
+):
+    output = await service.export(db, filters, format)
+    return StreamingResponse(
+        iter(lambda: output.read(64 * 1024), ""),
+        media_type="text/csv" if format == "csv" else "application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="emission-history.{format}"'
+        },
+        background=BackgroundTask(output.close),
+    )

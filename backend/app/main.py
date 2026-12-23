@@ -7,24 +7,22 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import (
-    analytics_emissions,
-    bangjo,
-    cameras,
-    emissions,
-    segment_emissions,
-)
-from app.api.routes.websocket import (
-    manager,
-    redis_subscriber,
-)
-from app.api.routes.websocket import router as websocket_router
+from app.analytics.handler import router as analytics_router
+from app.bangjo.handler import router as bangjo_router
+from app.cameras.handler import router as cameras_router
 from app.core.config import settings
+from app.core.errors import add_app_error_handler
+from app.core.redis import close_redis
+from app.emissions.handler import router as emissions_router
+from app.live.handler import manager
+from app.live.handler import router as live_router
+from app.live.repository.memory import live_hub
+from app.live.worker import relay_emissions
 from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware
 from app.observability.logging import configure_logging
 from app.observability.metrics import start_exporter
-from app.services.live_hub import live_hub
+from app.segments.handler import router as segments_router
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -37,7 +35,7 @@ async def lifespan(app: FastAPI):
 
     subscriber_task: asyncio.Task | None = None
     if not settings.is_lite_mode and settings.REDIS_URL:
-        subscriber_task = asyncio.create_task(redis_subscriber())
+        subscriber_task = asyncio.create_task(relay_emissions(manager.broadcast))
     else:
         logger.info(
             "Redis subscriber disabled (using in-memory live hub or lite mode)."
@@ -45,7 +43,7 @@ async def lifespan(app: FastAPI):
 
     tracker_stop: threading.Event | None = None
     if settings.should_run_embedded_tracker and settings.track_cams_list:
-        from app.workers.tracking_worker import run_camera_loop
+        from app.tracking.worker import run_camera_loop
 
         tracker_stop = threading.Event()
         for cam_id in settings.track_cams_list:
@@ -72,6 +70,7 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
         live_hub.unbind_broadcaster()
+        await close_redis()
 
 
 app = FastAPI(
@@ -83,6 +82,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+add_app_error_handler(app)
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -94,12 +94,12 @@ app.add_middleware(
 )
 
 app.include_router(telemetry_router)
-app.include_router(cameras.router)
-app.include_router(emissions.router)
-app.include_router(analytics_emissions.router)
-app.include_router(segment_emissions.router)
-app.include_router(bangjo.router)
-app.include_router(websocket_router)
+app.include_router(cameras_router)
+app.include_router(emissions_router)
+app.include_router(analytics_router)
+app.include_router(segments_router)
+app.include_router(bangjo_router)
+app.include_router(live_router)
 
 
 @app.exception_handler(Exception)
