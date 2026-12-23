@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Bot, Moon, PanelLeft, Sun } from "lucide-react";
 import BrandLogo from "@/components/ui/BrandLogo";
 import { useLanguage } from "@/context/LanguageContext";
@@ -8,19 +9,14 @@ import { LOCATION_LINE } from "@/constants/location";
 import { requestBangJoOpen } from "@/utils/selectionStore";
 import ConnectionStatus from "./ConnectionStatus";
 import MobileNav from "./MobileNav";
-import type { ActiveView } from "./navigation";
 
 const CELL =
   "flex shrink-0 items-center justify-center border-l font-heading text-sm font-medium transition-colors duration-150 -outline-offset-2!";
 
 export default function TopHeader({
-  activeView,
-  onViewChange,
   sidebarOpen,
   onSidebarToggle,
 }: {
-  activeView: ActiveView;
-  onViewChange: (view: ActiveView) => void;
   sidebarOpen: boolean;
   onSidebarToggle: () => void;
 }) {
@@ -33,7 +29,7 @@ export default function TopHeader({
   return (
     <header className="shrink-0 border-b pt-safe">
       <div className="flex h-12 items-stretch">
-        <MobileNav activeView={activeView} onViewChange={onViewChange} />
+        <MobileNav />
         <button
           type="button"
           className="hidden w-12 shrink-0 place-items-center border-r transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:grid"
@@ -45,10 +41,13 @@ export default function TopHeader({
         >
           <PanelLeft className="size-4" aria-hidden="true" />
         </button>
-        <div className="flex min-w-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap lg:w-48 lg:shrink-0 lg:border-r lg:px-4">
+        <Link
+          href="/"
+          className="flex min-w-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:w-48 lg:shrink-0 lg:border-r lg:px-4"
+        >
           <BrandLogo size={24} />
           <span className="truncate">EcoTraffic GIS</span>
-        </div>
+        </Link>
         <div className="hidden min-w-0 flex-1 items-center gap-6 px-5 md:flex">
           <span className="truncate text-sm">{LOCATION_LINE}</span>
           <ConnectionStatus className="min-w-0" />

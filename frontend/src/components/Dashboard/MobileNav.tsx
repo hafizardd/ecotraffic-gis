@@ -11,15 +11,8 @@ import {
 } from "@/components/ui/drawer";
 import { useLanguage } from "@/context/LanguageContext";
 import NavList from "./NavList";
-import type { ActiveView } from "./navigation";
 
-export default function MobileNav({
-  activeView,
-  onViewChange,
-}: {
-  activeView: ActiveView;
-  onViewChange: (view: ActiveView) => void;
-}) {
+export default function MobileNav() {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   return (
@@ -44,13 +37,7 @@ export default function MobileNav({
             <X className="size-5" aria-hidden="true" />
           </DrawerClose>
         </div>
-        <NavList
-          activeView={activeView}
-          onViewChange={(view) => {
-            setOpen(false);
-            onViewChange(view);
-          }}
-        />
+        <NavList onNavigate={() => setOpen(false)} />
       </DrawerContent>
     </Drawer>
   );

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Onest, Space_Mono } from "next/font/google";
 import "./globals.css";
 import BrowserTelemetry from "@/components/BrowserTelemetry";
+import DashboardShell from "@/components/Dashboard/DashboardShell";
+import { EmissionsProvider } from "@/context/EmissionsContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { QueryProvider } from "@/context/QueryProvider";
 import { ThemeProvider } from "@/context/ThemeContext";
@@ -15,7 +17,10 @@ const spaceMono = Space_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EcoTraffic GIS",
+  title: {
+    default: "EcoTraffic GIS",
+    template: "%s · EcoTraffic GIS",
+  },
   description:
     "AI-Based Decision Support System for Sustainable Public Transport Development via Transport Emission Analysis in Yogyakarta City",
 };
@@ -51,7 +56,9 @@ export default function RootLayout({
           <ThemeProvider>
             <LanguageProvider>
               <BrowserTelemetry />
-              {children}
+              <EmissionsProvider>
+                <DashboardShell>{children}</DashboardShell>
+              </EmissionsProvider>
             </LanguageProvider>
           </ThemeProvider>
         </QueryProvider>

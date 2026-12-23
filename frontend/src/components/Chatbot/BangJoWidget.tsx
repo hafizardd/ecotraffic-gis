@@ -1,31 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Drawer } from "@/components/ui/drawer";
-import useBangJoChat from "@/hooks/useBangJoChat";
+import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   subscribeBangJoOpen,
   subscribeBangJoQuestion,
 } from "@/utils/selectionStore";
-import BangJoPanel from "./BangJoPanel";
+
+const BangJoDrawer = dynamic(() => import("./BangJoDrawer"), { ssr: false });
 
 export default function BangJoWidget() {
+  const [activated, setActivated] = useState(false);
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
-  const [mobile, setMobile] = useState(false);
-  const { messages, isTyping, sendMessage, clearChat } = useBangJoChat();
-
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setMobile(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
 
   useEffect(
     () =>
       subscribeBangJoOpen(() => {
+        setActivated(true);
         setOpen(true);
         setMinimized(false);
       }),
@@ -35,36 +28,41 @@ export default function BangJoWidget() {
   useEffect(
     () =>
       subscribeBangJoQuestion((question) => {
+        setActivated(true);
         setOpen(true);
         setMinimized(false);
-        sendMessage(question);
+        setPendingQuestion(question);
       }),
-    [sendMessage],
+    [],
   );
 
-  const blocking = mobile && !minimized;
+  const handleOpenChange = useCallback((next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setMinimized(false);
+    }
+  }, []);
+
+  const handleMinimize = useCallback(() => {
+    setMinimized((value) => !value);
+  }, []);
+
+  const handleQuestionHandled = useCallback(() => {
+    setPendingQuestion(null);
+  }, []);
+
+  if (!activated) {
+    return null;
+  }
+
   return (
-    <Drawer
-      swipeDirection="right"
+    <BangJoDrawer
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setMinimized(false);
-        }
-      }}
-      modal={blocking}
-      closeOnOutsidePress={blocking}
-    >
-      <BangJoPanel
-        messages={messages}
-        isTyping={isTyping}
-        minimized={minimized}
-        mobile={mobile}
-        onSend={sendMessage}
-        onClear={clearChat}
-        onMinimize={() => setMinimized((value) => !value)}
-      />
-    </Drawer>
+      minimized={minimized}
+      pendingQuestion={pendingQuestion}
+      onOpenChange={handleOpenChange}
+      onMinimize={handleMinimize}
+      onQuestionHandled={handleQuestionHandled}
+    />
   );
 }

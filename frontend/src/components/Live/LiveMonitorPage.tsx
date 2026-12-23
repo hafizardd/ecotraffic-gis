@@ -8,6 +8,7 @@ import EmissionStats from "@/components/Panel/EmissionStats";
 import EmissionChart from "@/components/Panel/EmissionChart";
 import { finiteNumber } from "@/components/Panel/emissionReading";
 import PageHeader from "@/components/Dashboard/PageHeader";
+import { Panel } from "@/components/ui/panel";
 import useCameras from "@/hooks/useCameras";
 import useNow from "@/hooks/useNow";
 import { useEmissionsContext } from "@/context/EmissionsContext";
@@ -16,8 +17,23 @@ import { fetchLatestSegmentEmissions } from "@/services/api";
 import { formatLocalizedNumber } from "@/i18n/format";
 import type { RealtimeSegmentEmission } from "@/types";
 
+function MapLoading() {
+  const { t } = useLanguage();
+  return (
+    <Panel title={t("map.title")} className="order-last flex-1 @5xl:order-none">
+      <div
+        role="status"
+        className="grid min-h-60 flex-1 place-content-center rounded-xl border bg-surface p-6 text-center text-caption text-muted-foreground"
+      >
+        {t("map.loading")}
+      </div>
+    </Panel>
+  );
+}
+
 const LocationMap = dynamic(() => import("@/components/Map/LocationMap"), {
   ssr: false,
+  loading: MapLoading,
 });
 
 // Matches the backend's DATA_AGING_THRESHOLD_SECONDS.

@@ -1,40 +1,34 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { EmissionAnalyticsProvider } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { Toaster } from "@/components/ui/toast";
 import BangJoWidget from "@/components/Chatbot/BangJoWidget";
-import LiveMonitorPage from "@/components/Live/LiveMonitorPage";
-import EmisiTrenPage from "@/components/Pages/EmisiTrenPage";
-import KendaraanPage from "@/components/Pages/KendaraanPage";
-import RiwayatPage from "@/components/Pages/RiwayatPage";
+import { findNavItem } from "./navigation";
 import Sidebar from "./Sidebar";
 import TopHeader from "./TopHeader";
-import type { ActiveView } from "./navigation";
 
-const PAGES = {
-  live: LiveMonitorPage,
-  emisi: EmisiTrenPage,
-  kendaraan: KendaraanPage,
-  riwayat: RiwayatPage,
-};
-
-export default function DashboardShell() {
+export default function DashboardShell({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
+  const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeView, setActiveView] = useState<ActiveView>("live");
   const mainRef = useRef<HTMLElement>(null);
-  const title = t(`nav.${activeView}`);
-  const Page = PAGES[activeView];
+  const previousPathRef = useRef(pathname);
+  const title = t(findNavItem(pathname).labelKey);
 
-  const changeView = useCallback((view: ActiveView) => {
-    setActiveView(view);
-    window.requestAnimationFrame(() => {
+  useEffect(() => {
+    if (previousPathRef.current === pathname) {
+      return;
+    }
+    previousPathRef.current = pathname;
+    const frame = window.requestAnimationFrame(() => {
       mainRef.current?.scrollTo({ top: 0 });
       mainRef.current?.focus();
     });
-  }, []);
+    return () => window.cancelAnimationFrame(frame);
+  }, [pathname]);
 
   return (
     <EmissionAnalyticsProvider>
@@ -46,8 +40,6 @@ export default function DashboardShell() {
           {t("a11y.skip")}
         </a>
         <TopHeader
-          activeView={activeView}
-          onViewChange={changeView}
           sidebarOpen={sidebarOpen}
           onSidebarToggle={() => setSidebarOpen((value) => !value)}
         />
@@ -55,11 +47,7 @@ export default function DashboardShell() {
           {t("a11y.viewChanged", { view: title })}
         </span>
         <div className="relative flex min-h-0 flex-1 overflow-clip">
-          <Sidebar
-            open={sidebarOpen}
-            activeView={activeView}
-            onViewChange={changeView}
-          />
+          <Sidebar open={sidebarOpen} />
           {/* The left edge travels while the right edge stays anchored. */}
           <div
             data-sidebar-open={sidebarOpen}
@@ -72,7 +60,7 @@ export default function DashboardShell() {
               aria-label={title}
               className="@container min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none"
             >
-              <Page />
+              {children}
             </main>
             <BangJoWidget />
           </div>

@@ -84,7 +84,7 @@ test("only the backend's cacheable paths are cached", () => {
 
 test("other routes and methods fall through to the static assets", async () => {
   const requests = [
-    ["/riwayat"],
+    ["/history"],
     ["/api/analytics/emissions/export"],
     ["/api/analytics/emissions/history", { method: "DELETE" }],
   ];
