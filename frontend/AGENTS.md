@@ -10,5 +10,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## UI
 
-- Read `../docs/design-system.md` before changing a screen.
+- Read `../docs/design-system.md` before changing a screen. It records past decisions, it does not outrank new ones: when a better choice conflicts with it, propose it and update the doc.
 - Components are shadcn on the UI SDK base (`components.json`). UI SDK is a beta: keep both packages pinned to one exact version, and read `node_modules/@ui-sdk/react/docs/llms.txt` before using a part.

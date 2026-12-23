@@ -28,7 +28,6 @@ export default function VehicleCount({
   return (
     <Panel
       title={t("live.veh.title")}
-      description={t("live.veh.note")}
       aside={observed && `${observed} WIB`}
       aria-busy={!emission && !unavailable}
     >

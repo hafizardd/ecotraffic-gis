@@ -29,7 +29,7 @@ Copy rules:
 
 Data semantics that must stay visible:
 
-- Live vehicle tiles are **vehicles counted in the latest image**, not hourly volume. The UI must say so.
+- Live vehicle tiles are **vehicles counted in the latest image**, not hourly volume. The panel shows the time of that image.
 - Flow, composition, and VKT are **hourly aggregates** from periodic camera counts.
 - VKT = flow × segment length (0.3494 km), shown as `km/jam` (rate), not a distance total.
 - Emission values are **mass rates**: `g/min` and `kg/jam` for each pollutant. CO₂ is the headline, but all eight are present.
@@ -163,7 +163,7 @@ Rules:
 - Exports and destructive actions are disabled while the history source is unavailable.
 - The empty/error states must not silently fall back to another camera or segment.
 - Error panels offer a retry. An empty history offers a longer period.
-- The strip under the feed claims "now", so a reading older than 90 seconds shows as a dash there. The panels beside it keep the reading and print its time.
+- The strip under the feed claims "now", so latency from a reading older than 90 seconds shows as a dash. The panels beside it keep the reading and print its time.
 - The header says `Langsung` only while messages keep arriving. After 30 seconds without one it says `Tertunda`.
 - A trace amount that would round to zero prints as `<0,01`. Zero is reserved for a true zero.
 
@@ -174,7 +174,7 @@ Rules:
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
 - **Sidebar (240px).** It never moves. The content panel slides over it with its right edge anchored, so the labels are wiped away rather than squeezed. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
-- **Live Monitor.** Feed, four live figures and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
+- **Live Monitor.** Feed, flow with latency beside it, and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
 - **Emisi & Tren.** Latest reading with CO₂ leading, the trend with presets and series toggles, mass composition, CO₂ peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
 - **Riwayat.** Period, export and delete in the toolbar, then the table edge to edge.

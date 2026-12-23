@@ -46,8 +46,6 @@ export const common = {
       "Gambar terakhir dipertahankan. Mencoba tersambung kembali otomatis.",
     "stream.unavailableMeta": "Daftar kamera tidak dapat dimuat.",
     "metric.flow": "Arus",
-    "metric.co2": "CO₂",
-    "metric.vehicles": "Kendaraan di layar",
     "metric.latency": "Latensi",
     "metric.cycle": "Siklus",
     "metrics.aria": "Ringkasan data langsung",
@@ -64,7 +62,6 @@ export const common = {
     "map.empty": "Lokasi belum tersedia",
     "map.emptyMeta": "Kamera belum mengirim data lokasi.",
     "live.veh.title": "Kendaraan terdeteksi",
-    "live.veh.note": "Hitungan pada gambar terakhir, bukan volume per jam",
     "live.veh.emptyTitle": "Belum ada hitungan kendaraan",
     "live.veh.emptyMeta":
       "Hitungan akan muncul setelah kamera mengirim pembacaan.",
@@ -137,8 +134,6 @@ export const common = {
     "stream.offlineMeta": "Last image retained. Reconnecting automatically.",
     "stream.unavailableMeta": "The camera list could not be loaded.",
     "metric.flow": "Flow",
-    "metric.co2": "CO₂",
-    "metric.vehicles": "Vehicles on screen",
     "metric.latency": "Latency",
     "metric.cycle": "Cycle",
     "metrics.aria": "Live data summary",
@@ -155,7 +150,6 @@ export const common = {
     "map.empty": "Location not available yet",
     "map.emptyMeta": "The camera has not reported its location yet.",
     "live.veh.title": "Detected vehicles",
-    "live.veh.note": "Count in the latest image, not hourly volume",
     "live.veh.emptyTitle": "No vehicle counts yet",
     "live.veh.emptyMeta":
       "Counts will appear after the camera sends a reading.",

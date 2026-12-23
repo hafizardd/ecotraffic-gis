@@ -162,7 +162,7 @@ History starts empty on a fresh database by design; the ledger fills as the live
 
 ## Frontend
 
-- **Live Monitor:** annotated feed, four live metrics, vehicle counts, current emission snapshot and rolling CO₂ chart, plus a compact MapLibre location card.
+- **Live Monitor:** annotated feed, flow and latency, vehicle counts, current emission snapshot and rolling CO₂ chart, plus a compact MapLibre location card.
 - **Emisi & Tren:** eight pollutant cards, multi-pollutant trend with presets, mass composition and peak window.
 - **Kendaraan:** total flow/VKT, per-class flow/VKT, share and flow over time.
 - **Riwayat:** single-camera ledger with period filters, time sorting, pagination, CSV export and bulk delete.

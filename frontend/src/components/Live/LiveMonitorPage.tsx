@@ -6,23 +6,14 @@ import VideoFeed from "@/components/Panel/VideoFeed";
 import VehicleCount from "@/components/Panel/VehicleCount";
 import EmissionStats from "@/components/Panel/EmissionStats";
 import EmissionChart from "@/components/Panel/EmissionChart";
-import {
-  emissionReading,
-  finiteNumber,
-  vehicleCounts,
-} from "@/components/Panel/emissionReading";
+import { finiteNumber } from "@/components/Panel/emissionReading";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import useCameras from "@/hooks/useCameras";
 import useNow from "@/hooks/useNow";
 import { useEmissionsContext } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchLatestSegmentEmissions } from "@/services/api";
-import {
-  EMPTY_VALUE,
-  formatG,
-  formatKg,
-  formatLocalizedNumber,
-} from "@/i18n/format";
+import { formatLocalizedNumber } from "@/i18n/format";
 import type { RealtimeSegmentEmission } from "@/types";
 
 const LocationMap = dynamic(() => import("@/components/Map/LocationMap"), {
@@ -90,20 +81,6 @@ export default function LiveMonitorPage() {
     (now == null || now - Date.parse(liveEmission.timestamp) < CURRENT_MS)
       ? liveEmission
       : null;
-  const reading = current ? emissionReading(current) : null;
-  const co2G = reading ? finiteNumber(reading["total_co2_g_per_min"]) : null;
-  const co2Kg = reading ? finiteNumber(reading["total_co2_kg_per_hr"]) : null;
-  const co2 =
-    co2Kg != null
-      ? { value: formatKg(co2Kg, lang), unit: t("unit.kgH") }
-      : co2G != null
-        ? { value: formatG(co2G, lang), unit: t("unit.gmin") }
-        : { value: EMPTY_VALUE, unit: "" };
-
-  const counts = vehicleCounts(current);
-  const onScreen = counts
-    ? sumFinite([counts.car, counts.motorcycle, counts.bus, counts.truck])
-    : null;
   const frameLatency = finiteNumber(current?.frame_acquisition_latency_s);
   const cycleDuration = finiteNumber(current?.cycle_duration_s);
   const latencyValue = frameLatency ?? cycleDuration;
@@ -111,37 +88,6 @@ export default function LiveMonitorPage() {
     frameLatency == null && cycleDuration != null
       ? t("metric.cycle")
       : t("metric.latency");
-
-  const metrics = [
-    {
-      key: "flow",
-      label: t("metric.flow"),
-      value:
-        flowRate == null
-          ? EMPTY_VALUE
-          : formatLocalizedNumber(flowRate, lang, 0),
-      unit: flowRate == null ? "" : t("unit.vehH"),
-    },
-    { key: "co2", label: t("metric.co2"), value: co2.value, unit: co2.unit },
-    {
-      key: "vehicles",
-      label: t("metric.vehicles"),
-      value:
-        onScreen == null
-          ? EMPTY_VALUE
-          : formatLocalizedNumber(onScreen, lang, 1),
-      unit: "",
-    },
-    {
-      key: "latency",
-      label: latencyLabel,
-      value:
-        latencyValue == null
-          ? EMPTY_VALUE
-          : formatLocalizedNumber(latencyValue, lang, 1),
-      unit: latencyValue == null ? "" : t("unit.sec"),
-    },
-  ];
 
   return (
     <>
@@ -151,23 +97,25 @@ export default function LiveMonitorPage() {
           <VideoFeed cameraId={cameraId} unavailable={cameraUnavailable} />
           <dl
             aria-label={t("metrics.aria")}
-            className="grid grid-cols-2 gap-px border-b bg-border @2xl:grid-cols-4"
+            className="grid grid-cols-[2fr_1fr] items-end border-b bg-background @2xl:grid-cols-[3fr_1fr]"
           >
-            {metrics.map((metric) => (
-              <div key={metric.key} className="bg-background p-4 md:px-6">
-                <dt className="text-caption text-muted-foreground">
-                  {metric.label}
-                </dt>
-                <dd className="mt-1 font-heading text-2xl font-medium whitespace-nowrap tabular-nums">
-                  {metric.value}
-                  {metric.unit && (
-                    <small className="ml-1.5 font-sans text-caption font-normal text-muted-foreground">
-                      {metric.unit}
-                    </small>
-                  )}
-                </dd>
-              </div>
-            ))}
+            <div className="p-4 md:px-6">
+              <dt className="text-muted-foreground">{t("metric.flow")}</dt>
+              <dd className="mt-1 font-heading text-title whitespace-nowrap @3xl:text-title-lg">
+                {formatLocalizedNumber(flowRate, lang, 0)}
+                <small className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">
+                  {t("unit.vehH")}
+                </small>
+              </dd>
+            </div>
+            <div className="h-full content-end border-l p-4 md:px-6">
+              <dt className="text-caption text-muted-foreground">
+                {latencyLabel}
+              </dt>
+              <dd className="mt-1 text-base font-medium whitespace-nowrap tabular-nums">
+                {formatLocalizedNumber(latencyValue, lang, 1)} {t("unit.sec")}
+              </dd>
+            </div>
           </dl>
           <LocationMap />
         </div>
