@@ -1,7 +1,9 @@
 export const MISSING_LABEL = "Data tidak tersedia";
 
 function isMissing(v: unknown): v is null | undefined {
-  if (v === null || v === undefined) return true;
+  if (v === null || v === undefined) {
+    return true;
+  }
   return typeof v === "number" && !Number.isFinite(v);
 }
 
@@ -11,10 +13,12 @@ export function formatNumber(
   v: number | null | undefined,
   maxFractionDigits = 2,
 ): string {
-  if (isMissing(v)) return MISSING_LABEL;
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
   return new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: maxFractionDigits,
-  }).format(v as number);
+  }).format(v);
 }
 
 // Raw backend identifiers (camera slugs, method keys) leak snake_case into the
@@ -35,7 +39,9 @@ const DISPLAY_ACRONYMS = new Set([
 ]);
 
 export function toDisplayName(value: string | null | undefined): string {
-  if (!value) return MISSING_LABEL;
+  if (!value) {
+    return MISSING_LABEL;
+  }
   const words = value
     .split("_")
     .filter(Boolean)
@@ -57,7 +63,9 @@ export const METHOD_LABELS: Record<string, string> = {
 };
 
 export function formatMethodLabel(method: string | null | undefined): string {
-  if (!method) return MISSING_LABEL;
+  if (!method) {
+    return MISSING_LABEL;
+  }
   return METHOD_LABELS[method] ?? toDisplayName(method);
 }
 
@@ -71,7 +79,9 @@ const SOURCE_MODE_LABELS: Record<string, string> = {
 };
 
 export function formatSourceMode(mode: string | null | undefined): string {
-  if (!mode) return MISSING_LABEL;
+  if (!mode) {
+    return MISSING_LABEL;
+  }
   return SOURCE_MODE_LABELS[mode] ?? toDisplayName(mode);
 }
 
@@ -82,7 +92,9 @@ const CALCULATION_MODE_LABELS: Record<string, string> = {
 };
 
 export function formatCalculationMode(mode: string | null | undefined): string {
-  if (!mode) return MISSING_LABEL;
+  if (!mode) {
+    return MISSING_LABEL;
+  }
   return CALCULATION_MODE_LABELS[mode] ?? toDisplayName(mode);
 }
 
@@ -95,58 +107,72 @@ const SEMANTICS_LABELS: Record<string, string> = {
 };
 
 export function formatSemantics(semantics: string | null | undefined): string {
-  if (!semantics) return MISSING_LABEL;
+  if (!semantics) {
+    return MISSING_LABEL;
+  }
   return SEMANTICS_LABELS[semantics] ?? toDisplayName(semantics);
 }
 
 export function fmtIntId(v: number | null | undefined): string {
-  if (isMissing(v)) return MISSING_LABEL;
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(
-    v as number,
-  );
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(v);
 }
 
 export function fmtFloatId(v: number | null | undefined, digits = 2): string {
-  if (isMissing(v)) return MISSING_LABEL;
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
   return new Intl.NumberFormat("id-ID", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(v as number);
+  }).format(v);
 }
 
 export function fmtEmissionId(
   v: number | null | undefined,
   unit = "g/jam",
 ): string {
-  if (isMissing(v)) return MISSING_LABEL;
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
   return `${fmtFloatId(v, 2)} ${unit}`;
 }
 
 export function fmtVehicleId(v: number | null | undefined): string {
-  if (isMissing(v)) return MISSING_LABEL;
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(
-    v as number,
-  );
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(v);
 }
 
 export function fmtKm(v: number | null | undefined): string {
-  if (isMissing(v)) return MISSING_LABEL;
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
   return `${fmtFloatId(v, 2)} km`;
 }
 
 export function fmtPercentId(v: number | null | undefined, digits = 1): string {
-  if (isMissing(v)) return MISSING_LABEL;
+  if (isMissing(v)) {
+    return MISSING_LABEL;
+  }
   return new Intl.NumberFormat("id-ID", {
     style: "percent",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(v as number);
+  }).format(v);
 }
 
 export function fmtDateTimeId(iso: string | null | undefined): string {
-  if (!iso) return MISSING_LABEL;
+  if (!iso) {
+    return MISSING_LABEL;
+  }
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return MISSING_LABEL;
+  if (Number.isNaN(d.getTime())) {
+    return MISSING_LABEL;
+  }
   return d.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
 }
 
@@ -157,18 +183,25 @@ export function fmtChartTickId(
   from?: string | null,
   to?: string | null,
 ): string {
-  if (!iso) return MISSING_LABEL;
+  if (!iso) {
+    return MISSING_LABEL;
+  }
   const value = new Date(iso);
-  if (Number.isNaN(value.getTime())) return MISSING_LABEL;
+  if (Number.isNaN(value.getTime())) {
+    return MISSING_LABEL;
+  }
   const start = from ? Date.parse(from) : Number.NaN;
   const end = to ? Date.parse(to) : Number.NaN;
   const duration =
     Number.isFinite(start) && Number.isFinite(end) ? Math.abs(end - start) : 0;
-  const options: Intl.DateTimeFormatOptions =
-    duration > 7 * 86400000
-      ? { day: "2-digit", month: "short" }
-      : duration > 24 * 3600000
-        ? { day: "2-digit", month: "short", hour: "2-digit" }
-        : { hour: "2-digit", minute: "2-digit" };
+  let options: Intl.DateTimeFormatOptions = {
+    hour: "2-digit",
+    minute: "2-digit",
+  };
+  if (duration > 7 * 86400000) {
+    options = { day: "2-digit", month: "short" };
+  } else if (duration > 24 * 3600000) {
+    options = { day: "2-digit", month: "short", hour: "2-digit" };
+  }
   return value.toLocaleString("id-ID", options).replace(".", ":");
 }

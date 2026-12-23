@@ -1,38 +1,38 @@
-import type { CSSProperties } from "react";
+import { Swatch } from "@/components/charts/theme";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-export interface SeriesToggleItem {
-  key: string;
-  label: string;
-  color: string;
-}
-
-export default function SeriesToggles({
+// Doubles as the chart's legend: the swatch names a line and the toggle hides it.
+export default function SeriesToggles<T extends string>({
   items,
   active,
-  onToggle,
+  onChange,
   label,
 }: {
-  items: SeriesToggleItem[];
-  active: ReadonlySet<string>;
-  onToggle: (key: string) => void;
+  items: { key: T; label: string; color: string }[];
+  active: T[];
+  onChange: (keys: T[]) => void;
   label: string;
-  compact?: boolean;
 }) {
   return (
-    <div className="poll-legend" role="group" aria-label={label}>
+    <ToggleGroup
+      multiple
+      variant="series"
+      spacing={1}
+      value={active}
+      onValueChange={(next) =>
+        onChange(
+          items.map((item) => item.key).filter((key) => next.includes(key)),
+        )
+      }
+      aria-label={label}
+      className="w-auto flex-wrap"
+    >
       {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          className="series-chip"
-          aria-pressed={active.has(item.key)}
-          style={{ "--pc": item.color } as CSSProperties}
-          onClick={() => onToggle(item.key)}
-        >
-          <i aria-hidden="true" />
+        <ToggleGroupItem key={item.key} value={item.key}>
+          <Swatch color={item.color} />
           {item.label}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }

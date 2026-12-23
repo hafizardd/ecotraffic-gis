@@ -1,85 +1,84 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { EmissionAnalyticsProvider } from "@/context/EmissionAnalyticsContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { Toaster } from "@/components/ui/toast";
+import BangJoWidget from "@/components/Chatbot/BangJoWidget";
+import LiveMonitorPage from "@/components/Live/LiveMonitorPage";
+import EmisiTrenPage from "@/components/Pages/EmisiTrenPage";
+import KendaraanPage from "@/components/Pages/KendaraanPage";
+import RiwayatPage from "@/components/Pages/RiwayatPage";
 import Sidebar from "./Sidebar";
 import TopHeader from "./TopHeader";
-import EmisiTrenPage from "../Pages/EmisiTrenPage";
-import KendaraanPage from "../Pages/KendaraanPage";
-import RiwayatPage from "../Pages/RiwayatPage";
-import LiveMonitorPage from "../Live/LiveMonitorPage";
-import { EmissionAnalyticsProvider } from "@/context/EmissionAnalyticsContext";
-import BangJoWidget from "../Chatbot/BangJoWidget";
-import { useLanguage } from "@/context/LanguageContext";
+import type { ActiveView } from "./navigation";
 
-export type ActiveView = "live" | "emisi" | "kendaraan" | "riwayat";
-
-const VIEW_COPY: Record<ActiveView, { eyebrow: string; title: string }> = {
-  live: { eyebrow: "view.live.eyebrow", title: "view.live.title" },
-  emisi: { eyebrow: "view.emisi.eyebrow", title: "view.emisi.title" },
-  kendaraan: {
-    eyebrow: "view.kendaraan.eyebrow",
-    title: "view.kendaraan.title",
-  },
-  riwayat: { eyebrow: "view.riwayat.eyebrow", title: "view.riwayat.title" },
+const PAGES = {
+  live: LiveMonitorPage,
+  emisi: EmisiTrenPage,
+  kendaraan: KendaraanPage,
+  riwayat: RiwayatPage,
 };
 
 export default function DashboardShell() {
   const { t } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("live");
   const mainRef = useRef<HTMLElement>(null);
-  const current = VIEW_COPY[activeView];
-  const section = t(current.eyebrow);
-  const title = t(current.title);
-  const analyticsPage = {
-    emisi: <EmisiTrenPage />,
-    kendaraan: <KendaraanPage />,
-    riwayat: <RiwayatPage />,
-  }[activeView as Exclude<ActiveView, "live">];
+  const title = t(`nav.${activeView}`);
+  const Page = PAGES[activeView];
 
   const changeView = useCallback((view: ActiveView) => {
     setActiveView(view);
-    setMobileNavOpen(false);
-    window.requestAnimationFrame(() => mainRef.current?.focus());
+    window.requestAnimationFrame(() => {
+      mainRef.current?.scrollTo({ top: 0 });
+      mainRef.current?.focus();
+    });
   }, []);
 
   return (
     <EmissionAnalyticsProvider>
-      <div className="app">
-        <a href="#main-content" className="skip">
+      <div className="flex h-dvh flex-col">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground"
+        >
           {t("a11y.skip")}
         </a>
-        <Sidebar
-          open={sidebarOpen}
-          mobileOpen={mobileNavOpen}
-          onToggle={() => setSidebarOpen((value) => !value)}
-          onMobileClose={() => setMobileNavOpen(false)}
+        <TopHeader
           activeView={activeView}
           onViewChange={changeView}
+          sidebarOpen={sidebarOpen}
+          onSidebarToggle={() => setSidebarOpen((value) => !value)}
         />
-        <div className="main">
-          <TopHeader
-            onMenuClick={() => setMobileNavOpen(true)}
-            menuOpen={mobileNavOpen}
-            section={section}
-            title={title}
+        <span className="sr-only" role="status">
+          {t("a11y.viewChanged", { view: title })}
+        </span>
+        <div className="relative flex min-h-0 flex-1 overflow-clip">
+          <Sidebar
+            open={sidebarOpen}
+            activeView={activeView}
+            onViewChange={changeView}
           />
-          <span className="sr-only" role="status" aria-live="polite">
-            {t("a11y.viewChanged", { view: title })}
-          </span>
-          <main
-            ref={mainRef}
-            id="main-content"
-            tabIndex={-1}
-            aria-label={title}
-            className="content"
+          {/* The left edge travels while the right edge stays anchored. */}
+          <div
+            data-sidebar-open={sidebarOpen}
+            className="flex min-w-0 flex-1 bg-background lg:absolute lg:inset-y-0 lg:right-0 lg:-left-px lg:border-l lg:transition-left lg:duration-200 lg:ease-out lg:data-[sidebar-open=true]:left-60"
           >
-            {activeView === "live" ? <LiveMonitorPage /> : analyticsPage}
-          </main>
+            <main
+              ref={mainRef}
+              id="main-content"
+              tabIndex={-1}
+              aria-label={title}
+              className="@container min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+            >
+              <Page />
+            </main>
+            <BangJoWidget />
+          </div>
         </div>
-        <BangJoWidget />
       </div>
+      <Toaster />
     </EmissionAnalyticsProvider>
   );
 }

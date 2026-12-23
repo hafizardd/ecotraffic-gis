@@ -38,19 +38,19 @@ function storageSet(key: string, value: string) {
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Language>("id");
+  const [lang, setLang] = useState<Language>("id");
 
-  const setLang = useCallback((next: Language) => {
+  const changeLang = useCallback((next: Language) => {
     document.documentElement.lang = next;
     storageSet(LANG_KEY, next);
-    setLangState(next);
+    setLang(next);
   }, []);
 
   const toggleLang = useCallback(() => {
     const next: Language = lang === "id" ? "en" : "id";
     document.documentElement.lang = next;
     storageSet(LANG_KEY, next);
-    setLangState(next);
+    setLang(next);
   }, [lang]);
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     const stored = storageGet(LANG_KEY);
     const resolved = resolveLanguage(url.get("lang"), stored);
     document.documentElement.lang = resolved;
-    const timer = window.setTimeout(() => setLangState(resolved), 0);
+    const timer = window.setTimeout(() => setLang(resolved), 0);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -68,8 +68,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     [lang],
   );
   const value = useMemo(
-    () => ({ lang, setLang, toggleLang, t }),
-    [lang, setLang, toggleLang, t],
+    () => ({ lang, setLang: changeLang, toggleLang, t }),
+    [lang, changeLang, toggleLang, t],
   );
   return (
     <LanguageContext.Provider value={value}>
@@ -80,7 +80,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
 export function useLanguage() {
   const context = useContext(LanguageContext);
-  if (!context)
+  if (!context) {
     throw new Error("useLanguage must be used within LanguageProvider");
+  }
   return context;
 }

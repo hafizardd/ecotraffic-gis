@@ -1,146 +1,76 @@
 "use client";
 
-import type { CSSProperties } from "react";
-import { Car, Bike, Bus, Truck } from "lucide-react";
-import { EmissionUpdate } from "@/types";
-import Skeleton from "@/components/ui/Skeleton";
+import { type EmissionUpdate } from "@/types";
+import { Panel } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
+import StateNotice from "@/components/ui/state-notice";
+import { VEHICLES } from "@/constants/vehicles";
 import { useLanguage } from "@/context/LanguageContext";
-import { EMPTY_VALUE, formatLocalizedNumber } from "@/i18n/format";
+import {
+  EMPTY_VALUE,
+  formatLocalizedNumber,
+  formatTimeWib,
+} from "@/i18n/format";
 import { finiteNumber, vehicleCounts } from "./emissionReading";
 
-const VEHICLES = [
-  {
-    key: "car",
-    labelKey: "veh.car",
-    Icon: Car,
-    color: "var(--v-car)",
-    soft: "var(--v-car-soft)",
-  },
-  {
-    key: "motorcycle",
-    labelKey: "veh.motorcycle",
-    Icon: Bike,
-    color: "var(--v-motorcycle)",
-    soft: "var(--v-motorcycle-soft)",
-  },
-  {
-    key: "bus",
-    labelKey: "veh.bus",
-    Icon: Bus,
-    color: "var(--v-bus)",
-    soft: "var(--v-bus-soft)",
-  },
-  {
-    key: "truck",
-    labelKey: "veh.truck",
-    Icon: Truck,
-    color: "var(--v-truck)",
-    soft: "var(--v-truck-soft)",
-  },
-] as const;
-
-interface VehicleCountProps {
-  emission: EmissionUpdate | null;
-  unavailable?: boolean;
+function formatVehicleValue(
+  raw: number | null,
+  isInstant: boolean,
+  lang: "id" | "en",
+): string {
+  if (raw == null) {
+    return EMPTY_VALUE;
+  }
+  if (isInstant) {
+    return String(Math.round(raw));
+  }
+  return formatLocalizedNumber(raw, lang, 1);
 }
 
 export default function VehicleCount({
   emission,
   unavailable = false,
-}: VehicleCountProps) {
+}: {
+  emission: EmissionUpdate | null;
+  unavailable?: boolean;
+}) {
   const { t, lang } = useLanguage();
   const counts = vehicleCounts(emission);
   const isInstant = emission?.source === "tracking" && !!emission.occupancy;
-  const values = VEHICLES.map(({ key }) => counts?.[key]).filter(
-    (value): value is number =>
-      typeof value === "number" && Number.isFinite(value),
-  );
-  const total =
-    emission && values.length
-      ? values.reduce((sum, value) => sum + value, 0)
-      : null;
+  const observed = formatTimeWib(emission?.timestamp, lang);
 
   return (
-    <section
-      className="card"
-      aria-label={t("live.veh.title")}
+    <Panel
+      title={t("live.veh.title")}
+      aside={observed ? `${observed} WIB` : null}
       aria-busy={!emission && !unavailable}
     >
-      <div className="card-head">
-        <div className="card-head-main">
-          <span className="card-title">{t("live.veh.title")}</span>
-          <span className="card-meta">{t("live.veh.meta")}</span>
-        </div>
-        {total != null && (
-          <div className="card-aside">
-            <span className="meta-plain">
-              {t("live.veh.count", {
-                n: formatLocalizedNumber(total, lang, isInstant ? 0 : 1),
-              })}
-            </span>
-          </div>
-        )}
-      </div>
-      <div className="card-body">
-        {!emission && unavailable ? (
-          <div className="inline-empty" role="status">
-            <strong>{t("live.veh.emptyTitle")}</strong>
-            <span>{t("live.veh.emptyMeta")}</span>
-          </div>
-        ) : !emission ? (
-          <div className="veh-grid">
-            {VEHICLES.map(({ key }) => (
-              <div
-                key={key}
-                className="veh-tile"
-                style={
-                  {
-                    "--vcolor": "var(--contour-strong)",
-                    "--vsoft": "var(--surface)",
-                  } as CSSProperties
-                }
-              >
-                <Skeleton height={22} width={22} radius={4} />
-                <div className="veh-value">
-                  <Skeleton height={22} width="55%" />
-                </div>
+      {!emission && unavailable ? (
+        <StateNotice
+          title={t("live.veh.emptyTitle")}
+          description={t("live.veh.emptyMeta")}
+        />
+      ) : (
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border @2xl:grid-cols-4 @5xl:grid-cols-2">
+          {VEHICLES.map(({ key, labelKey }) => {
+            const raw = finiteNumber(counts?.[key]);
+            return (
+              <div key={key} className="bg-background p-4">
+                <dt className="text-caption text-muted-foreground">
+                  {t(labelKey)}
+                </dt>
+                <dd className="mt-2 font-heading text-3xl font-medium tabular-nums">
+                  {!emission ? (
+                    <Skeleton className="inline-block h-cap w-10" />
+                  ) : (
+                    formatVehicleValue(raw, isInstant, lang)
+                  )}
+                </dd>
               </div>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="veh-grid">
-              {VEHICLES.map(({ key, labelKey, Icon, color, soft }) => {
-                const raw = finiteNumber(counts?.[key]);
-                const display =
-                  raw == null
-                    ? EMPTY_VALUE
-                    : isInstant
-                      ? String(Math.round(raw))
-                      : formatLocalizedNumber(raw, lang, 1);
-                return (
-                  <div
-                    key={key}
-                    className={`veh-tile${raw === 0 ? " is-zero" : ""}`}
-                    style={
-                      { "--vcolor": color, "--vsoft": soft } as CSSProperties
-                    }
-                  >
-                    <div className="veh-top">
-                      <span className="v-icon">
-                        <Icon aria-hidden="true" />
-                      </span>
-                      <span className="veh-name">{t(labelKey)}</span>
-                    </div>
-                    <div className="veh-value num">{display}</div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="veh-note">{t("live.veh.note")}</p>
-          </>
-        )}
-      </div>
-    </section>
+            );
+          })}
+        </dl>
+      )}
+    </Panel>
   );
 }

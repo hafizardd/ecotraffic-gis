@@ -242,12 +242,12 @@ test("log scale is only selected when the positive value ratio exceeds 30", () =
 });
 
 test("history periods produce valid bounded windows, including WIB today", () => {
-  const now = Date.parse("2026-12-14T05:06:00Z"); // 12:06 WIB
-  const today = historyWindow("today", now);
+  const anchorMs = Date.parse("2026-12-14T05:06:00Z"); // 12:06 WIB
+  const today = historyWindow("today", anchorMs);
   assert.equal(today.from, "2026-12-13T17:00:00.000Z");
   assert.equal(today.to, "2026-12-14T05:06:00.000Z");
-  const week = historyWindow("7d", now);
+  const week = historyWindow("7d", anchorMs);
   assert.equal(Date.parse(week.to) - Date.parse(week.from), 7 * 86400000);
-  const month = historyWindow("30d", now);
+  const month = historyWindow("30d", anchorMs);
   assert.equal(Date.parse(month.to) - Date.parse(month.from), 30 * 86400000);
 });

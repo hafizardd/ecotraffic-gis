@@ -14,8 +14,12 @@ export function emissionReading(update: EmissionUpdate): EmissionReading {
 export function vehicleCounts(
   update: EmissionUpdate | null,
 ): VehicleCounts | null {
-  if (!update) return null;
-  if (update.source === "tracking" && update.occupancy) return update.occupancy;
+  if (!update) {
+    return null;
+  }
+  if (update.source === "tracking" && update.occupancy) {
+    return update.occupancy;
+  }
   return {
     car: update.car,
     motorcycle: update.motorcycle,

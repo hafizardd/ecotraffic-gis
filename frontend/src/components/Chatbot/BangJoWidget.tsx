@@ -1,17 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Drawer } from "@/components/ui/drawer";
 import useBangJoChat from "@/hooks/useBangJoChat";
-import BangJoPanel from "./BangJoPanel";
 import {
   subscribeBangJoOpen,
   subscribeBangJoQuestion,
 } from "@/utils/selectionStore";
+import BangJoPanel from "./BangJoPanel";
 
 export default function BangJoWidget() {
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const [mobile, setMobile] = useState(false);
   const { messages, isTyping, sendMessage, clearChat } = useBangJoChat();
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
 
   useEffect(
     () =>
@@ -27,30 +37,34 @@ export default function BangJoWidget() {
       subscribeBangJoQuestion((question) => {
         setOpen(true);
         setMinimized(false);
-        void sendMessage(question);
+        sendMessage(question);
       }),
     [sendMessage],
   );
 
-  const closePanel = useCallback(() => {
-    setOpen(false);
-    setMinimized(false);
-    window.requestAnimationFrame(() =>
-      document.querySelector<HTMLButtonElement>(".chat-open-btn")?.focus(),
-    );
-  }, []);
-  const toggleMinimize = useCallback(() => setMinimized((value) => !value), []);
-
+  const blocking = mobile && !minimized;
   return (
-    <BangJoPanel
+    <Drawer
+      swipeDirection="right"
       open={open}
-      messages={messages}
-      isTyping={isTyping}
-      minimized={minimized}
-      onSend={sendMessage}
-      onClear={clearChat}
-      onMinimize={toggleMinimize}
-      onClose={closePanel}
-    />
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) {
+          setMinimized(false);
+        }
+      }}
+      modal={blocking}
+      closeOnOutsidePress={blocking}
+    >
+      <BangJoPanel
+        messages={messages}
+        isTyping={isTyping}
+        minimized={minimized}
+        mobile={mobile}
+        onSend={sendMessage}
+        onClear={clearChat}
+        onMinimize={() => setMinimized((value) => !value)}
+      />
+    </Drawer>
   );
 }

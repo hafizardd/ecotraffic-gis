@@ -1,65 +1,34 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
+
+import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { Swatch } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
+import { Panel } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
+import StateNotice from "@/components/ui/state-notice";
+import {
+  EMISSION_DEFINITIONS,
+  ORDERED_POLLUTANTS,
+} from "@/constants/emissions";
 import { useEmissionsContext } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { EMISSION_DEFINITIONS } from "@/constants/emissions";
+import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
 import { fetchLatestSegmentEmissions } from "@/services/api";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
-import { EMPTY_VALUE, formatG, formatKg, formatTimeWib } from "@/i18n/format";
-import type { LatestSegmentEmissionsResponse } from "@/types";
-import Skeleton from "@/components/ui/Skeleton";
-
-const DISPLAY_ORDER = [
-  "co2",
-  "co",
-  "nox",
-  "tsp",
-  "so2",
-  "hc",
-  "ch4",
-  "n2o",
-] as const;
-const ORDERED_POLLUTANTS = [...EMISSION_DEFINITIONS].sort(
-  (a, b) => DISPLAY_ORDER.indexOf(a.key) - DISPLAY_ORDER.indexOf(b.key),
-);
 
 export default function RealtimePollutants() {
   const { segmentEmissionMap } = useEmissionsContext();
   const { t, lang } = useLanguage();
-  const [reload, setReload] = useState(0);
-  const [result, setResult] = useState<{
-    key: string;
-    value?: LatestSegmentEmissionsResponse;
-    error?: string;
-  }>({ key: "" });
-  const key = `latest:${reload}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        const value = await fetchLatestSegmentEmissions(
-          { source_mode: "CSV_AND_LIVE" },
-          controller.signal,
-        );
-        if (!controller.signal.aborted) setResult({ key, value });
-      } catch (error) {
-        if (!controller.signal.aborted)
-          setResult({
-            key,
-            error: error instanceof Error ? error.message : "error",
-          });
-      }
-    };
-    const debounce = setTimeout(() => void load(), 150);
-    const timer = setInterval(() => void load(), 15000);
-    return () => {
-      controller.abort();
-      clearTimeout(debounce);
-      clearInterval(timer);
-    };
-  }, [key, segmentEmissionMap]);
-  const loading = result.key !== key;
-  const loadedSummary = loading ? undefined : result.value?.summary;
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["latest-segment-emissions"],
+    queryFn: ({ signal }) =>
+      fetchLatestSegmentEmissions({ source_mode: "CSV_AND_LIVE" }, signal),
+    refetchInterval: 15_000,
+  });
+
+  const loadedSummary = data?.summary;
   // One segment is mapped to the live camera; its WebSocket payload is fresher
   // than the polled summary, so prefer it when newer.
   const liveSegment = [...segmentEmissionMap.values()][0];
@@ -74,7 +43,7 @@ export default function RealtimePollutants() {
   const summary = matches
     ? { ...liveSegment, segment_count: 1 }
     : loadedSummary;
-  const isLoading = loading && !matches;
+  const isLoading = isPending && !matches;
   const rates = summary?.emissions_kg_h;
   const hasRates = Boolean(
     rates &&
@@ -82,86 +51,90 @@ export default function RealtimePollutants() {
   );
   const observed = formatTimeWib(summary?.observed_at, lang);
 
-  return (
-    <section aria-label={t("emisi.pollutants.aria")} aria-busy={isLoading}>
-      <p className="poll-meta-line">
-        <span>{t("emisi.latestMeta")}</span>
-        {observed && hasRates && (
-          <span>{t("emisi.latestObserved", { t: observed })}</span>
-        )}
-      </p>
-      {isLoading ? (
-        <div className="pollutant-grid" aria-hidden="true">
-          {ORDERED_POLLUTANTS.map(({ key: pollutant }) => (
-            <div className="poll-card" key={pollutant}>
-              <Skeleton height={10} width="45%" />
-              <div className="mt-2.5">
-                <Skeleton height={25} width="62%" />
-              </div>
-              <div className="mt-2.5">
-                <Skeleton height={10} width="100%" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : result.error && !matches ? (
-        <div
-          className="state-panel state-panel--inline state-panel--error"
-          role="alert"
-        >
-          <strong className="state-title">{t("emisi.latestErrorTitle")}</strong>
-          <p className="state-meta">{t("emisi.latestErrorMeta")}</p>
-          <div className="state-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setReload((value) => value + 1)}
+  let content: ReactNode;
+  if (isError && !matches) {
+    content = (
+      <StateNotice
+        error
+        title={t("emisi.latestErrorTitle")}
+        description={t("emisi.latestErrorMeta")}
+        action={
+          <Button variant="outline" onClick={() => void refetch()}>
+            {t("action.retry")}
+          </Button>
+        }
+      />
+    );
+  } else if (!isLoading && !hasRates) {
+    content = (
+      <StateNotice
+        title={t("emisi.latestEmptyTitle")}
+        description={t("emisi.latestEmptyMeta")}
+      />
+    );
+  } else {
+    content = (
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border @3xl:grid-cols-5">
+        {ORDERED_POLLUTANTS.map(({ key: pollutant, label }) => {
+          const kgH = rates?.[pollutant];
+          const lead = pollutant === "co2";
+          return (
+            <div
+              key={pollutant}
+              className={cn(
+                "flex min-w-0 flex-col bg-background p-4",
+                lead &&
+                  "col-span-2 justify-between bg-surface @3xl:col-span-1 @3xl:row-span-2",
+                pollutant === "n2o" && "col-span-2 @3xl:col-span-2",
+              )}
             >
-              {t("action.retry")}
-            </button>
-          </div>
-        </div>
-      ) : !hasRates ? (
-        <div className="state-panel state-panel--inline" role="status">
-          <strong className="state-title">{t("emisi.latestEmptyTitle")}</strong>
-          <p className="state-meta">{t("emisi.latestEmptyMeta")}</p>
-        </div>
-      ) : (
-        <div className="pollutant-grid">
-          {ORDERED_POLLUTANTS.map(({ key: pollutant, label }) => {
-            const kgH = rates?.[pollutant];
-            const gMin =
-              typeof kgH === "number" && Number.isFinite(kgH)
-                ? (kgH * 1000) / 60
-                : null;
-            const kg =
-              typeof kgH === "number" && Number.isFinite(kgH) ? kgH : null;
-            return (
-              <article
-                key={pollutant}
-                className={`poll-card${pollutant === "co2" ? " poll-card--headline" : ""}`}
-                style={{ "--pc": `var(--c-${pollutant})` } as CSSProperties}
-                aria-label={label}
-              >
-                <div className="poll-card-top">
-                  <span className="p-dot" aria-hidden="true" />
-                  <span className="p-name">{label}</span>
-                </div>
-                <div className="poll-value num">
-                  {gMin == null ? EMPTY_VALUE : formatG(gMin, lang)}
-                  <small>{t("unit.gmin")}</small>
-                </div>
-                <div className="poll-kg">
-                  <span>{t("unit.kgH")}</span>
-                  <strong className="num">
-                    {kg == null ? EMPTY_VALUE : formatKg(kg, lang)}
-                  </strong>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </section>
+              <dt className="flex items-center gap-2.5 font-medium">
+                <Swatch color={`var(--c-${pollutant})`} />
+                {label}
+              </dt>
+              <dd className="mt-3">
+                <span
+                  className={cn(
+                    "block font-heading font-medium",
+                    lead
+                      ? "text-title @6xl:text-title-lg"
+                      : "text-xl @md:text-2xl",
+                  )}
+                >
+                  {isLoading ? (
+                    <Skeleton className="inline-block h-cap w-20" />
+                  ) : (
+                    formatG(kgH == null ? null : (kgH * 1000) / 60, lang)
+                  )}
+                  <small className="ml-1.5 inline-block font-sans text-caption font-normal tracking-normal text-muted-foreground">
+                    {t("unit.gmin")}
+                  </small>
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {isLoading ? (
+                    <Skeleton className="inline-block h-cap w-12" />
+                  ) : (
+                    formatKg(kgH, lang)
+                  )}{" "}
+                  {t("unit.kgH")}
+                </span>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    );
+  }
+
+  return (
+    <Panel
+      title={t("emisi.latestTitle")}
+      aside={
+        observed && hasRates ? t("emisi.latestObserved", { t: observed }) : null
+      }
+      aria-busy={isLoading}
+    >
+      {content}
+    </Panel>
   );
 }

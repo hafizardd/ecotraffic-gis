@@ -1,6 +1,9 @@
 "use client";
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import { useLanguage } from "@/context/LanguageContext";
 import { exportEmissionHistory } from "@/services/api";
 import type { AnalyticsQuery } from "@/types";
@@ -14,35 +17,25 @@ export default function EmissionExport({
 }) {
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   async function download() {
     setBusy(true);
-    setError(null);
     try {
       await exportEmissionHistory(query, "csv");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("export.error"));
+    } catch {
+      toast.error(t("export.error"));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <>
-      <button
-        type="button"
-        className="btn"
-        disabled={disabled || busy}
-        title={t("history.exportNote")}
-        onClick={() => void download()}
-      >
-        <Download size={15} aria-hidden="true" />
-        {busy ? t("action.exporting") : t("action.export")}
-      </button>
-      {error && (
-        <span role="alert" className="toolbar-error">
-          {error}
-        </span>
-      )}
-    </>
+    <Button
+      variant="outline"
+      disabled={disabled || busy}
+      title={t("history.exportNote")}
+      onClick={() => void download()}
+    >
+      {busy ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
+      {t("action.export")}
+    </Button>
   );
 }

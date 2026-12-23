@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { AnalyticsQuery, EmissionAnalyticsFilter } from "@/types";
 import { analyticsQuery } from "@/utils/emissionAnalytics";
 
@@ -25,7 +26,8 @@ export function EmissionAnalyticsProvider({
 }: {
   children: ReactNode;
 }) {
-  const [filter, updateFilter] = useState<EmissionAnalyticsFilter>({
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<EmissionAnalyticsFilter>({
     timeRange: "newest",
     from: null,
     to: null,
@@ -33,19 +35,35 @@ export function EmissionAnalyticsProvider({
   const [anchor, setAnchor] = useState(() => new Date().toISOString());
   const refresh = useCallback(() => {
     setAnchor(new Date().toISOString());
-  }, []);
-  const setFilter = useCallback((patch: Partial<EmissionAnalyticsFilter>) => {
-    updateFilter((previous) => ({ ...previous, ...patch }));
-    setAnchor(new Date().toISOString());
-  }, []);
+    void queryClient.invalidateQueries({
+      queryKey: ["emission-trend-and-composition"],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["vehicle-analytics"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["latest-segment-emissions"],
+    });
+  }, [queryClient]);
+  const updateFilter = useCallback(
+    (patch: Partial<EmissionAnalyticsFilter>) => {
+      setFilter((previous) => ({ ...previous, ...patch }));
+      setAnchor(new Date().toISOString());
+    },
+    [],
+  );
   useEffect(() => {
-    if (filter.from || filter.to) return;
+    if (filter.from || filter.to) {
+      return;
+    }
     const timer = setInterval(refresh, 60000);
     return () => clearInterval(timer);
   }, [filter.from, filter.to, refresh]);
   const query = useMemo(() => analyticsQuery(filter, anchor), [filter, anchor]);
+  const value = useMemo(
+    () => ({ filter, query, setFilter: updateFilter, refresh }),
+    [filter, query, updateFilter, refresh],
+  );
   return (
-    <AnalyticsContext.Provider value={{ filter, query, setFilter, refresh }}>
+    <AnalyticsContext.Provider value={value}>
       {children}
     </AnalyticsContext.Provider>
   );
@@ -53,6 +71,8 @@ export function EmissionAnalyticsProvider({
 
 export function useEmissionAnalytics() {
   const context = useContext(AnalyticsContext);
-  if (!context) throw new Error("EmissionAnalyticsProvider is required");
+  if (!context) {
+    throw new Error("EmissionAnalyticsProvider is required");
+  }
   return context;
 }

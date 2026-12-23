@@ -3,15 +3,16 @@ import type {
   EmissionAnalyticsFilter,
   EmissionTrendPoint,
   RealtimeSegmentEmission,
-} from "../types";
+} from "@/types";
 
 export function analyticsQuery(
   filter: EmissionAnalyticsFilter,
   now: string,
 ): AnalyticsQuery {
   const scope = { source_mode: "CSV_AND_LIVE" };
-  if (filter.timeRange === "newest" && !filter.from && !filter.to)
+  if (filter.timeRange === "newest" && !filter.from && !filter.to) {
     return { ...scope, newest: true };
+  }
   const to = filter.to ?? now;
   const from =
     filter.from ??
@@ -27,8 +28,12 @@ export function isNewerSegment(
 ): boolean {
   const observed = Date.parse(incoming.observed_at);
   const processed = Date.parse(incoming.processed_at);
-  if (!Number.isFinite(observed) || !Number.isFinite(processed)) return false;
-  if (!current) return true;
+  if (!Number.isFinite(observed) || !Number.isFinite(processed)) {
+    return false;
+  }
+  if (!current) {
+    return true;
+  }
   const previous = Date.parse(current.observed_at);
   return (
     observed > previous ||
@@ -42,8 +47,12 @@ export function analyticsLiveStatus(
   source: string,
   now: number,
 ): "LIVE" | "STALE" | "HISTORICAL" | "NO DATA" {
-  if (!observedAt || !Number.isFinite(Date.parse(observedAt))) return "NO DATA";
-  if (source !== "LIVE") return "HISTORICAL";
+  if (!observedAt || !Number.isFinite(Date.parse(observedAt))) {
+    return "NO DATA";
+  }
+  if (source !== "LIVE") {
+    return "HISTORICAL";
+  }
   return Math.max(0, now - Date.parse(observedAt)) / 1000 <= staleAfter
     ? "LIVE"
     : "STALE";
@@ -52,7 +61,9 @@ export function analyticsLiveStatus(
 export function validRealtimeSegment(
   value: unknown,
 ): value is RealtimeSegmentEmission {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const row = value as Partial<RealtimeSegmentEmission>;
   return (
     typeof row.segment_id === "string" &&
@@ -68,8 +79,9 @@ export function validRealtimeSegment(
 }
 
 export function pageWindow(current: number, total: number): (number | "gap")[] {
-  if (total <= 7)
+  if (total <= 7) {
     return Array.from({ length: Math.max(total, 1) }, (_, index) => index + 1);
+  }
   const pages = [
     ...new Set(
       [
@@ -86,7 +98,9 @@ export function pageWindow(current: number, total: number): (number | "gap")[] {
   const window: (number | "gap")[] = [];
   let previous = 0;
   for (const page of pages) {
-    if (page - previous > 1) window.push("gap");
+    if (page - previous > 1) {
+      window.push("gap");
+    }
     window.push(page);
     previous = page;
   }
@@ -101,10 +115,14 @@ export function clampPage(raw: string | number, totalPages: number): number {
 
 export function numberDuplicateNames(names: string[]): string[] {
   const totals = new Map<string, number>();
-  for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1);
+  for (const name of names) {
+    totals.set(name, (totals.get(name) ?? 0) + 1);
+  }
   const seen = new Map<string, number>();
   return names.map((name) => {
-    if ((totals.get(name) ?? 0) <= 1) return name;
+    if ((totals.get(name) ?? 0) <= 1) {
+      return name;
+    }
     const index = (seen.get(name) ?? 0) + 1;
     seen.set(name, index);
     return `${name} ${index}`;
@@ -116,7 +134,9 @@ export function filterSelectOptions<T extends { label: string }>(
   query: string,
 ): T[] {
   const needle = query.trim().toLowerCase();
-  if (!needle) return options;
+  if (!needle) {
+    return options;
+  }
   return options.filter((option) =>
     option.label.toLowerCase().includes(needle),
   );
@@ -124,7 +144,9 @@ export function filterSelectOptions<T extends { label: string }>(
 
 export function bucketMs(bucket: string | null | undefined): number {
   const match = /^(\d+)([mh])$/i.exec((bucket ?? "").trim());
-  if (!match) return 3600000;
+  if (!match) {
+    return 3600000;
+  }
   const n = Number(match[1]);
   return match[2].toLowerCase() === "m" ? n * 60000 : n * 3600000;
 }
@@ -152,10 +174,14 @@ export function buildPeakSummary(
       ? [{ timestamp: point.timestamp, time, value }]
       : [];
   });
-  if (!valid.length) return null;
+  if (!valid.length) {
+    return null;
+  }
   let peakIndex = 0;
   for (let index = 1; index < valid.length; index += 1) {
-    if (valid[index].value > valid[peakIndex].value) peakIndex = index;
+    if (valid[index].value > valid[peakIndex].value) {
+      peakIndex = index;
+    }
   }
   const peak = valid[peakIndex];
   const meanValue =
@@ -190,7 +216,9 @@ export function needsLogScale(values: (number | null | undefined)[]): boolean {
     (value): value is number =>
       typeof value === "number" && Number.isFinite(value) && value > 0,
   );
-  if (positive.length < 2) return false;
+  if (positive.length < 2) {
+    return false;
+  }
   return Math.max(...positive) / Math.min(...positive) > 30;
 }
 

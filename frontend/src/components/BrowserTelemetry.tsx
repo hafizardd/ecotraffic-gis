@@ -10,18 +10,24 @@ export default function BrowserTelemetry() {
       window.setTimeout(() => {
         const navigation = performance.getEntriesByType("navigation")[0] as
           PerformanceNavigationTiming | undefined;
-        if (navigation?.loadEventEnd)
+        if (navigation?.loadEventEnd) {
           reportTelemetry("page_load", "page", "ok", navigation.loadEventEnd);
+        }
       }, 0);
     };
     const error = () => reportTelemetry("js_error", "page", "error");
     const rejection = () =>
       reportTelemetry("unhandled_rejection", "page", "error");
     const hidden = () => {
-      if (document.hidden) flushTelemetry();
+      if (document.hidden) {
+        flushTelemetry();
+      }
     };
-    if (document.readyState === "complete") load();
-    else window.addEventListener("load", load, { once: true });
+    if (document.readyState === "complete") {
+      load();
+    } else {
+      window.addEventListener("load", load, { once: true });
+    }
     window.addEventListener("error", error);
     window.addEventListener("unhandledrejection", rejection);
     window.addEventListener("pagehide", flushTelemetry);

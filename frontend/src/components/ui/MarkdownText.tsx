@@ -1,6 +1,8 @@
 "use client";
 
+import { cn } from "cn";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 // Only http(s) links survive; javascript:/data: become inert.
 const SAFE_URL = /^https?:\/\//i;
@@ -26,18 +28,39 @@ const ALLOWED_ELEMENTS = [
   "td",
 ];
 
+function MarkdownTable({
+  node: _node,
+  ...props
+}: React.ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
+  return (
+    <div className="typeset-scroll">
+      <table {...props} />
+    </div>
+  );
+}
+
+const MARKDOWN_COMPONENTS = { table: MarkdownTable };
+
 export default function MarkdownText({
   children,
+  tone = "default",
   className,
 }: {
   children: string;
+  tone?: "default" | "destructive";
   className?: string;
 }) {
   return (
     <div
-      className={`block [&>p]:mt-0 [&>p]:mb-1.5 [&>:last-child]:mb-0 [&>ul]:mt-0 [&>ul]:mb-1.5 [&>ul]:pl-4 [&>ol]:mt-0 [&>ol]:mb-1.5 [&>ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-[#e2eefb] [&_code]:rounded [&_code]:bg-[#102238] [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[10px] [&_a]:text-(--tsp) [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_table]:text-[10px] [&_th]:border [&_th]:border-(--border) [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-(--border) [&_td]:px-2 [&_td]:py-1${className ? ` ${className}` : ""}`}
+      className={cn(
+        "typeset typeset-chat",
+        tone === "destructive" && "text-destructive",
+        className,
+      )}
     >
       <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={MARKDOWN_COMPONENTS}
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed
         skipHtml

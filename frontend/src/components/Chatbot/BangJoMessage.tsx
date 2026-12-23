@@ -2,11 +2,11 @@
 
 import { memo, useState } from "react";
 import { Check, Copy, RotateCcw } from "lucide-react";
-import { BangJoMessage } from "@/types";
+import { Button } from "@/components/ui/button";
+import MarkdownText from "@/components/ui/MarkdownText";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatTimeWib, stripInternalIds } from "@/i18n/format";
-import MarkdownText from "@/components/ui/MarkdownText";
-import BangJoAvatar from "./BangJoAvatar";
+import { type BangJoMessage } from "@/types";
 
 function BangJoMessageBubble({
   message,
@@ -17,7 +17,6 @@ function BangJoMessageBubble({
 }) {
   const { t, lang } = useLanguage();
   const [copied, setCopied] = useState(false);
-  const isUser = message.role === "user";
   const time = formatTimeWib(message.timestamp, lang);
 
   const copy = async () => {
@@ -30,76 +29,65 @@ function BangJoMessageBubble({
     }
   };
 
+  if (message.role === "user") {
+    return (
+      <article className="max-w-5/6 self-end rounded-xl bg-secondary px-4 py-2.5 whitespace-pre-wrap">
+        <span className="sr-only">{t("chat.you")}: </span>
+        {message.content}
+      </article>
+    );
+  }
+
+  const { retryOf, citations = [] } = message;
   return (
-    <article
-      className={`msg msg--${isUser ? "user" : "assistant"}`}
-      data-error={message.error || undefined}
-    >
-      {!isUser && <BangJoAvatar size="sm" />}
-      <div className="msg-body">
-        <div className="msg-who">
-          <span>{isUser ? t("chat.you") : t("chat.assistant")}</span>
-          {time && <time dateTime={message.timestamp}>{time}</time>}
-        </div>
-        <div className="msg-bubble">
-          {isUser ? (
-            message.content
-          ) : (
-            <MarkdownText>{message.content}</MarkdownText>
-          )}
-        </div>
-        {!isUser && message.citations && message.citations.length > 0 && (
-          <details className="msg-citations">
-            <summary>
-              {t("chat.citations", { n: message.citations.length })}
-            </summary>
-            <ul>
-              {message.citations.map((citation, index) => (
-                <li key={`${citation.label}-${index}`}>
-                  {stripInternalIds(citation.label)}
-                  {citation.source
-                    ? ` · ${stripInternalIds(citation.source)}`
-                    : ""}
-                </li>
-              ))}
-            </ul>
-          </details>
+    <article className="flex flex-col gap-2">
+      <span className="sr-only">{t("chat.assistant")}: </span>
+      <MarkdownText tone={message.error ? "destructive" : "default"}>
+        {message.content}
+      </MarkdownText>
+      {citations.length > 0 && (
+        <details className="text-caption text-muted-foreground">
+          <summary>{t("chat.citations", { n: citations.length })}</summary>
+          <ul className="mt-1 list-disc pl-5">
+            {citations.map((citation) => (
+              <li key={`${citation.label}-${citation.source ?? ""}`}>
+                {stripInternalIds(citation.label)}
+                {citation.source
+                  ? `, ${stripInternalIds(citation.source)}`
+                  : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+        {message.error && retryOf && onRetry ? (
+          <Button variant="outline" size="sm" onClick={() => onRetry(retryOf)}>
+            <RotateCcw aria-hidden="true" />
+            {t("action.retry")}
+          </Button>
+        ) : (
+          !message.error && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ml-2"
+              aria-label={t(copied ? "chat.copied" : "chat.copy")}
+              title={t(copied ? "chat.copied" : "chat.copy")}
+              onClick={() => void copy()}
+            >
+              {copied ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Copy aria-hidden="true" />
+              )}
+            </Button>
+          )
         )}
-        {!isUser && (
-          <div className="msg-actions">
-            {message.contextLabel && !message.error && (
-              <small className="msg-source">
-                {t("chat.contextLine", { label: message.contextLabel })}
-              </small>
-            )}
-            {message.error && message.retryOf && onRetry ? (
-              <button
-                type="button"
-                className="msg-action"
-                onClick={() => onRetry(message.retryOf!)}
-              >
-                <RotateCcw aria-hidden="true" />
-                {t("chat.retry")}
-              </button>
-            ) : (
-              !message.error && (
-                <button
-                  type="button"
-                  className="msg-action"
-                  onClick={copy}
-                  aria-label={copied ? t("chat.copied") : t("chat.copy")}
-                >
-                  {copied ? (
-                    <Check aria-hidden="true" />
-                  ) : (
-                    <Copy aria-hidden="true" />
-                  )}
-                  <span>{copied ? t("chat.copied") : t("chat.copy")}</span>
-                </button>
-              )
-            )}
-          </div>
-        )}
+        {message.contextLabel && !message.error ? (
+          <span>{message.contextLabel}</span>
+        ) : null}
+        {time ? <time dateTime={message.timestamp}>{time} WIB</time> : null}
       </div>
     </article>
   );

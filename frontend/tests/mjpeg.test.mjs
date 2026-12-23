@@ -22,8 +22,9 @@ test("fragmented headers and binary frames are decoded exactly once in order", a
     const frames = [];
     const stream = new ReadableStream({
       start(controller) {
-        for (let i = 0; i < bytes.length; i += size)
+        for (let i = 0; i < bytes.length; i += size) {
           controller.enqueue(bytes.subarray(i, i + size));
+        }
         controller.close();
       },
     });
@@ -100,7 +101,9 @@ test("frame identity and server age survive fragmented multipart headers", async
   );
   const stream = new ReadableStream({
     start(c) {
-      for (const b of bytes) c.enqueue(new Uint8Array([b]));
+      for (const b of bytes) {
+        c.enqueue(new Uint8Array([b]));
+      }
       c.close();
     },
   });

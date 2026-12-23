@@ -4,11 +4,14 @@ export const EMPTY_VALUE = "—";
 
 // Backend labels can still carry internal identifiers; the UI only shows human names.
 export function stripInternalIds(value: string): string {
-  return value
-    .replace(/\s*\([^)]*(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)[^)]*\)/gi, "")
-    .replace(/\b(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)\b/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  return (
+    value
+      .replace(/\s*\([^)]*(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)[^)]*\)/gi, "")
+      .replace(/\b(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)\b/gi, "")
+      // Only gaps inside a line: newlines and indents are Markdown structure.
+      .replace(/(?<=\S)[ \t]{2,}/g, " ")
+      .trim()
+  );
 }
 
 export function localeFor(lang: Language): string {
@@ -20,7 +23,9 @@ export function formatLocalizedNumber(
   lang: Language,
   maxFractionDigits = 2,
 ): string {
-  if (value == null || !Number.isFinite(value)) return EMPTY_VALUE;
+  if (value == null || !Number.isFinite(value)) {
+    return EMPTY_VALUE;
+  }
   return new Intl.NumberFormat(localeFor(lang), {
     maximumFractionDigits: maxFractionDigits,
   }).format(value);
@@ -30,8 +35,19 @@ export function formatG(
   value: number | null | undefined,
   lang: Language,
 ): string {
-  if (value == null || !Number.isFinite(value)) return EMPTY_VALUE;
-  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  if (value == null || !Number.isFinite(value)) {
+    return EMPTY_VALUE;
+  }
+  // Zero is reserved for a true zero, so a trace amount says "less than".
+  if (value > 0 && value < 0.005) {
+    return `<${formatLocalizedNumber(0.01, lang, 2)}`;
+  }
+  let digits = 2;
+  if (value >= 100) {
+    digits = 0;
+  } else if (value >= 10) {
+    digits = 1;
+  }
   return formatLocalizedNumber(value, lang, digits);
 }
 
@@ -39,8 +55,18 @@ export function formatKg(
   value: number | null | undefined,
   lang: Language,
 ): string {
-  if (value == null || !Number.isFinite(value)) return EMPTY_VALUE;
-  const digits = value >= 10 ? 1 : value >= 1 ? 2 : 3;
+  if (value == null || !Number.isFinite(value)) {
+    return EMPTY_VALUE;
+  }
+  if (value > 0 && value < 0.0005) {
+    return `<${formatLocalizedNumber(0.001, lang, 3)}`;
+  }
+  let digits = 3;
+  if (value >= 10) {
+    digits = 1;
+  } else if (value >= 1) {
+    digits = 2;
+  }
   return formatLocalizedNumber(value, lang, digits);
 }
 
@@ -49,9 +75,13 @@ export function formatTimeWib(
   lang: Language,
   withSeconds = false,
 ): string | null {
-  if (value == null) return null;
+  if (value == null) {
+    return null;
+  }
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
   return new Intl.DateTimeFormat(localeFor(lang), {
     timeZone: "Asia/Jakarta",
     hour: "2-digit",
@@ -66,9 +96,13 @@ export function formatDateWib(
   lang: Language,
   withYear = true,
 ): string {
-  if (value == null) return EMPTY_VALUE;
+  if (value == null) {
+    return EMPTY_VALUE;
+  }
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return EMPTY_VALUE;
+  if (Number.isNaN(date.getTime())) {
+    return EMPTY_VALUE;
+  }
   return new Intl.DateTimeFormat(localeFor(lang), {
     timeZone: "Asia/Jakarta",
     day: "2-digit",
@@ -93,11 +127,14 @@ export function formatWindowRangeWib(
   to: string | number | null | undefined,
   lang: Language,
 ): string {
-  if (from == null || to == null) return EMPTY_VALUE;
+  if (from == null || to == null) {
+    return EMPTY_VALUE;
+  }
   const start = new Date(from);
   const end = new Date(to);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return EMPTY_VALUE;
+  }
   const startDate = formatDateWib(from, lang, false);
   const endDate = formatDateWib(to, lang, false);
   const startTime = formatTimeWib(from, lang);
@@ -112,7 +149,9 @@ export function formatSignedPercent(
   value: number | null | undefined,
   lang: Language,
 ): string {
-  if (value == null || !Number.isFinite(value)) return EMPTY_VALUE;
+  if (value == null || !Number.isFinite(value)) {
+    return EMPTY_VALUE;
+  }
   const formatted = new Intl.NumberFormat(localeFor(lang), {
     maximumFractionDigits: 1,
     signDisplay: "exceptZero",
@@ -124,8 +163,12 @@ export function formatSharePercent(
   ratio: number | null | undefined,
   lang: Language,
 ): string {
-  if (ratio == null || !Number.isFinite(ratio)) return EMPTY_VALUE;
-  if (ratio > 0 && ratio < 0.001) return lang === "en" ? "<0.1%" : "<0,1%";
+  if (ratio == null || !Number.isFinite(ratio)) {
+    return EMPTY_VALUE;
+  }
+  if (ratio > 0 && ratio < 0.001) {
+    return lang === "en" ? "<0.1%" : "<0,1%";
+  }
   return `${formatLocalizedNumber(ratio * 100, lang, 1)}%`;
 }
 
@@ -133,13 +176,20 @@ export function formatBucketLabel(
   bucket: string | null | undefined,
   lang: Language,
 ): string {
-  if (!bucket) return EMPTY_VALUE;
+  if (!bucket) {
+    return EMPTY_VALUE;
+  }
   const match = /^(\d+)([mh])$/i.exec(bucket.trim());
-  if (!match) return bucket;
+  if (!match) {
+    return bucket;
+  }
   const n = Number(match[1]);
-  if (match[2].toLowerCase() === "m")
+  if (match[2].toLowerCase() === "m") {
     return `${n} ${lang === "en" ? "min" : "mnt"}`;
-  if (lang === "en") return n === 1 ? "1 hour" : `${n} hours`;
+  }
+  if (lang === "en") {
+    return n === 1 ? "1 hour" : `${n} hours`;
+  }
   return `${n} jam`;
 }
 
@@ -150,15 +200,20 @@ export function formatChartTick(
   from?: string | null,
   to?: string | null,
 ): string {
-  if (value == null) return EMPTY_VALUE;
+  if (value == null) {
+    return EMPTY_VALUE;
+  }
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return EMPTY_VALUE;
+  if (Number.isNaN(date.getTime())) {
+    return EMPTY_VALUE;
+  }
   const start = from ? Date.parse(from) : Number.NaN;
   const end = to ? Date.parse(to) : Number.NaN;
   const duration =
     Number.isFinite(start) && Number.isFinite(end) ? Math.abs(end - start) : 0;
-  if (duration <= 24 * 3600000)
+  if (duration <= 24 * 3600000) {
     return formatTimeWib(value, lang, false) ?? EMPTY_VALUE;
+  }
   const options: Intl.DateTimeFormatOptions = {
     timeZone: "Asia/Jakarta",
     day: "2-digit",
