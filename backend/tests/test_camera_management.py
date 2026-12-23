@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 
 from app.cameras.domain import CameraSource
-from app.cameras.repository import SyncCameraRepository
+from app.cameras.repository import get_active_source
 
 
 class _FakeResult:
@@ -27,14 +27,14 @@ class _FakeSession:
         return _FakeResult(self.camera)
 
 
-def _repository(camera):
+def _fake_db(camera):
     session = _FakeSession(camera)
 
     @contextmanager
     def fake_get_sync_db():
         yield session
 
-    return SyncCameraRepository(fake_get_sync_db), session
+    return fake_get_sync_db, session
 
 
 def test_get_active_camera_source_returns_detached_processing_data():
@@ -46,9 +46,9 @@ def test_get_active_camera_source_returns_detached_processing_data():
         referer="https://example.test/",
         is_active=True,
     )
-    repository, session = _repository(record)
+    open_db, session = _fake_db(record)
 
-    source = repository.get_active_source("camera-12")
+    source = get_active_source(open_db, "camera-12")
 
     assert session.executed is True
     assert source == CameraSource(
@@ -67,12 +67,12 @@ def test_get_active_camera_source_rejects_inactive_camera():
         referer=None,
         is_active=False,
     )
-    repository, _ = _repository(record)
+    open_db, _ = _fake_db(record)
 
-    assert repository.get_active_source("camera-12") is None
+    assert get_active_source(open_db, "camera-12") is None
 
 
 def test_get_active_camera_source_returns_none_when_missing():
-    repository, _ = _repository(None)
+    open_db, _ = _fake_db(None)
 
-    assert repository.get_active_source("missing") is None
+    assert get_active_source(open_db, "missing") is None

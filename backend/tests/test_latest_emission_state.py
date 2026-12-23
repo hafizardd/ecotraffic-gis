@@ -9,8 +9,10 @@ from app.emissions.domain.camera_aggregation import (
 )
 from app.live.domain import FreshnessPolicy
 from app.live.repository.camera_state import (
-    AsyncLatestEmissionStateStore,
-    LatestEmissionStateStore,
+    decode_camera_state,
+    load_camera_state,
+    load_camera_states,
+    save_camera_state,
 )
 
 
@@ -48,9 +50,10 @@ def _aggregate():
 
 def test_latest_state_store_writes_flat_aggregated_payload_with_ttl():
     redis_client = FakeRedis()
-    store = LatestEmissionStateStore(redis_client, ttl_seconds=3600)
 
-    payload = store.save(_aggregate())
+    payload = save_camera_state(
+        redis_client, _aggregate(), ttl_seconds=3600, now=datetime.now(UTC)
+    )
 
     assert redis_client.writes[0][0] == "emission:camera:camera-1"
     assert redis_client.writes[0][1] == 3600
@@ -61,17 +64,17 @@ def test_latest_state_store_writes_flat_aggregated_payload_with_ttl():
     assert payload["vehicle_count_semantics"] == "mean_observed_snapshot_count"
     assert payload["timestamp"] == "2026-08-21T12:00:00+00:00"
     assert payload["total_co_g_per_min"] > 0
-    assert store.get("camera-1") == payload
+    assert load_camera_state(redis_client, "camera-1") == payload
 
 
 def test_latest_state_store_decodes_bytes_and_rejects_non_object_payloads():
     payload = {"camera_id": "camera-1"}
 
-    assert LatestEmissionStateStore.decode(json.dumps(payload).encode()) == payload
-    assert LatestEmissionStateStore.decode(None) is None
+    assert decode_camera_state(json.dumps(payload).encode()) == payload
+    assert decode_camera_state(None) is None
 
     try:
-        LatestEmissionStateStore.decode("[]")
+        decode_camera_state("[]")
     except ValueError as exc:
         assert "JSON object" in str(exc)
     else:
@@ -86,8 +89,10 @@ def test_async_latest_state_store_reads_all_cameras_in_one_mget_and_skips_bad_da
     }
 
     states = asyncio.run(
-        AsyncLatestEmissionStateStore(redis_client).get_many(
-            ["camera-1", "camera-2", "camera-3"]
+        load_camera_states(
+            redis_client,
+            ["camera-1", "camera-2", "camera-3"],
+            now=datetime.now(UTC),
         )
     )
 
@@ -104,14 +109,15 @@ def test_async_latest_state_recalculates_freshness_when_cache_is_read():
     }
 
     states = asyncio.run(
-        AsyncLatestEmissionStateStore(
+        load_camera_states(
             redis_client,
+            ["camera-1"],
             freshness_policy=FreshnessPolicy(
                 fresh_threshold_seconds=30,
                 aging_threshold_seconds=90,
             ),
-            now=lambda: now,
-        ).get_many(["camera-1"])
+            now=now,
+        )
     )
 
     assert states["camera-1"]["freshness_status"] == "stale"

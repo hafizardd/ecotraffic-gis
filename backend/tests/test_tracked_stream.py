@@ -6,8 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.cameras import handler, service
-from app.cameras.repository import CameraRepository
-from app.live.repository.reader import RedisLiveRepository
 
 
 class TrackedStreamTests(unittest.IsolatedAsyncioTestCase):
@@ -25,11 +23,8 @@ class TrackedStreamTests(unittest.IsolatedAsyncioTestCase):
                     scalar_one_or_none=lambda: SimpleNamespace(is_active=True)
                 )
 
-        cameras = service.CameraService(
-            CameraRepository(DB()), RedisLiveRepository(Redis()), None
-        )
         with patch.object(service.time, "time", return_value=1002.25):
-            response = await handler.get_tracked_stream("test-camera", cameras)
+            response = await handler.get_tracked_stream("test-camera", DB(), Redis())
             try:
                 frame = await asyncio.wait_for(anext(response.body_iterator), 1)
             finally:

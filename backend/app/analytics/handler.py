@@ -6,54 +6,55 @@ from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
+from app.analytics import service
 from app.analytics.dependencies import (
-    AnalyticsServiceDep,
+    AnalyticsDb,
     FiltersDep,
     HistoryFiltersDep,
 )
+from app.live.dependencies import LiveStoreDep
 
 router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"])
 
 
 @router.get("/latest")
-async def latest(service: AnalyticsServiceDep, filters: FiltersDep):
-    return await service.latest(filters)
+async def latest(db: AnalyticsDb, filters: FiltersDep):
+    return await service.latest(db, filters)
 
 
 @router.get("/trend")
-async def trend(
-    service: AnalyticsServiceDep, filters: FiltersDep, bucket: str | None = Query(None)
-):
-    return await service.trend(filters, bucket)
+async def trend(db: AnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)):
+    return await service.trend(db, filters, bucket)
 
 
 @router.get("/composition")
-async def composition(service: AnalyticsServiceDep, filters: FiltersDep):
-    return await service.composition(filters)
+async def composition(db: AnalyticsDb, filters: FiltersDep):
+    return await service.composition(db, filters)
 
 
 @router.get("/vehicles")
 async def vehicles(
-    service: AnalyticsServiceDep, filters: FiltersDep, bucket: str | None = Query(None)
+    db: AnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
 ):
-    return await service.vehicles(filters, bucket)
+    return await service.vehicles(db, filters, bucket)
 
 
 @router.get("/history")
 async def history(
-    service: AnalyticsServiceDep,
+    db: AnalyticsDb,
     filters: HistoryFiltersDep,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     sort: str = Query("period_start"),
     order: Literal["asc", "desc"] = "desc",
 ):
-    return await service.history(filters, page, page_size, sort, order)
+    return await service.history(db, filters, page, page_size, sort, order)
 
 
 @router.delete("/history")
 async def delete_history(
-    service: AnalyticsServiceDep,
+    db: AnalyticsDb,
+    live: LiveStoreDep,
     filters: HistoryFiltersDep,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
@@ -63,17 +64,17 @@ async def delete_history(
     dry_run: bool = False,
 ):
     return await service.delete_history(
-        filters, page, page_size, sort, order, scope, dry_run
+        db, live, filters, page, page_size, sort, order, scope, dry_run
     )
 
 
 @router.get("/export")
 async def export(
-    service: AnalyticsServiceDep,
+    db: AnalyticsDb,
     filters: HistoryFiltersDep,
     format: Literal["csv", "json"] = "csv",
 ):
-    output = await service.export(filters, format)
+    output = await service.export(db, filters, format)
     return StreamingResponse(
         iter(lambda: output.read(64 * 1024), ""),
         media_type="text/csv" if format == "csv" else "application/json",

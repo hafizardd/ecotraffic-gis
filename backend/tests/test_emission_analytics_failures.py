@@ -12,9 +12,7 @@ from app.core.database import get_db
 from app.core.errors import add_app_error_handler
 from app.emissions import repository
 from app.emissions.service import reconciliation
-from app.emissions.service.reconciliation import ReconciliationService
 from app.live.repository.memory import InMemoryLiveHub
-from app.live.repository.writer import InMemoryLiveWriter, RedisLiveWriter
 
 
 def test_database_outage_returns_503():
@@ -44,21 +42,18 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     }
     monkeypatch.setattr(reconciliation, "serialize_model", lambda *_: dict(payload))
     published = []
-    live = RedisLiveWriter(
-        SimpleNamespace(
-            get=lambda key: None,
-            setex=lambda *args: None,
-            publish=lambda *args: published.append(args),
-        )
+    redis = SimpleNamespace(
+        get=lambda key: None,
+        setex=lambda *args: None,
+        publish=lambda *args: published.append(args),
     )
-    service = ReconciliationService(None, None, live)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
         calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
     segment = SimpleNamespace(road_segment_id="A", spatial_metadata={})
-    service._publish(segment, emission)
+    reconciliation._publish(redis, segment, emission)
     import json
 
     channel, encoded = published[0]
@@ -70,9 +65,9 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     def fail(*args):
         raise ConnectionError("redis down")
 
-    live.redis.publish = fail
+    redis.publish = fail
     # Publishing failure is contained after the durable fact has been committed.
-    service._publish(segment, emission)
+    reconciliation._publish(redis, segment, emission)
 
 
 def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
@@ -93,8 +88,8 @@ def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
         calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
-    ReconciliationService(None, None, InMemoryLiveWriter(hub))._publish(
-        SimpleNamespace(road_segment_id="A", spatial_metadata={}), emission
+    reconciliation._publish(
+        hub, SimpleNamespace(road_segment_id="A", spatial_metadata={}), emission
     )
     message = json.loads(sent[0])
     assert message["type"] == "segment_update"
@@ -104,13 +99,12 @@ def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
 def test_reconciliation_skips_while_another_run_holds_the_lock(monkeypatch):
     """Tracker-inline and Celery-beat runs never write the same windows concurrently."""
 
-    def must_not_run():
+    def must_not_run(*_):
         raise AssertionError("reconciliation ran while locked")
 
-    service = ReconciliationService(repository.SyncEmissionRepository(), None, None)
-    monkeypatch.setattr(service, "_reconcile", must_not_run)
+    monkeypatch.setattr(reconciliation, "_reconcile", must_not_run)
     assert repository._local_lock.acquire(blocking=False)
     try:
-        assert service.reconcile()["reasons"] == {"locked": 1}
+        assert reconciliation.reconcile(None, None)["reasons"] == {"locked": 1}
     finally:
         repository._local_lock.release()

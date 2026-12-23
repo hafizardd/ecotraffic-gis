@@ -13,12 +13,6 @@ import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from app.live.repository.frames import (
-    FrameEncodingError,
-    FramePayloadTooLarge,
-    StoredFrame,
-)
-
 logger = logging.getLogger(__name__)
 
 
@@ -110,55 +104,6 @@ class InMemoryLiveHub:
         with self._lock:
             self._snapshots.clear()
             self._latest_emissions.clear()
-
-
-class InMemoryFrameStore:
-    """Drop-in replacement for RedisFrameStore backed by InMemoryLiveHub."""
-
-    def __init__(
-        self,
-        hub: InMemoryLiveHub,
-        *,
-        ttl_seconds: int,
-        max_bytes: int,
-        jpeg_quality: int,
-        cv2_module: Any | None = None,
-        key_prefix: str = "tracks:snapshot:",
-    ) -> None:
-        self.hub = hub
-        self.ttl_seconds = ttl_seconds
-        self.max_bytes = max_bytes
-        self.jpeg_quality = jpeg_quality
-        self._cv2_module = cv2_module
-        self.key_prefix = key_prefix
-
-    def store(
-        self, camera_id: str, frame: Any, *, published_at: float | None = None
-    ) -> StoredFrame:
-        cv2 = self._get_cv2()
-        ok, encoded = cv2.imencode(
-            ".jpg",
-            frame,
-            [cv2.IMWRITE_JPEG_QUALITY, self.jpeg_quality],
-        )
-        if not ok:
-            raise FrameEncodingError("OpenCV could not encode the sampled frame")
-        payload = encoded.tobytes()
-        size_bytes = len(payload)
-        if size_bytes > self.max_bytes:
-            raise FramePayloadTooLarge(
-                f"Encoded frame is {size_bytes} bytes; limit is {self.max_bytes} bytes"
-            )
-        ts = published_at if published_at is not None else time.time()
-        self.hub.set_snapshot(camera_id, payload, ts, ttl_seconds=self.ttl_seconds)
-        return StoredFrame(key=f"{self.key_prefix}{camera_id}", size_bytes=size_bytes)
-
-    def _get_cv2(self) -> Any:
-        if self._cv2_module is None:
-            import cv2
-
-            self._cv2_module = cv2
-        return self._cv2_module
 
 
 live_hub = InMemoryLiveHub()

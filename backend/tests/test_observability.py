@@ -184,8 +184,6 @@ def test_prefork_metrics_visible_in_parent(tmp_path):
 @pytest.mark.asyncio
 async def test_mjpeg_error_and_cleanup(monkeypatch):
     from app.cameras import handler, service
-    from app.cameras.repository import CameraRepository
-    from app.live.repository.reader import RedisLiveRepository
 
     class DB:
         async def execute(self, query):
@@ -202,16 +200,12 @@ async def test_mjpeg_error_and_cleanup(monkeypatch):
                 raise RuntimeError("unavailable")
             return [b"jpeg", b"1000.25"]
 
-    cameras = service.CameraService(
-        CameraRepository(DB()), RedisLiveRepository(Redis()), None
-    )
-
     async def no_sleep(_):
         pass
 
     monkeypatch.setattr(service.asyncio, "sleep", no_sleep)
     before = value("eco_video_errors_total", {"kind": "mjpeg", "reason": "redis"})
-    response = await handler.get_tracked_stream("camera-1", cameras)
+    response = await handler.get_tracked_stream("camera-1", DB(), Redis())
     frame = await anext(response.body_iterator)
     assert b"jpeg" in frame
     assert (

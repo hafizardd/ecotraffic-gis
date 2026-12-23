@@ -1,13 +1,13 @@
 """Segment observation writes from the tracking worker (LIVE/track cameras)."""
 
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from app.emissions.repository import SyncEmissionRepository
 from app.segments.domain import CameraSegmentMapping
-from app.tracking.service.flow import FlowService
+from app.tracking.service.flow import store
 
 CAPTURED_AT = datetime(2026, 9, 8, 10, 0, tzinfo=UTC)
 MAPPING = CameraSegmentMapping("atcs_balaikota_timur", "SEG-0137", "main")
@@ -38,17 +38,22 @@ def fake_db(session):
     yield session
 
 
-def _flow_service(session_factory, mappings=(MAPPING,)):
-    segments = SimpleNamespace(list_active_mappings=lambda: list(mappings))
-    return FlowService(segments, SyncEmissionRepository(session_factory), None)
+def _store(open_db, *args, mappings=(MAPPING,)):
+    _, status = store(open_db, (time.monotonic(), list(mappings)), *args)
+    return status
 
 
 def test_persist_writes_flow_observation_with_measured_duration():
     segment_id = uuid.uuid4()
     session = FakeSession(segment_id)
 
-    status = _flow_service(lambda: fake_db(session)).store(
-        "atcs_balaikota_timur", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60.5
+    status = _store(
+        lambda: fake_db(session),
+        "atcs_balaikota_timur",
+        str(uuid.uuid4()),
+        OCCUPANCY,
+        CAPTURED_AT,
+        60.5,
     )
 
     assert status == "observation_stored"
@@ -70,7 +75,8 @@ def test_persist_writes_flow_observation_with_measured_duration():
 def test_persist_zero_flow_still_writes():
     session = FakeSession(uuid.uuid4())
 
-    status = _flow_service(lambda: fake_db(session)).store(
+    status = _store(
+        lambda: fake_db(session),
         "atcs_balaikota_timur",
         str(uuid.uuid4()),
         {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0},
@@ -84,11 +90,16 @@ def test_persist_zero_flow_still_writes():
 
 def test_persist_without_mapping_skips_db():
     called = []
-    service = _flow_service(
-        lambda: called.append(True) or fake_db(FakeSession(uuid.uuid4())), mappings=()
-    )
 
-    status = service.store("unknown_cam", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60)
+    status = _store(
+        lambda: called.append(True) or fake_db(FakeSession(uuid.uuid4())),
+        "unknown_cam",
+        str(uuid.uuid4()),
+        OCCUPANCY,
+        CAPTURED_AT,
+        60,
+        mappings=(),
+    )
 
     assert status == "no_mapping"
     assert called == []
@@ -97,8 +108,13 @@ def test_persist_without_mapping_skips_db():
 def test_persist_db_failure_returns_failed():
     session = FakeSession(uuid.uuid4(), fail=True)
 
-    status = _flow_service(lambda: fake_db(session)).store(
-        "atcs_balaikota_timur", str(uuid.uuid4()), OCCUPANCY, CAPTURED_AT, 60
+    status = _store(
+        lambda: fake_db(session),
+        "atcs_balaikota_timur",
+        str(uuid.uuid4()),
+        OCCUPANCY,
+        CAPTURED_AT,
+        60,
     )
 
     assert status == "failed"

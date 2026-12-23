@@ -10,9 +10,9 @@ Usage:
 import asyncio
 import logging
 
-from app.cameras.repository import CameraRepository
+from app.cameras import repository as camera_repository
 from app.core.database import get_session_factory
-from app.segments.repository import SegmentRepository
+from app.segments import repository as segment_repository
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
@@ -24,10 +24,9 @@ async def main() -> None:
     logger.info("Starting camera seed...")
     factory = get_session_factory()
     async with factory() as session:
-        await CameraRepository(session).seed()
-        segments = SegmentRepository(session)
-        await segments.seed_segments()
-        await segments.seed_camera_mappings()
+        await camera_repository.seed(session)
+        await segment_repository.seed_segments(session)
+        await segment_repository.seed_camera_mappings(session)
 
 
 if __name__ == "__main__":

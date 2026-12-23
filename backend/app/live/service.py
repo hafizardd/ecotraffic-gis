@@ -1,73 +1,67 @@
 import logging
 from datetime import UTC, datetime
 
-from app.cameras.repository import CameraRepository
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.cameras import repository as camera_repository
 from app.core.config import settings
+from app.emissions import repository as emission_repository
 from app.emissions.model import Emission
-from app.emissions.repository import EmissionRepository
 from app.live.domain import FreshnessPolicy, add_freshness
-from app.live.repository.reader import LiveRepository
-from app.segments.repository import SegmentRepository
+from app.live.repository import reader as live_store
+from app.live.repository.reader import LiveStore
+from app.segments import repository as segment_repository
 
 logger = logging.getLogger(__name__)
 
 
-class LiveService:
-    def __init__(
-        self,
-        live: LiveRepository,
-        cameras: CameraRepository,
-        segments: SegmentRepository,
-        emissions: EmissionRepository,
-    ) -> None:
-        self.live = live
-        self.cameras = cameras
-        self.segments = segments
-        self.emissions = emissions
+async def initial_state(db: AsyncSession, live: LiveStore) -> list[dict]:
+    """Latest state of the monitored camera, then of its road segments.
 
-    async def initial_state(self) -> list[dict]:
-        """Latest state of the monitored camera, then of its road segments.
-
-        A camera without live state falls back to its newest stored emission.
-        """
-        cameras = await self.cameras.list_active_tracked()
-        cached: dict[str, dict] = {}
-        segment_states: dict[str, dict] = {}
-        try:
-            cached = await self.live.get_camera_states(
-                [camera.camera_id for camera in cameras]
-            )
-            segment_states = await self.live.get_segment_states(
-                await self.segments.list_road_segment_ids()
-            )
-        except Exception:
-            logger.warning("redis_initial_state_unavailable", exc_info=True)
-
-        missing = [camera.id for camera in cameras if camera.camera_id not in cached]
-        fallback = await self.emissions.latest_by_camera(missing)
-
-        payloads = []
-        for camera in cameras:
-            payload = cached.get(camera.camera_id)
-            if payload is None:
-                emission = fallback.get(camera.id)
-                if emission is None:
-                    continue
-                payload = _legacy_emission_payload(camera.camera_id, emission)
-            payloads.append(payload)
-        for segment_id, state in segment_states.items():
-            payloads.append(
-                {
-                    **state,
-                    "type": "segment_update",
-                    "segment_id": segment_id,
-                    "data": state,
-                }
-            )
-        return payloads
+    A camera without live state falls back to its newest stored emission.
+    """
+    cameras = await camera_repository.list_active_tracked(db)
+    cached, segment_states = await _live_states(
+        db, live, [camera.camera_id for camera in cameras]
+    )
+    missing = [camera.id for camera in cameras if camera.camera_id not in cached]
+    fallback = await emission_repository.latest_by_camera(db, missing)
+    now = datetime.now(UTC)
+    return [
+        *(
+            cached[camera.camera_id]
+            if camera.camera_id in cached
+            else _legacy_emission_payload(camera.camera_id, fallback[camera.id], now)
+            for camera in cameras
+            if camera.camera_id in cached or camera.id in fallback
+        ),
+        *(
+            {
+                **state,
+                "type": "segment_update",
+                "segment_id": segment_id,
+                "data": state,
+            }
+            for segment_id, state in segment_states.items()
+        ),
+    ]
 
 
-def _legacy_emission_payload(camera_id: str, emission: Emission) -> dict:
+async def _live_states(
+    db: AsyncSession, live: LiveStore, camera_ids: list[str]
+) -> tuple[dict[str, dict], dict[str, dict]]:
+    cached: dict[str, dict] = {}
+    try:
+        cached = await live_store.get_camera_states(live, camera_ids)
+        return cached, await live_store.get_segment_states(
+            live, await segment_repository.list_road_segment_ids(db)
+        )
+    except Exception:
+        logger.warning("redis_initial_state_unavailable", exc_info=True)
+        return cached, {}
+
+
+def _legacy_emission_payload(camera_id: str, emission: Emission, now: datetime) -> dict:
     payload = {
         "type": "emission_update",
         "camera_id": camera_id,
@@ -97,6 +91,6 @@ def _legacy_emission_payload(camera_id: str, emission: Emission) -> dict:
     return add_freshness(
         payload,
         observed_at=emission.timestamp,
-        now=datetime.now(UTC),
+        now=now,
         policy=FreshnessPolicy.from_settings(settings),
     )

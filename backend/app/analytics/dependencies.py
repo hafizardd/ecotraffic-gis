@@ -1,5 +1,6 @@
 import logging
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -7,12 +8,10 @@ from fastapi import Depends, Query
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.analytics import service
 from app.analytics.domain import AnalyticsFilter
-from app.analytics.repository import AnalyticsRepository
-from app.analytics.service import AnalyticsService
 from app.core.database import DbSession
 from app.core.errors import Unavailable
-from app.live.dependencies import LiveRepositoryDep
 
 logger = logging.getLogger(__name__)
 
@@ -25,38 +24,25 @@ async def analytics_db(db: DbSession) -> AsyncGenerator[AsyncSession]:
         raise Unavailable("Emission analytics database unavailable") from exc
 
 
-async def get_analytics_service(
-    db: Annotated[AsyncSession, Depends(analytics_db, scope="function")],
-    live: LiveRepositoryDep,
-) -> AnalyticsService:
-    return AnalyticsService(AnalyticsRepository(db), live)
+AnalyticsDb = Annotated[AsyncSession, Depends(analytics_db, scope="function")]
 
 
-AnalyticsServiceDep = Annotated[AnalyticsService, Depends(get_analytics_service)]
-
-
+@dataclass(frozen=True, slots=True)
 class FilterParams:
     """Shared filters for the single monitored segment; no segment/corridor selection."""
 
-    def __init__(
-        self,
-        from_: datetime | None = Query(None, alias="from"),
-        to: datetime | None = Query(None),
-        quality_status: Literal["observed", "estimated"] | None = Query(None),
-        source_mode: str | None = Query(None, max_length=40),
-        newest: bool = Query(True),
-    ) -> None:
-        self.from_ = from_
-        self.to = to
-        self.quality_status = quality_status
-        self.source_mode = source_mode
-        self.newest = newest
+    from_: Annotated[datetime | None, Query(alias="from")] = None
+    to: Annotated[datetime | None, Query()] = None
+    quality_status: Annotated[Literal["observed", "estimated"] | None, Query()] = None
+    source_mode: Annotated[str | None, Query(max_length=40)] = None
+    newest: Annotated[bool, Query()] = True
 
 
 async def get_filters(
-    service: AnalyticsServiceDep, params: Annotated[FilterParams, Depends()]
+    db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
 ) -> AnalyticsFilter:
     return await service.resolve_filters(
+        db,
         params.from_,
         params.to,
         params.quality_status,
@@ -66,11 +52,11 @@ async def get_filters(
 
 
 async def get_history_filters(
-    service: AnalyticsServiceDep, params: Annotated[FilterParams, Depends()]
+    db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
 ) -> AnalyticsFilter:
     """The history table and its exports always show the live camera's own facts."""
     return await service.resolve_filters(
-        params.from_, params.to, params.quality_status, "ACTIVE_LIVE", params.newest
+        db, params.from_, params.to, params.quality_status, "ACTIVE_LIVE", params.newest
     )
 
 

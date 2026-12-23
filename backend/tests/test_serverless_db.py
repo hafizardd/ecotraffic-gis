@@ -18,7 +18,6 @@ def test_get_engine_uses_null_pool_and_disables_statement_cache_on_vercel(monkey
         return DummyEngine()
 
     monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.setattr(database, "_engine", None)
     monkeypatch.setattr(database, "create_async_engine", fake_create_async_engine)
     monkeypatch.setattr(database, "instrument_engine", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
@@ -27,7 +26,8 @@ def test_get_engine_uses_null_pool_and_disables_statement_cache_on_vercel(monkey
         "postgresql+asyncpg://user:pass@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres",
     )
 
-    database.get_engine()
+    # Uncached, so the fake engine never becomes the shared one.
+    database.get_engine.__wrapped__()
 
     assert captured["kwargs"]["poolclass"] is NullPool
     assert "pool_pre_ping" not in captured["kwargs"]

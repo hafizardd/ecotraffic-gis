@@ -17,26 +17,26 @@ import time
 
 import cv2
 
+from app.cameras.repository import get_active_source
 from app.core.config import settings
+from app.core.database import get_sync_db
 from app.observability import metrics
 from app.observability.logging import configure_logging
 from app.tracking.client.capture import open_capture
-from app.tracking.dependencies import (
-    get_camera_repository,
-    get_camera_tracking_service,
-)
+from app.tracking.dependencies import get_tracker
+from app.tracking.service.camera import initial_state, process
 
 logger = logging.getLogger(__name__)
 
 
 def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
     metrics.TRACK_LAST.labels(camera_id).set(0)
-    cameras = get_camera_repository()
-    camera = cameras.get_active_source(camera_id)
+    camera = get_active_source(get_sync_db, camera_id)
     if camera is None:
         logger.warning("tracking_camera_missing", extra={"camera_id": camera_id})
         return
-    tracking = get_camera_tracking_service(camera)
+    tracker = get_tracker(camera)
+    state = initial_state()
     interval = 1.0 / float(settings.TRACK_FPS)
     next_deadline = time.monotonic()
 
@@ -57,7 +57,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 if stop.wait(delay):
                     break
                 # Referer can rotate in DB; refresh without restarting the thread.
-                fresh = cameras.get_active_source(camera_id)
+                fresh = get_active_source(get_sync_db, camera_id)
                 url = fresh.stream_url if fresh else camera.stream_url
                 ref = fresh.referer if fresh else camera.referer
                 cap = open_capture(cv2, url, ref)
@@ -86,7 +86,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 cap = None
                 continue
             consecutive_misses = 0
-            if not tracking.process(frame):
+            state, tracked = process(tracker, state, frame)
+            if not tracked:
                 time.sleep(interval)
                 continue
             next_deadline += interval

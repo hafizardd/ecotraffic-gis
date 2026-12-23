@@ -51,13 +51,15 @@ docs/
 
 Backend features share the same file names, and imports only point down this list. A file that grows too big becomes a folder with the same name. `uv run lint-imports` checks this.
 
+Code is written as functions that take what they need as arguments. State is a frozen dataclass, and a step returns a new one: `(state, input) -> (new state, output)`.
+
 | File | Holds |
 | --- | --- |
 | `handler.py` / `worker.py` | HTTP and WebSocket routes / Celery tasks and the tracker loop |
-| `dependencies.py` | the only place that builds services and repositories |
+| `dependencies.py` | what routes and the tracker are given: database, live store, HTTP client, filters |
 | `service.py` | what the feature does |
 | `repository.py` / `client.py` | our data (Postgres, Redis) / systems we call (CCTV, LLM, YOLO) |
-| `domain.py` | rules and calculations without I/O |
+| `domain.py` | pure rules and calculations: no I/O, clock or settings; those are passed in |
 | `model.py` / `schema.py` | tables / request and response shapes |
 
 ## Quick start (Docker)

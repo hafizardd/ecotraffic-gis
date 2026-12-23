@@ -6,7 +6,7 @@ from app.emissions.domain.camera_aggregation import (
     observe,
 )
 from app.emissions.repository import aggregate_row
-from app.live.repository.camera_state import LatestEmissionStateStore
+from app.live.repository.camera_state import save_camera_state
 
 
 class _Redis:
@@ -40,8 +40,9 @@ def test_aggregate_pipeline_produces_latest_and_historical_window_records():
     windows, _ = observe(windows, _observation(start, car=4))
     _, update = observe(windows, _observation(start + timedelta(seconds=60), car=8))
 
-    latest_store = LatestEmissionStateStore(_Redis(), ttl_seconds=3600)
-    latest = latest_store.save(update.current)
+    latest = save_camera_state(
+        _Redis(), update.current, ttl_seconds=3600, now=datetime.now(UTC)
+    )
     historical = aggregate_row(update.completed[0])
 
     assert latest["camera_id"] == "camera-1"

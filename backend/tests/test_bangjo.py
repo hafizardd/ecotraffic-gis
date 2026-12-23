@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from app.analytics.domain import VEHICLE_KEYS
-from app.bangjo.client import BangJoClient, BangJoLLMError
+from app.bangjo.client import BangJoLLMError, ask
 from app.bangjo.domain import guardrails, project_knowledge
 from app.bangjo.domain.answer import validate_markdown
 from app.bangjo.domain.context import (
@@ -25,14 +25,13 @@ from app.bangjo.domain.intent import (
     is_intervention_query,
 )
 from app.bangjo.domain.prompt import system_prompt
-from app.bangjo.repository import AnswerCache, BangJoRepository
 from app.bangjo.schema import ChatRequest
-from app.bangjo.service.chat import ChatService
-from app.bangjo.service.context import ContextService
+from app.bangjo.service import chat
+from app.bangjo.service import context as contexts
 from app.core.config import settings
 from app.core.errors import UpstreamFailed
 from app.emissions.domain.tier2_factors import POLLUTANTS
-from app.segments.repository import SegmentRepository
+from app.live.repository.memory import InMemoryLiveHub
 
 
 def test_validate_markdown_accepts_natural_prose():
@@ -150,7 +149,7 @@ async def test_ask_llm_retries_once_when_first_response_is_unusable(monkeypatch)
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
-    answer = await BangJoClient().ask("halo", {}, [])
+    answer = await ask("halo", {}, [])
 
     assert answer["source"] == "llm"
     assert answer["content"].startswith("**Ringkasan**")
@@ -165,7 +164,7 @@ async def test_ask_llm_raises_instead_of_falling_back(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
     with pytest.raises(BangJoLLMError) as exc:
-        await BangJoClient().ask("halo", {}, [])
+        await ask("halo", {}, [])
 
     assert exc.value.reason == "parse_error"
     assert len(client.calls) == 2
@@ -176,7 +175,7 @@ async def test_ask_llm_without_api_key_raises(monkeypatch):
     monkeypatch.setattr(settings, "GROQ_API_KEY", None)
 
     with pytest.raises(BangJoLLMError) as exc:
-        await BangJoClient().ask("halo", {}, [])
+        await ask("halo", {}, [])
 
     assert exc.value.reason == "no_api_key"
 
@@ -191,7 +190,7 @@ async def test_ask_llm_retries_fallback_model_on_retryable_status(monkeypatch):
     )
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
-    answer = await BangJoClient().ask("halo", _base_context(), [])
+    answer = await ask("halo", _base_context(), [])
 
     assert answer["source"] == "llm"
     assert answer["content"].startswith("**Ringkasan**")
@@ -210,7 +209,7 @@ async def test_ask_llm_raises_when_all_models_fail(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
     with pytest.raises(BangJoLLMError) as exc:
-        await BangJoClient().ask("halo", _base_context(), [])
+        await ask("halo", _base_context(), [])
 
     assert exc.value.reason == "http_error"
     assert len(client.calls) == 2
@@ -226,7 +225,7 @@ async def test_ask_llm_without_fallback_config_only_tries_primary(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
     with pytest.raises(BangJoLLMError):
-        await BangJoClient().ask("halo", _base_context(), [])
+        await ask("halo", _base_context(), [])
 
     assert len(client.calls) == 1
 
@@ -244,7 +243,7 @@ async def test_ask_llm_retries_when_finish_reason_length(monkeypatch):
     )
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
-    answer = await BangJoClient().ask("halo", _base_context(), [])
+    answer = await ask("halo", _base_context(), [])
 
     assert answer["content"].startswith("**Ringkasan**")
     assert len(client.calls) == 2
@@ -264,7 +263,7 @@ async def test_ask_llm_strips_leaked_think_block(monkeypatch):
     )
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
-    answer = await BangJoClient().ask("halo", _base_context(), [])
+    answer = await ask("halo", _base_context(), [])
 
     assert "rahasia" not in answer["content"]
     assert answer["content"].startswith("**Ringkasan**")
@@ -285,9 +284,7 @@ async def test_ask_llm_keeps_output_and_trims_history_to_fit(monkeypatch):
         {"role": "user", "content": "x" * 1000},
         {"role": "assistant", "content": "y" * 1000},
     ] * 6
-    await BangJoClient().ask(
-        "berapa emisi?", {"segment": {"name": "Jalan " + "x" * 4000}}, history
-    )
+    await ask("berapa emisi?", {"segment": {"name": "Jalan " + "x" * 4000}}, history)
 
     call = client.calls[0]
     # Output is never trimmed; the oversized history is what gets dropped.
@@ -304,7 +301,7 @@ async def test_ask_llm_maps_payload_too_large(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
 
     with pytest.raises(BangJoLLMError) as exc:
-        await BangJoClient().ask("halo", _base_context(), [])
+        await ask("halo", _base_context(), [])
 
     assert exc.value.reason == "payload_too_large"
     assert len(client.calls) == 2
@@ -317,14 +314,12 @@ async def test_ask_llm_style_controls_system_instruction(monkeypatch):
 
     general = _FakeClient(["**Ringkasan** jawaban umum yang cukup panjang."])
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: general)
-    await BangJoClient().ask("berapa emisinya?", _base_context(), [], style="general")
+    await ask("berapa emisinya?", _base_context(), [], style="general")
     general_system = general.calls[0]["messages"][0]["content"]
 
     intervention = _FakeClient(["**Ringkasan** jawaban intervensi yang cukup panjang."])
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: intervention)
-    await BangJoClient().ask(
-        "apa intervensinya?", _base_context(), [], style="intervention"
-    )
+    await ask("apa intervensinya?", _base_context(), [], style="intervention")
     intervention_system = intervention.calls[0]["messages"][0]["content"]
 
     assert "JANGAN memaksa bagian" in general_system
@@ -340,9 +335,7 @@ async def test_ask_llm_instructs_the_requested_language(monkeypatch):
     english = _FakeClient(["**Summary** the camera sees steady traffic."])
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: english)
 
-    await BangJoClient().ask(
-        "How busy is the camera?", _base_context(), [], language="en"
-    )
+    await ask("How busy is the camera?", _base_context(), [], language="en")
 
     system = english.calls[0]["messages"][0]["content"]
     assert "Answer in natural English" in system
@@ -482,12 +475,8 @@ class _FakeDB:
         return self._results.pop(0)
 
 
-def _context_service(db, facts=None, live=None):
-    return ContextService(BangJoRepository(db), SegmentRepository(db), facts, live)
-
-
 @pytest.mark.asyncio
-async def test_build_context_reports_camera_live_history_and_series():
+async def test_build_context_reports_camera_live_history_and_series(monkeypatch):
     moment = datetime.now(UTC)
     segment = SimpleNamespace(
         id=uuid.uuid4(), road_segment_id="SEG-0137", name="Jalan Kenari", length_km=0.73
@@ -533,18 +522,19 @@ async def test_build_context_reports_camera_live_history_and_series():
         ahp_metadata={"calculation_metadata": {"is_interpolated": True}},
     )
 
-    class FakeFacts:
-        async def get(self, road_segment_id):
-            return display
+    async def fake_fact(db, road_segment_id):
+        return display
 
-    class FakeLive:
-        async def get_camera_states(self, camera_ids):
-            return {
-                camera_ids[0]: {
-                    "occupancy": {"car": 2, "motorcycle": 5},
-                    "instant_emission": {"total_co2_kg_per_hr": 1.2},
-                }
-            }
+    monkeypatch.setattr(contexts.display_fact, "get", fake_fact)
+
+    live = InMemoryLiveHub()
+    live.set_latest_emission(
+        settings.track_cams_list[0],
+        {
+            "occupancy": {"car": 2, "motorcycle": 5},
+            "instant_emission": {"total_co2_kg_per_hr": 1.2},
+        },
+    )
 
     wib = timezone(timedelta(hours=7))
     today_start = moment.astimezone(wib).replace(
@@ -578,7 +568,7 @@ async def test_build_context_reports_camera_live_history_and_series():
         ]
     )
 
-    context = await _context_service(db, FakeFacts(), FakeLive()).build()
+    context = await contexts.build(db, live)
 
     assert context["camera"]["camera_id"] == "atcs_balaikota_timur"
     assert context["camera"]["last_success_at"] == moment.isoformat()
@@ -598,8 +588,8 @@ async def test_build_context_reports_camera_live_history_and_series():
 
 @pytest.mark.asyncio
 async def test_build_context_returns_none_for_an_unknown_segment():
-    service = _context_service(_FakeDB([_FakeResult(rows=[])]))
-    assert await service.build("SEG-9999") is None
+    db = _FakeDB([_FakeResult(rows=[])])
+    assert await contexts.build(db, None, "SEG-9999") is None
 
 
 @pytest.mark.asyncio
@@ -623,12 +613,11 @@ async def test_build_overview_context_and_payload_use_the_single_segment(monkeyp
         "hourly_series": [],
     }
 
-    async def fake_build(road_segment_id="SEG-0137"):
+    async def fake_build(db, live, road_segment_id="SEG-0137"):
         return context
 
-    service = _context_service(None)
-    monkeypatch.setattr(service, "build", fake_build)
-    overview = await service.build_overview()
+    monkeypatch.setattr(contexts, "build", fake_build)
+    overview = await contexts.build_overview(None, None)
     payload = overview_payload(overview)
 
     assert overview["scope"] == "overview"
@@ -823,40 +812,44 @@ def _route_context():
     }
 
 
-def _chat_service(build=None, ask=None):
-    contexts = _context_service(None)
-    if build:
-        contexts.build_for_scope = build
-    client = BangJoClient()
-    if ask:
-        client.ask = ask
-    return ChatService(contexts, client, AnswerCache(None))
+@pytest.fixture
+def ask_bangjo(monkeypatch):
+    """Ask through the service, with context building and the LLM replaced."""
+
+    async def run(message, build=None, ask=None, **options):
+        if build:
+            monkeypatch.setattr(chat.contexts, "build_for_scope", build)
+        if ask:
+            monkeypatch.setattr(chat.client, "ask", ask)
+        return await chat.chat(
+            None, None, None, ChatRequest(message=message, **options)
+        )
+
+    return run
 
 
 @pytest.mark.asyncio
-async def test_bangjo_chat_maps_llm_failure_to_502():
-    async def fake_build(scope, message):
+async def test_bangjo_chat_maps_llm_failure_to_502(ask_bangjo):
+    async def fake_build(db, live, scope, message):
         return _route_context(), "Jalan Kenari", None
 
     async def failing_ask_llm(*args, **kwargs):
         raise BangJoLLMError("http_error")
 
     with pytest.raises(UpstreamFailed) as exc:
-        await _chat_service(build=fake_build, ask=failing_ask_llm).chat(
-            ChatRequest(message="berapa emisi jalan kenari")
+        await ask_bangjo(
+            "berapa emisi jalan kenari", build=fake_build, ask=failing_ask_llm
         )
 
     assert exc.value.status_code == 502
 
 
 @pytest.mark.asyncio
-async def test_bangjo_chat_blocks_out_of_scope_before_context():
-    async def fail_build(scope, message):
+async def test_bangjo_chat_blocks_out_of_scope_before_context(ask_bangjo):
+    async def fail_build(db, live, scope, message):
         raise AssertionError("context must not be built for a blocked input")
 
-    response = await _chat_service(build=fail_build).chat(
-        ChatRequest(message="apa resep rendang yang enak sekali")
-    )
+    response = await ask_bangjo("apa resep rendang yang enak sekali", build=fail_build)
 
     assert response["blocked"] is True
     assert response["answer"] is None
@@ -864,10 +857,12 @@ async def test_bangjo_chat_blocks_out_of_scope_before_context():
 
 
 @pytest.mark.asyncio
-async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language():
+async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
+    ask_bangjo,
+):
     captured = {}
 
-    async def fake_build(scope, message):
+    async def fake_build(db, live, scope, message):
         captured["scope"] = scope
         return _route_context(), "Jalan Kenari", None
 
@@ -879,8 +874,8 @@ async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
             "source": "llm",
         }
 
-    response = await _chat_service(build=fake_build, ask=fake_ask).chat(
-        ChatRequest(message="How busy is Jalan Kenari?", language="en")
+    response = await ask_bangjo(
+        "How busy is Jalan Kenari?", language="en", build=fake_build, ask=fake_ask
     )
 
     assert captured["scope"] == {"kind": "segment", "segment_ids": ["SEG-0137"]}
@@ -892,7 +887,7 @@ async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
 
 
 @pytest.mark.asyncio
-async def test_bangjo_chat_meta_question_answers_from_project_knowledge():
+async def test_bangjo_chat_meta_question_answers_from_project_knowledge(ask_bangjo):
     captured = {}
 
     async def fake_ask_llm(message, context, history, *args, **kwargs):
@@ -902,9 +897,7 @@ async def test_bangjo_chat_meta_question_answers_from_project_knowledge():
             "source": "llm",
         }
 
-    response = await _chat_service(ask=fake_ask_llm).chat(
-        ChatRequest(message="Apa itu EcoTraffic?")
-    )
+    response = await ask_bangjo("Apa itu EcoTraffic?", ask=fake_ask_llm)
 
     assert response["needs_selection"] is False
     assert response["context_label"] == "Pengetahuan proyek"
@@ -912,19 +905,21 @@ async def test_bangjo_chat_meta_question_answers_from_project_knowledge():
 
 
 @pytest.mark.asyncio
-async def test_bangjo_chat_meta_disabled_declines_as_last_resort(monkeypatch):
+async def test_bangjo_chat_meta_disabled_declines_as_last_resort(
+    ask_bangjo, monkeypatch
+):
     monkeypatch.setattr(settings, "BANGJO_META_SCOPE_ENABLED", False)
     monkeypatch.setattr(settings, "GROQ_API_KEY", None)
 
-    response = await _chat_service().chat(ChatRequest(message="Apa itu EcoTraffic?"))
+    response = await ask_bangjo("Apa itu EcoTraffic?")
 
     assert response["blocked"] is True
     assert response["message"] == guardrails.DECLINE_MESSAGE
 
 
 @pytest.mark.asyncio
-async def test_bangjo_chat_returns_not_found_when_the_segment_is_missing():
-    async def fake_build(scope, message):
+async def test_bangjo_chat_returns_not_found_when_the_segment_is_missing(ask_bangjo):
+    async def fake_build(db, live, scope, message):
         return (
             None,
             None,
@@ -939,9 +934,7 @@ async def test_bangjo_chat_returns_not_found_when_the_segment_is_missing():
             },
         )
 
-    response = await _chat_service(build=fake_build).chat(
-        ChatRequest(message="berapa emisinya?")
-    )
+    response = await ask_bangjo("berapa emisinya?", build=fake_build)
 
     assert response["needs_selection"] is True
     assert response["detail"] == "Segmen 'SEG-0137' tidak ditemukan."

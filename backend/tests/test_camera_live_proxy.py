@@ -6,8 +6,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.cameras import domain
-from app.cameras.repository import CameraRepository
-from app.cameras.service import CameraService
+from app.cameras.service import list_cameras
 from app.core.config import settings
 
 
@@ -91,7 +90,7 @@ async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
     )
     db = _CameraDB([(camera, {"coordinates": [110.37, -7.79]})])
 
-    collection = await CameraService(CameraRepository(db), None, None).list_cameras()
+    collection = await list_cameras(db)
 
     assert len(collection.features) == 1
     assert collection.features[0].properties.camera_id == "atcs_balaikota_timur"

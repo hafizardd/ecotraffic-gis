@@ -20,7 +20,7 @@ import cv2
 
 from app.emissions.domain.fuel_model import calculate_emission
 from app.tracking.client.capture import grab_frame
-from app.tracking.client.detector import VehicleDetector
+from app.tracking.client.detector import Detector, detect, load_detector
 
 STREAM_URL = os.getenv(
     "STREAM_URL",
@@ -32,7 +32,7 @@ OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "..", "logs", "spot_checks"
 
 
 def run_spot_check(
-    detector: VehicleDetector,
+    detector: Detector,
     output_dir: str,
     frame_index: int = 1,
 ):
@@ -41,7 +41,7 @@ def run_spot_check(
     frame = grab_frame(STREAM_URL, REFERER)
     if frame is None:
         raise RuntimeError("frame capture failed")
-    counts, annotated = detector.detect(frame)
+    counts, annotated = detect(detector, frame)
     emission = calculate_emission(counts)
 
     # Print counts + emission to terminal
@@ -68,7 +68,7 @@ def main(count: int, interval: int, output_dir: str):
     os.makedirs(output_dir, exist_ok=True)
 
     print("Loading YOLO model...")
-    detector = VehicleDetector()
+    detector = load_detector()
     print(f"Capturing {count} frame(s), {interval}s apart.")
     print(f"Output dir: {output_dir}\n")
 

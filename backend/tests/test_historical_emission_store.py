@@ -6,7 +6,7 @@ from app.emissions.domain.camera_aggregation import (
     EmissionWindows,
     observe,
 )
-from app.emissions.repository import SyncEmissionRepository, aggregate_row
+from app.emissions.repository import aggregate_row, save_aggregates
 
 
 def _aggregate():
@@ -42,7 +42,5 @@ def test_historical_row_preserves_window_mean_semantics():
 
 def test_historical_store_skips_empty_completed_windows():
     calls = []
-    repository = SyncEmissionRepository(session_factory=lambda: calls.append("session"))
-
-    assert repository.save_aggregates([]) == 0
+    assert save_aggregates(lambda: calls.append("session"), []) == 0
     assert calls == []

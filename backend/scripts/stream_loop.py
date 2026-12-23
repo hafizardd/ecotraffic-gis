@@ -24,7 +24,7 @@ import cv2
 
 from app.emissions.domain.fuel_model import calculate_emission
 from app.tracking.client.capture import grab_frame
-from app.tracking.client.detector import VehicleDetector
+from app.tracking.client.detector import Detector, detect, load_detector
 
 # ------------------------------------------------------------------
 # Logging setup
@@ -132,7 +132,7 @@ def write_row(writer, camera_id: str, counts: dict, emission: dict, duration: fl
 
 
 def run_cycle(
-    detector: VehicleDetector,
+    detector: Detector,
     writer: csv.DictWriter,
     camera_id: str,
     stream_url: str,
@@ -155,7 +155,7 @@ def run_cycle(
         raise RuntimeError("frame capture failed")
 
     # 2. Detect vehicles
-    counts, annotated = detector.detect(frame)
+    counts, annotated = detect(detector, frame)
 
     # 3. Calculate emissions
     emission = calculate_emission(counts)
@@ -237,7 +237,7 @@ def main(
     logger.info("  Press Ctrl+C to stop.\n")
 
     # Load model once
-    detector = VehicleDetector()
+    detector = load_detector()
 
     # Open CSV
     csv_file, writer = open_csv(csv_path)

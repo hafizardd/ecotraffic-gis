@@ -1,24 +1,27 @@
 import logging
 import time
-from collections import deque
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import numpy as np
 
 from app.cameras.domain import CameraSource
 from app.core.config import settings
+from app.core.database import SyncSessions
+from app.emissions import repository as emission_repository
 from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
     EmissionWindows,
     observe,
 )
 from app.emissions.domain.fuel_model import calculate_emission
-from app.emissions.repository import SyncEmissionRepository
 from app.live.domain import camera_state
-from app.live.repository.writer import LiveWriter
+from app.live.repository import writer
+from app.live.repository.writer import LivePublisher
 from app.observability import metrics
-from app.tracking.client.detector import VehicleDetector
+from app.tracking.client.detector import Detector, annotate, parse_tracks, track
 from app.tracking.domain.flow import (
+    CompletedFlow,
     FlowState,
     FlowWindow,
     add_exits,
@@ -26,185 +29,220 @@ from app.tracking.domain.flow import (
     occupancy_counts,
 )
 from app.tracking.domain.rois import to_normalized
-from app.tracking.service.flow import FlowService
+from app.tracking.service import flow
+from app.tracking.service.flow import MappingsCache
 
 logger = logging.getLogger(__name__)
 
+_MAX_PENDING_WINDOWS = 10
 
-class CameraTrackingService:
-    """Everything one camera's frames turn into. Holds tracker state, so use one
-    instance per camera and thread."""
 
-    def __init__(
-        self,
-        camera: CameraSource,
-        detector: VehicleDetector,
-        live: LiveWriter,
-        emissions: SyncEmissionRepository,
-        flow: FlowService,
-    ) -> None:
-        self.camera = camera
-        self.camera_id = camera.camera_id
-        self.detector = detector
-        self.live = live
-        self.emissions = emissions
-        self.flow = flow
-        self.emission_windows = EmissionWindows(
-            window_seconds=settings.TRACK_DB_FLUSH_SECONDS,
-        )
-        self.flow_state = self._new_flow_state()
-        self.flow_window = FlowWindow(
+@dataclass(frozen=True, slots=True)
+class Tracker:
+    """What one camera's frames are processed with."""
+
+    camera: CameraSource
+    detector: Detector
+    live: LivePublisher
+    open_db: SyncSessions
+
+
+@dataclass(frozen=True, slots=True)
+class TrackerState:
+    """What is remembered from one frame to the next."""
+
+    emission_windows: EmissionWindows
+    flow: FlowState
+    flow_window: FlowWindow
+    pending_windows: tuple[CompletedFlow, ...] = ()
+    mappings: MappingsCache | None = None
+    last_flow_frame_at: datetime | None = None
+    last_emission_publish: float = float("-inf")
+
+
+def initial_state() -> TrackerState:
+    return TrackerState(
+        emission_windows=EmissionWindows(
+            window_seconds=settings.TRACK_DB_FLUSH_SECONDS
+        ),
+        flow=_new_flow_state(),
+        flow_window=FlowWindow(
             settings.SEGMENT_OBSERVATION_WINDOW_SECONDS,
             max_gap_seconds=max(5, 3 / float(settings.TRACK_FPS)),
-        )
-        self._pending_windows: deque[tuple[dict[str, int], float, datetime]] = deque()
-        self._last_flow_frame_at: datetime | None = None
-        self._last_emission_publish = float("-inf")
+        ),
+    )
 
-    def process(self, frame: np.ndarray) -> bool:
-        """Track, count, store and publish one frame; False when the model gave nothing."""
-        try:
-            with metrics.INFERENCE.labels(self.camera_id).time():
-                result = self.detector.track(
-                    frame, tracker=settings.YOLO_TRACKER, iou=settings.YOLO_IOU
-                )
-        except Exception:
-            metrics.TRACK_ERRORS.labels(self.camera_id, "inference").inc()
-            logger.exception(
-                "tracking_inference_failed", extra={"camera_id": self.camera_id}
-            )
-            return False
-        if result is None:
-            return False
-        tracks = self.detector.parse_tracks(frame, result)
-        occupancy = occupancy_counts(tracks)
-        captured_at = datetime.now(UTC)
-        flow_exits = self._count_flow(tracks, captured_at)
-        instant_emission = calculate_emission(occupancy)
-        self._record_emission(occupancy, flow_exits, instant_emission, captured_at)
-        annotated = self.detector.annotate(frame, result)
-        try:
-            self.live.save_snapshot(self.camera_id, annotated, time.time())
-            metrics.TRACK_FRAMES.labels(self.camera_id).inc()
-            metrics.TRACK_LAST.labels(self.camera_id).set(time.time())
-        except Exception:
-            metrics.TRACK_ERRORS.labels(self.camera_id, "snapshot").inc()
-            logger.warning(
-                "tracking_snapshot_store_failed", extra={"camera_id": self.camera_id}
-            )
-        try:
-            self.live.publish_tracks(
-                self.camera_id,
-                {
-                    "type": "track_update",
-                    "camera_id": self.camera_id,
-                    "timestamp": datetime.now(UTC).isoformat(),
-                    "tracks": tracks,
-                    "occupancy": occupancy,
-                    "flow_exits": flow_exits,
-                    "instant_emission": instant_emission,
-                    "roi": to_normalized(self.camera_id),
-                },
-            )
-        except Exception:
-            metrics.TRACK_ERRORS.labels(self.camera_id, "publish").inc()
-            logger.warning(
-                "tracking_publish_failed", extra={"camera_id": self.camera_id}
-            )
-        return True
 
-    def _count_flow(self, tracks: list[dict], captured_at: datetime) -> dict[str, int]:
-        if (
-            self._last_flow_frame_at is not None
-            and (captured_at - self._last_flow_frame_at).total_seconds()
-            > self.flow_window.max_gap_seconds
-        ):
-            # Missing tracks from before a capture outage are not exits.
-            self.flow_state = self._new_flow_state()
-        self._last_flow_frame_at = captured_at
-        self.flow_state, flow_exits = count_exits(self.flow_state, tracks)
-        self.flow_window, completed_flow = add_exits(
-            self.flow_window, flow_exits, captured_at
-        )
-        if completed_flow is not None:
-            if len(self._pending_windows) >= 10:
-                logger.error(
-                    "tracking_flow_retry_buffer_full",
-                    extra={"camera_id": self.camera_id},
-                )
-                self._pending_windows.popleft()
-            self._pending_windows.append(completed_flow)
-            stored = False
-            while self._pending_windows:
-                counts, duration, observed_at = self._pending_windows[0]
-                status = self.flow.store(
-                    self.camera_id, str(self.camera.id), counts, observed_at, duration
-                )
-                if status == "failed":
-                    break
-                stored = stored or status == "observation_stored"
-                self._pending_windows.popleft()
-            if stored:
-                self.flow.reconcile_in_background()
-        return flow_exits
-
-    def _record_emission(
-        self,
-        occupancy: dict[str, int],
-        flow_exits: dict[str, int],
-        instant_emission: dict,
-        captured_at: datetime,
-    ) -> None:
-        self.emission_windows, current = observe(
-            self.emission_windows,
-            EmissionObservation(
-                camera_id=self.camera_id,
-                camera_database_id=str(self.camera.id),
-                job_id=f"track-{self.camera_id}-{captured_at.timestamp()}",
-                captured_at=captured_at,
-                vehicle_counts=occupancy,
-            ),
-        )
-        latest = camera_state(current.current, datetime.now(UTC))
-        latest.update(
+def process(
+    tracker: Tracker, state: TrackerState, frame: np.ndarray
+) -> tuple[TrackerState, bool]:
+    """Track, count, store and publish one frame; False when the model gave nothing."""
+    camera_id = tracker.camera.camera_id
+    try:
+        with metrics.INFERENCE.labels(camera_id).time():
+            result = track(
+                tracker.detector,
+                frame,
+                tracker=settings.YOLO_TRACKER,
+                iou=settings.YOLO_IOU,
+            )
+    except Exception:
+        metrics.TRACK_ERRORS.labels(camera_id, "inference").inc()
+        logger.exception("tracking_inference_failed", extra={"camera_id": camera_id})
+        return state, False
+    if result is None:
+        return state, False
+    tracks = parse_tracks(tracker.detector, frame, result)
+    occupancy = occupancy_counts(tracks)
+    captured_at = datetime.now(UTC)
+    state, flow_exits = _count_flow(tracker, state, tracks, captured_at)
+    instant_emission = calculate_emission(occupancy)
+    state = _record_emission(
+        tracker, state, occupancy, flow_exits, instant_emission, captured_at
+    )
+    annotated = annotate(tracker.detector, frame, result)
+    try:
+        writer.save_snapshot(tracker.live, camera_id, annotated, time.time())
+        metrics.TRACK_FRAMES.labels(camera_id).inc()
+        metrics.TRACK_LAST.labels(camera_id).set(time.time())
+    except Exception:
+        metrics.TRACK_ERRORS.labels(camera_id, "snapshot").inc()
+        logger.warning("tracking_snapshot_store_failed", extra={"camera_id": camera_id})
+    try:
+        writer.publish_tracks(
+            tracker.live,
+            camera_id,
             {
-                "type": "emission_update",
-                "source": "tracking",
+                "type": "track_update",
+                "camera_id": camera_id,
+                "timestamp": datetime.now(UTC).isoformat(),
+                "tracks": tracks,
                 "occupancy": occupancy,
                 "flow_exits": flow_exits,
                 "instant_emission": instant_emission,
-                "calculation_mode": "live_occupancy_estimate",
-            }
+                "roi": to_normalized(camera_id),
+            },
         )
-        now_mono = time.monotonic()
-        # Detection runs at TRACK_FPS, but browsers only need ~1 numeric update a
-        # second; per-frame publishes re-rendered every client 8x/s for nothing.
-        if (
-            now_mono - self._last_emission_publish
-            >= settings.LIVE_EMISSION_PUBLISH_SECONDS
-            or current.completed
-        ):
-            self._last_emission_publish = now_mono
-            try:
-                self.live.publish_camera_state(self.camera_id, latest)
-            except Exception:
-                metrics.TRACK_ERRORS.labels(self.camera_id, "emission_publish").inc()
-                logger.exception(
-                    "tracking_emission_publish_failed",
-                    extra={"camera_id": self.camera_id},
-                )
-        for completed in current.completed:
-            try:
-                self.emissions.save_aggregates((completed,))
-            except Exception:
-                logger.exception(
-                    "tracking_historical_emission_store_failed",
-                    extra={"camera_id": self.camera_id},
-                )
+    except Exception:
+        metrics.TRACK_ERRORS.labels(camera_id, "publish").inc()
+        logger.warning("tracking_publish_failed", extra={"camera_id": camera_id})
+    return state, True
 
-    @staticmethod
-    def _new_flow_state() -> FlowState:
-        return FlowState(
-            min_frames=settings.TRACK_FLOW_MIN_FRAMES,
-            exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
+
+def _count_flow(
+    tracker: Tracker, state: TrackerState, tracks: list[dict], captured_at: datetime
+) -> tuple[TrackerState, dict[str, int]]:
+    interrupted = (
+        state.last_flow_frame_at is not None
+        and (captured_at - state.last_flow_frame_at).total_seconds()
+        > state.flow_window.max_gap_seconds
+    )
+    # Missing tracks from before a capture outage are not exits.
+    flow_state, flow_exits = count_exits(
+        _new_flow_state() if interrupted else state.flow, tracks
+    )
+    flow_window, completed_flow = add_exits(state.flow_window, flow_exits, captured_at)
+    state = replace(
+        state,
+        flow=flow_state,
+        flow_window=flow_window,
+        last_flow_frame_at=captured_at,
+    )
+    if completed_flow is None:
+        return state, flow_exits
+    if len(state.pending_windows) >= _MAX_PENDING_WINDOWS:
+        logger.error(
+            "tracking_flow_retry_buffer_full",
+            extra={"camera_id": tracker.camera.camera_id},
         )
+    pending = (*state.pending_windows, completed_flow)[-_MAX_PENDING_WINDOWS:]
+    state, stored = _store_pending(tracker, replace(state, pending_windows=pending))
+    if stored:
+        flow.reconcile_in_background(tracker.open_db, tracker.live)
+    return state, flow_exits
+
+
+def _store_pending(tracker: Tracker, state: TrackerState) -> tuple[TrackerState, bool]:
+    """Store windows oldest first; the ones from a failure on wait for the next call."""
+    mappings, stored = state.mappings, False
+    for index, (counts, duration, observed_at) in enumerate(state.pending_windows):
+        mappings, status = flow.store(
+            tracker.open_db,
+            mappings,
+            tracker.camera.camera_id,
+            str(tracker.camera.id),
+            counts,
+            observed_at,
+            duration,
+        )
+        if status == "failed":
+            waiting = state.pending_windows[index:]
+            return replace(state, mappings=mappings, pending_windows=waiting), stored
+        stored = stored or status == "observation_stored"
+    return replace(state, mappings=mappings, pending_windows=()), stored
+
+
+def _record_emission(
+    tracker: Tracker,
+    state: TrackerState,
+    occupancy: dict[str, int],
+    flow_exits: dict[str, int],
+    instant_emission: dict,
+    captured_at: datetime,
+) -> TrackerState:
+    camera_id = tracker.camera.camera_id
+    emission_windows, current = observe(
+        state.emission_windows,
+        EmissionObservation(
+            camera_id=camera_id,
+            camera_database_id=str(tracker.camera.id),
+            job_id=f"track-{camera_id}-{captured_at.timestamp()}",
+            captured_at=captured_at,
+            vehicle_counts=occupancy,
+        ),
+    )
+    now_mono = time.monotonic()
+    # Detection runs at TRACK_FPS, but browsers only need ~1 numeric update a
+    # second; per-frame publishes re-rendered every client 8x/s for nothing.
+    publish_due = (
+        now_mono - state.last_emission_publish >= settings.LIVE_EMISSION_PUBLISH_SECONDS
+        or bool(current.completed)
+    )
+    if publish_due:
+        latest = {
+            **camera_state(current.current, datetime.now(UTC)),
+            "type": "emission_update",
+            "source": "tracking",
+            "occupancy": occupancy,
+            "flow_exits": flow_exits,
+            "instant_emission": instant_emission,
+            "calculation_mode": "live_occupancy_estimate",
+        }
+        try:
+            writer.publish_camera_state(tracker.live, camera_id, latest)
+        except Exception:
+            metrics.TRACK_ERRORS.labels(camera_id, "emission_publish").inc()
+            logger.exception(
+                "tracking_emission_publish_failed",
+                extra={"camera_id": camera_id},
+            )
+    for completed in current.completed:
+        try:
+            emission_repository.save_aggregates(tracker.open_db, (completed,))
+        except Exception:
+            logger.exception(
+                "tracking_historical_emission_store_failed",
+                extra={"camera_id": camera_id},
+            )
+    return replace(
+        state,
+        emission_windows=emission_windows,
+        last_emission_publish=now_mono if publish_due else state.last_emission_publish,
+    )
+
+
+def _new_flow_state() -> FlowState:
+    return FlowState(
+        min_frames=settings.TRACK_FLOW_MIN_FRAMES,
+        exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
+    )

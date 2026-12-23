@@ -2,14 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.live.repository.frames import FramePayloadTooLarge, RedisFrameStore
+from app.live.repository.frames import FramePayloadTooLarge, load_frame, store_frame
 
 
 class _Redis:
     def __init__(self):
         self.values = {}
         self.setex_calls = []
-        self.deleted = []
 
     def setex(self, key, ttl, value):
         self.values[key] = value
@@ -17,10 +16,6 @@ class _Redis:
 
     def get(self, key):
         return self.values.get(key)
-
-    def delete(self, key):
-        self.deleted.append(key)
-        self.values.pop(key, None)
 
 
 class _Encoded:
@@ -59,39 +54,35 @@ class _Numpy:
 def test_frame_is_compressed_stored_with_ttl_and_loaded():
     redis = _Redis()
     cv2 = _Cv2(payload=b"compressed-frame")
-    store = RedisFrameStore(
+
+    store_frame(
         redis,
+        "frame-1",
+        object(),
         ttl_seconds=180,
         max_bytes=100,
         jpeg_quality=85,
         cv2_module=cv2,
-        numpy_module=_Numpy(),
     )
+    loaded = load_frame(redis, "frame-1", cv2_module=cv2, numpy_module=_Numpy())
 
-    stored = store.store("job-1", object())
-    loaded = store.load(stored.key)
-    store.delete(stored.key)
-
-    assert stored.key == "inference:frame:job-1"
-    assert stored.size_bytes == len(b"compressed-frame")
-    assert redis.setex_calls == [(stored.key, 180, b"compressed-frame")]
+    assert redis.setex_calls == [("frame-1", 180, b"compressed-frame")]
     assert cv2.encode_parameters == [1, 85]
     assert loaded.size == 1
-    assert redis.deleted == [stored.key]
 
 
 def test_oversized_frame_is_rejected_before_redis_write():
     redis = _Redis()
-    store = RedisFrameStore(
-        redis,
-        ttl_seconds=180,
-        max_bytes=3,
-        jpeg_quality=85,
-        cv2_module=_Cv2(payload=b"too-large"),
-        numpy_module=_Numpy(),
-    )
 
     with pytest.raises(FramePayloadTooLarge):
-        store.store("job-1", object())
+        store_frame(
+            redis,
+            "frame-1",
+            object(),
+            ttl_seconds=180,
+            max_bytes=3,
+            jpeg_quality=85,
+            cv2_module=_Cv2(payload=b"too-large"),
+        )
 
     assert redis.setex_calls == []

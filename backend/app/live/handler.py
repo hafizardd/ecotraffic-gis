@@ -13,7 +13,9 @@ from fastapi import (
 )
 
 from app.core.config import settings
-from app.live.dependencies import open_live_service
+from app.core.database import get_session_factory
+from app.live import service
+from app.live.dependencies import LiveStoreDep
 from app.live.schema import InternalBroadcastPayload
 
 logger = logging.getLogger(__name__)
@@ -73,11 +75,12 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-async def send_initial_state(websocket: WebSocket) -> None:
+async def send_initial_state(websocket: WebSocket, live: LiveStoreDep) -> None:
     """On new client connect, immediately send the latest known state."""
     try:
-        async with open_live_service() as service:
-            payloads = await service.initial_state()
+        # Not a dependency: that would hold the connection as long as the WebSocket.
+        async with get_session_factory()() as db:
+            payloads = await service.initial_state(db, live)
         for payload in payloads:
             await asyncio.wait_for(
                 websocket.send_text(json.dumps(payload)), timeout=2.0
@@ -87,13 +90,13 @@ async def send_initial_state(websocket: WebSocket) -> None:
 
 
 @router.websocket("/ws/emissions")
-async def websocket_emissions(websocket: WebSocket):
+async def websocket_emissions(websocket: WebSocket, live: LiveStoreDep):
     accepted = await manager.connect(websocket)
     if not accepted:
         return
 
     try:
-        await send_initial_state(websocket)
+        await send_initial_state(websocket, live)
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:

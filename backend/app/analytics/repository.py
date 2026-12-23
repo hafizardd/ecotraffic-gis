@@ -254,93 +254,113 @@ def history_id_query(
     )
 
 
-class AnalyticsRepository:
-    def __init__(self, db: AsyncSession) -> None:
-        self.db = db
-
-    async def period_bounds(
-        self, source_mode: str
-    ) -> tuple[datetime | None, datetime | None]:
-        """First and last moment the monitored segment has facts for."""
-        bounds = (
-            select(
-                func.min(SegmentEmission.period_start),
-                func.max(SegmentEmission.period_end),
-            )
-            .join(RoadSegment)
-            .where(RoadSegment.road_segment_id == SEGMENT_ID)
+async def period_bounds(
+    db: AsyncSession, source_mode: str
+) -> tuple[datetime | None, datetime | None]:
+    """First and last moment the monitored segment has facts for."""
+    bounds = (
+        select(
+            func.min(SegmentEmission.period_start),
+            func.max(SegmentEmission.period_end),
         )
-        if source_mode:
-            bounds = bounds.where(source_scope(source_mode))
-        first, last = (await self.db.execute(bounds)).one()
-        return first, last
+        .join(RoadSegment)
+        .where(RoadSegment.road_segment_id == SEGMENT_ID)
+    )
+    if source_mode:
+        bounds = bounds.where(source_scope(source_mode))
+    first, last = (await db.execute(bounds)).one()
+    return first, last
 
-    async def segment_name(self) -> str | None:
-        result = await self.db.execute(
-            select(RoadSegment.name)
-            .where(RoadSegment.road_segment_id == SEGMENT_ID)
-            .limit(1)
-        )
-        return result.scalar_one_or_none()
 
-    async def latest_facts(self, filters: AnalyticsFilter) -> list[RowMapping]:
-        facts = fact_query(filters, latest=True).cte("latest_facts")
-        return await self._rows(select(facts))
+async def segment_name(db: AsyncSession) -> str | None:
+    result = await db.execute(
+        select(RoadSegment.name)
+        .where(RoadSegment.road_segment_id == SEGMENT_ID)
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
 
-    async def trend(self, filters: AnalyticsFilter, seconds: int) -> list[RowMapping]:
-        return await self._rows(trend_query(filters, seconds))
 
-    async def composition(self, filters: AnalyticsFilter) -> RowMapping:
-        return (await self.db.execute(composition_query(filters))).mappings().one()
+async def latest_facts(db: AsyncSession, filters: AnalyticsFilter) -> list[RowMapping]:
+    facts = fact_query(filters, latest=True).cte("latest_facts")
+    return await _rows(db, select(facts))
 
-    async def vehicle_totals(self, filters: AnalyticsFilter) -> RowMapping:
-        return (await self.db.execute(vehicle_totals_query(filters))).mappings().one()
 
-    async def vehicle_series(
-        self, filters: AnalyticsFilter, seconds: int
-    ) -> list[RowMapping]:
-        return await self._rows(vehicle_series_query(filters, seconds))
+async def trend(
+    db: AsyncSession, filters: AnalyticsFilter, seconds: int
+) -> list[RowMapping]:
+    return await _rows(db, trend_query(filters, seconds))
 
-    async def count_history(self, filters: AnalyticsFilter) -> int:
-        facts = history_id_query(filters).order_by(None).subquery()
-        result = await self.db.execute(select(func.count()).select_from(facts))
-        return result.scalar_one()
 
-    async def history_page(
-        self, filters: AnalyticsFilter, sort: str, order: str, page: int, page_size: int
-    ) -> list[RowMapping]:
-        query = history_query(filters, sort, order)
-        return await self._rows(query.offset((page - 1) * page_size).limit(page_size))
+async def composition(db: AsyncSession, filters: AnalyticsFilter) -> RowMapping:
+    return (await db.execute(composition_query(filters))).mappings().one()
 
-    async def stream_history(
-        self, filters: AnalyticsFilter
-    ) -> AsyncIterator[RowMapping]:
-        query = history_query(filters).execution_options(yield_per=500)
-        stream = await self.db.stream(query)
-        try:
-            async for row in stream.mappings():
-                yield row
-        finally:
-            await stream.close()
 
-    async def history_ids(
-        self, filters: AnalyticsFilter, sort: str, order: str, offset: int, limit: int
-    ) -> list[Row[tuple[uuid.UUID, str]]]:
-        # Same ordered facts the history table shows, so deletes stay on-screen.
-        query = history_id_query(filters, sort, order).offset(offset).limit(limit)
-        return list((await self.db.execute(query)).all())
+async def vehicle_totals(db: AsyncSession, filters: AnalyticsFilter) -> RowMapping:
+    return (await db.execute(vehicle_totals_query(filters))).mappings().one()
 
-    async def delete(self, ids: list[uuid.UUID]) -> int:
-        deleted = 0
-        for index in range(0, len(ids), _DELETE_BATCH_SIZE):
-            result = await self.db.execute(
-                delete(SegmentEmission).where(
-                    SegmentEmission.id.in_(ids[index : index + _DELETE_BATCH_SIZE])
-                )
+
+async def vehicle_series(
+    db: AsyncSession, filters: AnalyticsFilter, seconds: int
+) -> list[RowMapping]:
+    return await _rows(db, vehicle_series_query(filters, seconds))
+
+
+async def count_history(db: AsyncSession, filters: AnalyticsFilter) -> int:
+    facts = history_id_query(filters).order_by(None).subquery()
+    result = await db.execute(select(func.count()).select_from(facts))
+    return result.scalar_one()
+
+
+async def history_page(
+    db: AsyncSession,
+    filters: AnalyticsFilter,
+    sort: str,
+    order: str,
+    page: int,
+    page_size: int,
+) -> list[RowMapping]:
+    query = history_query(filters, sort, order)
+    return await _rows(db, query.offset((page - 1) * page_size).limit(page_size))
+
+
+async def stream_history(
+    db: AsyncSession, filters: AnalyticsFilter
+) -> AsyncIterator[RowMapping]:
+    query = history_query(filters).execution_options(yield_per=500)
+    stream = await db.stream(query)
+    try:
+        async for row in stream.mappings():
+            yield row
+    finally:
+        await stream.close()
+
+
+async def history_ids(
+    db: AsyncSession,
+    filters: AnalyticsFilter,
+    sort: str,
+    order: str,
+    offset: int,
+    limit: int,
+) -> list[Row[tuple[uuid.UUID, str]]]:
+    # Same ordered facts the history table shows, so deletes stay on-screen.
+    query = history_id_query(filters, sort, order).offset(offset).limit(limit)
+    return list((await db.execute(query)).all())
+
+
+async def delete_facts(db: AsyncSession, ids: list[uuid.UUID]) -> int:
+    deleted = 0
+    for index in range(0, len(ids), _DELETE_BATCH_SIZE):
+        result = await db.execute(
+            delete(SegmentEmission).where(
+                SegmentEmission.id.in_(ids[index : index + _DELETE_BATCH_SIZE])
             )
-            deleted += result.rowcount or 0  # ty: ignore[missing-attribute]
-        await self.db.commit()
-        return deleted
+        )
+        deleted += result.rowcount or 0  # ty: ignore[missing-attribute]
+    await db.commit()
+    return deleted
 
-    async def _rows(self, query: Select) -> list[RowMapping]:
-        return list((await self.db.execute(query)).mappings().all())
+
+async def _rows(db: AsyncSession, query: Select) -> list[RowMapping]:
+    return list((await db.execute(query)).mappings().all())

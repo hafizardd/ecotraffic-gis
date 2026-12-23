@@ -18,7 +18,7 @@ from app.emissions.domain.segment_observation import (
     VehicleCountSemantics,
 )
 from app.emissions.domain.tier2_factors import POLLUTANTS
-from app.live.repository.segment_state import SegmentLatestStateStore
+from app.live.repository.segment_state import save_segment_state
 from app.tracking.domain.flow import FlowState, FlowWindow, add_exits, count_exits
 
 BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
@@ -211,7 +211,7 @@ def test_late_processed_old_observation_cannot_replace_newer_redis_state():
         def setex(self, key, ttl, value):
             self.values[key] = value
 
-    store = SegmentLatestStateStore(Redis())
+    redis = Redis()
     newer = {
         "observed_at": (BASE + timedelta(seconds=20)).isoformat(),
         "processed_at": (BASE + timedelta(seconds=21)).isoformat(),
@@ -220,5 +220,6 @@ def test_late_processed_old_observation_cannot_replace_newer_redis_state():
         "observed_at": BASE.isoformat(),
         "processed_at": (BASE + timedelta(seconds=40)).isoformat(),
     }
-    store.save("seg", newer)
-    assert store.save("seg", older)["observed_at"] == newer["observed_at"]
+    save_segment_state(redis, "seg", newer, ttl_seconds=3600)
+    saved = save_segment_state(redis, "seg", older, ttl_seconds=3600)
+    assert saved["observed_at"] == newer["observed_at"]
