@@ -56,15 +56,46 @@ class AnalyticsFilter:
         return name, BUCKETS[name]
 
 
+def encode_history_cursor(period_start: datetime) -> str:
+    """Opaque UTC cursor preserving PostgreSQL microsecond precision."""
+    return utc(period_start).isoformat().replace("+00:00", "Z")
+
+
+def decode_history_cursor(raw: str) -> datetime:
+    """Parse an ISO-8601 cursor timestamp with timezone into UTC."""
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise ValueError("cursor must be a valid ISO-8601 timestamp") from exc
+    return utc(parsed)
+
+
 def envelope(filters: AnalyticsFilter):
+    return metadata_envelope(
+        start=filters.start,
+        end=filters.end,
+        segment_id=filters.segment_id,
+        quality_status=filters.quality_status,
+        source_mode=filters.source_mode,
+    )
+
+
+def metadata_envelope(
+    *,
+    start: datetime | None,
+    end: datetime | None,
+    segment_id: str | None,
+    quality_status: str | None,
+    source_mode: str | None,
+):
     return {
-        "from": filters.start,
-        "to": filters.end,
-        "segment_id": filters.segment_id,
+        "from": start,
+        "to": end,
+        "segment_id": segment_id,
         "corridor_id": None,
         "search": None,
-        "quality_status": filters.quality_status,
-        "source_mode": filters.source_mode,
+        "quality_status": quality_status,
+        "source_mode": source_mode,
         "units": UNITS,
         "aggregation": "mean_per_segment_then_sum_independent_segments",
         # SNAPSHOT_REAL and the precomputed REPLAY dataset are real/derived data.

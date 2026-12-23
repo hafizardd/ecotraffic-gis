@@ -44,6 +44,26 @@ test("map and camera reads can be cancelled", async () => {
   assert.ok(requests.slice(-4).every((request) => request.signal === signal));
 });
 
+test("history fetches use cursor pagination without sending page", async () => {
+  await fetchEmissionHistory({}, { pageSize: 25, order: "desc" });
+  const first = new URL(requests.at(-1).url, "https://api.example");
+  assert.equal(first.searchParams.get("page"), null);
+  assert.equal(first.searchParams.get("cursor"), null);
+  assert.equal(first.searchParams.get("page_size"), "25");
+  assert.equal(first.searchParams.get("order"), "desc");
+  await fetchEmissionHistory(
+    {},
+    { cursor: "2026-09-10T00:01:00.123456Z", pageSize: 25, order: "asc" },
+  );
+  const second = new URL(requests.at(-1).url, "https://api.example");
+  assert.equal(second.searchParams.get("page"), null);
+  assert.equal(
+    second.searchParams.get("cursor"),
+    "2026-09-10T00:01:00.123456Z",
+  );
+  assert.equal(second.searchParams.get("order"), "asc");
+});
+
 test("rolling ranges share one query within a minute", () => {
   const filter = { timeRange: "1h", from: null, to: null };
   const at = (time) =>

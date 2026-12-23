@@ -1,18 +1,20 @@
 """Segment emission analytics and exports with one shared filter contract."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
 from app.analytics import service
 from app.analytics.dependencies import (
     AnalyticsDb,
+    FilterParams,
     FiltersDep,
     HistoryFiltersDep,
     LatestFiltersDep,
 )
+from app.core.errors import InvalidInput
 from app.live.dependencies import LiveStoreDep
 
 router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"])
@@ -43,13 +45,36 @@ async def vehicles(
 @router.get("/history")
 async def history(
     db: AnalyticsDb,
-    filters: HistoryFiltersDep,
-    page: int = Query(1, ge=1),
+    params: Annotated[FilterParams, Depends()],
+    page: int | None = Query(None, ge=1),
     page_size: int = Query(25, ge=1, le=200),
+    cursor: str | None = Query(None),
     sort: str = Query("period_start"),
     order: Literal["asc", "desc"] = "desc",
 ):
-    return await service.history(db, filters, page, page_size, sort, order)
+    if page is not None:
+        if cursor is not None:
+            raise InvalidInput("Cannot combine page and cursor pagination")
+        filters = await service.resolve_filters(
+            db,
+            params.from_,
+            params.to,
+            params.quality_status,
+            "ACTIVE_LIVE",
+            params.newest,
+        )
+        return await service.history(db, filters, page, page_size, sort, order)
+    return await service.history_cursor(
+        db,
+        start=params.from_,
+        end=params.to,
+        quality_status=params.quality_status,
+        source_mode="ACTIVE_LIVE",
+        cursor=cursor,
+        page_size=page_size,
+        sort=sort,
+        order=order,
+    )
 
 
 @router.delete("/history")

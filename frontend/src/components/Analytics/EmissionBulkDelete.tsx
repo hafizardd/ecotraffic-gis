@@ -49,7 +49,7 @@ export default function EmissionBulkDelete({
   query: AnalyticsQuery;
   page: number;
   pageSize: number;
-  totalPages: number;
+  totalPages?: number;
   sort: string;
   order: "asc" | "desc";
   onDeleted: () => void;
@@ -152,7 +152,9 @@ export default function EmissionBulkDelete({
                 }
                 setScope(next);
                 setTarget(
-                  next === "page" ? Math.min(target, totalPages) : target,
+                  next === "page" && totalPages !== undefined
+                    ? Math.min(target, totalPages)
+                    : target,
                 );
                 setMatched(null);
               }}
@@ -181,10 +183,12 @@ export default function EmissionBulkDelete({
               }}
             >
               <FieldLabel>
-                {t("delete.page")}{" "}
-                {t("delete.of", {
-                  total: formatLocalizedNumber(totalPages, lang, 0),
-                })}
+                {t("delete.page")}
+                {totalPages !== undefined
+                  ? ` ${t("delete.of", {
+                      total: formatLocalizedNumber(totalPages, lang, 0),
+                    })}`
+                  : null}
               </FieldLabel>
               <NumberInputStepper
                 decrementLabel={t("delete.prevPage")}

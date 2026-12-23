@@ -5,6 +5,8 @@ import pytest
 
 from app.analytics.domain import (
     AnalyticsFilter,
+    decode_history_cursor,
+    encode_history_cursor,
     serialize_history,
     vehicle_composition,
 )
@@ -223,3 +225,13 @@ def test_late_processed_old_observation_cannot_replace_newer_redis_state():
     save_segment_state(redis, "seg", newer, ttl_seconds=3600)
     saved = save_segment_state(redis, "seg", older, ttl_seconds=3600)
     assert saved["observed_at"] == newer["observed_at"]
+
+
+def test_history_cursor_round_trips_microseconds_and_rejects_invalid():
+    ts = datetime(2026, 9, 10, 12, 34, 56, 789012, tzinfo=UTC)
+    encoded = encode_history_cursor(ts)
+    assert encoded == "2026-09-10T12:34:56.789012Z"
+    assert decode_history_cursor(encoded) == ts
+    for bad in ("not-a-timestamp", "2026-09-10T12:34:56"):
+        with pytest.raises(ValueError):
+            decode_history_cursor(bad)

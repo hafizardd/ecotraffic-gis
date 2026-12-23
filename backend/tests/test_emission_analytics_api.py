@@ -175,7 +175,7 @@ async def test_latest_has_eight_pollutants_and_actual_freshness(api):
 async def test_history_pagination_and_exports_use_identical_facts(api):
     client, params, _ = api
     response = await client.get(
-        "/api/analytics/emissions/history", params={**params, "page_size": 1}
+        "/api/analytics/emissions/history", params={**params, "page": 1, "page_size": 1}
     )
     assert response.status_code == 200, response.text
     assert response.json()["total"] == 2
@@ -226,7 +226,9 @@ async def test_vehicle_analytics_rank_the_single_segment(api):
 async def test_history_delete_beyond_scope_matches_dry_run(api):
     client, params, _ = api
     before = (
-        await client.get("/api/analytics/emissions/history", params=params)
+        await client.get(
+            "/api/analytics/emissions/history", params={**params, "page": 1}
+        )
     ).json()
     options = {**params, "page": 1, "page_size": 1, "scope": "beyond"}
     preview = await client.request(
@@ -244,7 +246,9 @@ async def test_history_delete_beyond_scope_matches_dry_run(api):
     assert deleted.status_code == 200, deleted.text
     assert deleted.json() == {"deleted": 1, "truncated": False}
     remaining = (
-        await client.get("/api/analytics/emissions/history", params=params)
+        await client.get(
+            "/api/analytics/emissions/history", params={**params, "page": 1}
+        )
     ).json()
     # The visible row for the oldest period is gone; its superseded version becomes visible.
     assert remaining["total"] == before["total"]
@@ -265,7 +269,9 @@ async def test_history_delete_page_scope_respects_the_single_segment(api):
     assert deleted.status_code == 200, deleted.text
     assert deleted.json()["deleted"] == 1
     remaining = (
-        await client.get("/api/analytics/emissions/history", params=params)
+        await client.get(
+            "/api/analytics/emissions/history", params={**params, "page": 1}
+        )
     ).json()
     assert remaining["total"] == 1
     assert all(row["segment_id"] == SEGMENT for row in remaining["data"])
@@ -306,9 +312,11 @@ async def test_empty_ranges_and_invalid_inputs(api):
         "from": (BASE + timedelta(days=1)).isoformat(),
         "to": (BASE + timedelta(days=2)).isoformat(),
     }
-    assert (await client.get("/api/analytics/emissions/history", params=empty)).json()[
-        "total"
-    ] == 0
+    assert (
+        await client.get(
+            "/api/analytics/emissions/history", params={**empty, "page": 1}
+        )
+    ).json()["total"] == 0
     assert (await client.get("/api/analytics/emissions/trend", params=empty)).json()[
         "data"
     ] == []
@@ -359,18 +367,20 @@ async def test_history_quality_status_buckets_reconcile(api):
     client, params, engine = api
     await _insert_snapshot_row(engine)
     unfiltered = (
-        await client.get("/api/analytics/emissions/history", params=params)
+        await client.get(
+            "/api/analytics/emissions/history", params={**params, "page": 1}
+        )
     ).json()
     observed = (
         await client.get(
             "/api/analytics/emissions/history",
-            params={**params, "quality_status": "observed"},
+            params={**params, "page": 1, "quality_status": "observed"},
         )
     ).json()
     estimated = (
         await client.get(
             "/api/analytics/emissions/history",
-            params={**params, "quality_status": "estimated"},
+            params={**params, "page": 1, "quality_status": "estimated"},
         )
     ).json()
     assert observed["total"] + estimated["total"] == unfiltered["total"]
@@ -383,7 +393,8 @@ async def test_history_source_mode_filter_and_page_size_bounds(api):
     client, params, _ = api
     live = (
         await client.get(
-            "/api/analytics/emissions/history", params={**params, "source_mode": "LIVE"}
+            "/api/analytics/emissions/history",
+            params={**params, "page": 1, "source_mode": "LIVE"},
         )
     ).json()
     assert live["total"] == 2
@@ -392,7 +403,7 @@ async def test_history_source_mode_filter_and_page_size_bounds(api):
     synthetic = (
         await client.get(
             "/api/analytics/emissions/history",
-            params={**params, "source_mode": "SYNTHETIC"},
+            params={**params, "page": 1, "source_mode": "SYNTHETIC"},
         )
     ).json()
     assert synthetic["source_mode"] == "ACTIVE_LIVE"
@@ -455,7 +466,9 @@ async def test_replay_rows_stay_out_of_live_history_and_export(api):
             )
         )
     history = (
-        await client.get("/api/analytics/emissions/history", params=params)
+        await client.get(
+            "/api/analytics/emissions/history", params={**params, "page": 1}
+        )
     ).json()
     assert history["source_mode"] == "ACTIVE_LIVE"
     assert history["total"] == 2
@@ -487,10 +500,45 @@ async def _selects(engine, client, path, params):
 
 async def test_dashboard_reads_use_few_round_trips(api):
     client, params, engine = api
-    # Without dates, vehicles must first find the period; latest never needs it.
+    # Without dates, vehicles must first find the period; latest and cursor history never need it.
     assert (await _selects(engine, client, "latest", {}))[1] == 1
     assert (await _selects(engine, client, "vehicles", {}))[1] == 2
-    assert (await _selects(engine, client, "history", params))[1] == 1
+    assert (await _selects(engine, client, "history", {}))[1] == 1
+    assert (await _selects(engine, client, "history", {**params, "page": 1}))[1] == 1
+
+
+async def test_history_cursor_pagination_walks_all_rows_without_duplicates(api):
+    client, _, engine = api
+    for order in ("desc", "asc"):
+        seen = []
+        cursor = None
+        while True:
+            query = {"page_size": 1, "order": order}
+            if cursor:
+                query["cursor"] = cursor
+            body, queries = await _selects(engine, client, "history", query)
+            assert queries == 1
+            seen.extend(row["period_start"] for row in body["data"])
+            if not body["has_more"]:
+                assert body["next_cursor"] is None
+                break
+            assert body["next_cursor"]
+            cursor = body["next_cursor"]
+        assert len(seen) == 2
+        assert seen == sorted(seen, reverse=(order == "desc"))
+
+
+async def test_history_cursor_validation(api):
+    client, params, _ = api
+    for query in (
+        {"cursor": "not-a-timestamp"},
+        {"cursor": "2026-09-10T00:00:00"},
+        {"page": 1, "cursor": "2026-09-10T00:00:00Z"},
+        {"sort": "segment_name"},
+        {**params, "from": params["to"], "to": params["from"]},
+    ):
+        response = await client.get("/api/analytics/emissions/history", params=query)
+        assert response.status_code == 422, f"{query}: {response.status_code}"
 
 
 async def test_history_page_past_the_end_still_reports_the_total(api):

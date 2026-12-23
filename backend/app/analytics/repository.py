@@ -56,9 +56,14 @@ def source_scope(mode):
     return source_mode_expression() == mode
 
 
-def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
+def _fact_base_query(
+    *,
+    source_mode: str | None,
+    quality_status: str | None,
+    segment_id: str | None,
+):
     stmt = select(
-        SegmentEmission,
+        *SegmentEmission.__table__.columns,
         RoadSegment.road_segment_id.label("segment_id"),
         RoadSegment.name.label("segment_name"),
         # The single segment is its own location label; clients still read these keys.
@@ -67,19 +72,26 @@ def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
         source_mode_expression().label("source_mode"),
     ).join(RoadSegment, SegmentEmission.road_segment_id == RoadSegment.id)
     stmt = stmt.where(source_mode_expression().notin_(["SYNTHETIC"]))
-    if filters.segment_id:
-        stmt = stmt.where(RoadSegment.road_segment_id == filters.segment_id)
-    if filters.quality_status in ("observed", "estimated"):
+    if segment_id:
+        stmt = stmt.where(RoadSegment.road_segment_id == segment_id)
+    if quality_status in ("observed", "estimated"):
         # Mirrors serialize_fact: a null semantics value is "observed", not excluded.
         estimated = (
             func.coalesce(SegmentEmission.vehicle_count_semantics, "")
             == "snapshot_occupancy"
         )
-        stmt = stmt.where(
-            estimated if filters.quality_status == "estimated" else ~estimated
-        )
-    if filters.source_mode:
-        stmt = stmt.where(source_scope(filters.source_mode))
+        stmt = stmt.where(estimated if quality_status == "estimated" else ~estimated)
+    if source_mode:
+        stmt = stmt.where(source_scope(source_mode))
+    return stmt
+
+
+def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
+    stmt = _fact_base_query(
+        source_mode=filters.source_mode,
+        quality_status=filters.quality_status,
+        segment_id=filters.segment_id,
+    )
     if latest:
         stmt = stmt.where(
             RoadSegment.id.in_(
@@ -313,6 +325,59 @@ async def count_history(db: AsyncSession, filters: AnalyticsFilter) -> int:
     facts = history_id_query(filters).order_by(None).subquery()
     result = await db.execute(select(func.count()).select_from(facts))
     return result.scalar_one()
+
+
+async def history_cursor(
+    db: AsyncSession,
+    *,
+    source_mode: str,
+    quality_status: str | None,
+    segment_id: str | None,
+    start: datetime | None,
+    end: datetime | None,
+    cursor: datetime | None,
+    order: str,
+    page_size: int,
+) -> tuple[list[RowMapping], bool]:
+    """One cursor page of deduplicated facts ordered by ``period_start``.
+
+    Relies on the single monitored segment so DISTINCT ON aligns with
+    ``uq_segment_emission_period_version`` and Postgres stops after
+    ``page_size + 1`` rows without sorting, counting, or offsetting.
+    """
+    stmt = _fact_base_query(
+        source_mode=source_mode,
+        quality_status=quality_status,
+        segment_id=segment_id,
+    )
+    if start is not None:
+        stmt = stmt.where(SegmentEmission.period_start >= start)
+    if end is not None:
+        stmt = stmt.where(SegmentEmission.period_start < end)
+    if cursor is not None:
+        stmt = stmt.where(
+            SegmentEmission.period_start < cursor
+            if order == "desc"
+            else SegmentEmission.period_start > cursor
+        )
+    period_order = (
+        SegmentEmission.period_start.desc()
+        if order == "desc"
+        else SegmentEmission.period_start.asc()
+    )
+    stmt = (
+        stmt.distinct(SegmentEmission.road_segment_id, SegmentEmission.period_start)
+        .order_by(
+            SegmentEmission.road_segment_id,
+            period_order,
+            SegmentEmission.calculation_version.desc(),
+            SegmentEmission.calculated_at.desc(),
+        )
+        .limit(page_size + 1)
+    )
+    rows = await _rows(db, stmt)
+    has_more = len(rows) > page_size
+    return rows[:page_size], has_more
 
 
 async def history_page(
