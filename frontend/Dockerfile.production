@@ -1,4 +1,4 @@
-FROM oven/bun:1.5.0-alpine AS build
+FROM docker.io/oven/bun:1.5.0-alpine AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -14,7 +14,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 
-FROM oven/bun:1.5.0-alpine AS runtime
+FROM docker.io/oven/bun:1.5.0-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=bun:bun /app/.next ./.next

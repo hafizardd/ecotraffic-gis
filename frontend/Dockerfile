@@ -1,4 +1,4 @@
-FROM oven/bun:1.5.0-alpine
+FROM docker.io/oven/bun:1.5.0-alpine
 
 WORKDIR /app
 COPY package.json bun.lock ./

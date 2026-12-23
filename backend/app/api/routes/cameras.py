@@ -4,6 +4,7 @@ import re
 import subprocess
 import time
 from datetime import UTC, datetime
+from typing import cast
 from urllib.parse import urlparse
 
 import httpx
@@ -281,13 +282,16 @@ async def get_tracked_stream(camera_id: str, db: AsyncSession = Depends(get_db))
                 if client is not None:
                     try:
                         with metrics.REDIS_TIME.time():
-                            payload, published_at = await asyncio.to_thread(
-                                client.mget,
-                                [
-                                    f"tracks:snapshot:{camera_id}",
-                                    f"tracks:snapshot:{camera_id}:published_at",
-                                ],
-                            )  # ty: ignore[not-iterable]
+                            payload, published_at = cast(
+                                "list[bytes | None]",
+                                await asyncio.to_thread(
+                                    client.mget,
+                                    [
+                                        f"tracks:snapshot:{camera_id}",
+                                        f"tracks:snapshot:{camera_id}:published_at",
+                                    ],
+                                ),
+                            )
                     except Exception:
                         metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
                         if time.monotonic() - last_warning >= 30:
