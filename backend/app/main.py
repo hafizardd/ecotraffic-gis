@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.analytics.handler import router as analytics_router
 from app.bangjo.handler import router as bangjo_router
 from app.cameras.handler import router as cameras_router
+from app.core.cache import ResponseCacheMiddleware
 from app.core.config import settings
 from app.core.errors import add_app_error_handler
 from app.core.redis import close_redis
@@ -83,6 +84,7 @@ app = FastAPI(
 )
 
 add_app_error_handler(app)
+app.add_middleware(ResponseCacheMiddleware)
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(
     CORSMiddleware,
