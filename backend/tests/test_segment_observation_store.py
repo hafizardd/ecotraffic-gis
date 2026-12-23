@@ -16,7 +16,9 @@ def test_observation_row_preserves_audit_fields_and_raw_counts():
     )
     segment_id = uuid.uuid4()
     camera_id = uuid.uuid4()
-    row = observation_row(observation, road_segment_database_id=segment_id, camera_database_id=camera_id)
+    row = observation_row(
+        observation, road_segment_database_id=segment_id, camera_database_id=camera_id
+    )
 
     assert row["road_segment_id"] == segment_id
     assert row["camera_id"] == camera_id

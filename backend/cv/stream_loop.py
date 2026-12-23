@@ -87,6 +87,7 @@ MAX_CONSECUTIVE_FAILURES = 10
 # CSV helpers
 # ------------------------------------------------------------------
 
+
 def open_csv(path: str):
     """
     Open CSV file for appending. Write header row if file is new.
@@ -109,21 +110,24 @@ def open_csv(path: str):
 
 def write_row(writer, camera_id: str, counts: dict, emission: dict, duration: float):
     """Write one detection result as a CSV row."""
-    writer.writerow({
-        "timestamp":       datetime.utcnow().isoformat(timespec="seconds") + "Z",
-        "camera_id":       camera_id,
-        "car":             counts.get("car", 0),
-        "motorcycle":      counts.get("motorcycle", 0),
-        "bus":             counts.get("bus", 0),
-        "truck":           counts.get("truck", 0),
-        **{key: emission[key] for key in CSV_HEADERS if key.startswith("total_")},
-        "cycle_duration_s": round(duration, 2),
-    })
+    writer.writerow(
+        {
+            "timestamp": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+            "camera_id": camera_id,
+            "car": counts.get("car", 0),
+            "motorcycle": counts.get("motorcycle", 0),
+            "bus": counts.get("bus", 0),
+            "truck": counts.get("truck", 0),
+            **{key: emission[key] for key in CSV_HEADERS if key.startswith("total_")},
+            "cycle_duration_s": round(duration, 2),
+        }
+    )
 
 
 # ------------------------------------------------------------------
 # Single detection cycle
 # ------------------------------------------------------------------
+
 
 def run_cycle(
     detector: VehicleDetector,
@@ -131,7 +135,7 @@ def run_cycle(
     camera_id: str,
     stream_url: str,
     referer: str,
-    cycle_number: int = 0,  
+    cycle_number: int = 0,
     save_every: int = 0,
 ) -> dict:
     """
@@ -185,6 +189,7 @@ def run_cycle(
 # Summary printer
 # ------------------------------------------------------------------
 
+
 def print_summary(stats: dict):
     """Print a readable summary after the loop exits."""
     print("\n" + "=" * 50)
@@ -208,6 +213,7 @@ def print_summary(stats: dict):
 # ------------------------------------------------------------------
 # Main loop
 # ------------------------------------------------------------------
+
 
 def main(
     stream_url: str,
@@ -234,14 +240,14 @@ def main(
 
     # Session stats
     stats = {
-        "camera_id":       camera_id,
-        "cycles":          0,
-        "failures":        0,
-        "total_g":         0.0,
-        "peak_g":          0.0,
+        "camera_id": camera_id,
+        "cycles": 0,
+        "failures": 0,
+        "total_g": 0.0,
+        "peak_g": 0.0,
         "total_cycle_time": 0.0,
-        "elapsed":         0.0,
-        "csv_path":        csv_path,
+        "elapsed": 0.0,
+        "csv_path": csv_path,
     }
 
     session_start = time.time()
@@ -259,7 +265,7 @@ def main(
                     stream_url=stream_url,
                     referer=referer,
                     cycle_number=stats["cycles"],
-                    save_every=save_every
+                    save_every=save_every,
                 )
                 csv_file.flush()  # write to disk immediately, don't buffer
 
@@ -362,5 +368,5 @@ if __name__ == "__main__":
         camera_id=args.camera_id,
         interval=args.interval,
         csv_path=args.output,
-        save_every=args.save_every
+        save_every=args.save_every,
     )

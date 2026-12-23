@@ -35,7 +35,9 @@ def test_get_engine_uses_null_pool_and_disables_statement_cache_on_vercel(monkey
 
 
 def test_unhandled_exception_preserves_cors_for_allowed_origin(monkeypatch):
-    monkeypatch.setattr(settings, "CORS_ORIGINS", "https://ecotraffic-gis.hafizardi4.workers.dev")
+    monkeypatch.setattr(
+        settings, "CORS_ORIGINS", "https://ecotraffic-gis.hafizardi4.workers.dev"
+    )
 
     @app.get("/_test_boom")
     async def _test_boom():
@@ -47,7 +49,10 @@ def test_unhandled_exception_preserves_cors_for_allowed_origin(monkeypatch):
         headers={"Origin": "https://ecotraffic-gis.hafizardi4.workers.dev"},
     )
     assert allowed.status_code == 500
-    assert allowed.headers.get("access-control-allow-origin") == "https://ecotraffic-gis.hafizardi4.workers.dev"
+    assert (
+        allowed.headers.get("access-control-allow-origin")
+        == "https://ecotraffic-gis.hafizardi4.workers.dev"
+    )
     assert allowed.json() == {"detail": "Internal Server Error"}
 
     disallowed = client.get(

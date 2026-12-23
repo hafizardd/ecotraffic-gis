@@ -14,7 +14,11 @@ from app.api.routes import (
     emissions,
     segment_emissions,
 )
-from app.api.routes.websocket import manager, redis_subscriber, router as websocket_router
+from app.api.routes.websocket import (
+    manager,
+    redis_subscriber,
+    router as websocket_router,
+)
 from app.core.config import settings
 from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware
@@ -35,7 +39,9 @@ async def lifespan(app: FastAPI):
     if not settings.is_lite_mode and settings.REDIS_URL:
         subscriber_task = asyncio.create_task(redis_subscriber())
     else:
-        logger.info("Redis subscriber disabled (using in-memory live hub or lite mode).")
+        logger.info(
+            "Redis subscriber disabled (using in-memory live hub or lite mode)."
+        )
 
     tracker_stop: threading.Event | None = None
     if settings.should_run_embedded_tracker and settings.track_cams_list:
@@ -50,7 +56,9 @@ async def lifespan(app: FastAPI):
                 daemon=True,
             )
             thread.start()
-        logger.info("Embedded live tracker started for cameras: %s", settings.track_cams_list)
+        logger.info(
+            "Embedded live tracker started for cameras: %s", settings.track_cams_list
+        )
 
     try:
         yield

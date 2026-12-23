@@ -13,13 +13,22 @@ from app.schemas.segment_emission import SegmentEmissionMapItem
 def test_map_response_is_lightweight():
     item = SegmentEmissionMapItem(
         road_segment_id="segment-1",
-        total_emission=12345.67, calculated_at="2026-09-03T10:00:00Z",
+        total_emission=12345.67,
+        calculated_at="2026-09-03T10:00:00Z",
     )
     assert set(item.model_dump()) == {
-        "road_segment_id", "total_emission",
-        "calculated_at", "observed_at", "data_age_seconds", "freshness_status",
-        "vehicle_count_semantics", "source_cameras",
-        "data_status", "borrowed_from", "is_static", "is_interpolated",
+        "road_segment_id",
+        "total_emission",
+        "calculated_at",
+        "observed_at",
+        "data_age_seconds",
+        "freshness_status",
+        "vehicle_count_semantics",
+        "source_cameras",
+        "data_status",
+        "borrowed_from",
+        "is_static",
+        "is_interpolated",
     }
 
 

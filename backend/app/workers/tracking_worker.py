@@ -30,12 +30,22 @@ from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from app.services.camera_management import get_active_camera_source
-from app.services.emission_aggregation import EmissionObservation, EmissionWindowAggregator
+from app.services.emission_aggregation import (
+    EmissionObservation,
+    EmissionWindowAggregator,
+)
 from app.services.historical_emission_store import HistoricalEmissionStore
 from app.services.latest_emission_state import LatestEmissionStateStore
 from app.services.live_hub import InMemoryFrameStore, live_hub
-from app.services.segment_mapping import CameraSegmentMapping, MappingResolutionError, resolve_camera_mapping
-from app.services.segment_observation import SegmentTrafficObservation, VehicleCountSemantics
+from app.services.segment_mapping import (
+    CameraSegmentMapping,
+    MappingResolutionError,
+    resolve_camera_mapping,
+)
+from app.services.segment_observation import (
+    SegmentTrafficObservation,
+    VehicleCountSemantics,
+)
 from app.services.segment_observation_store import observation_row
 from cv.capture import open_capture as _open_capture
 from cv.detector import VehicleDetector
@@ -62,7 +72,11 @@ def _load_segment_mappings_cached() -> list[CameraSegmentMapping]:
     """Sync mapping cache for tracking threads (standalone loader)."""
     global _segment_mappings_cache
     now = time.monotonic()
-    if _segment_mappings_cache is not None and now - _segment_mappings_cache[0] < settings.SEGMENT_MAPPING_CACHE_TTL_SECONDS:
+    if (
+        _segment_mappings_cache is not None
+        and now - _segment_mappings_cache[0]
+        < settings.SEGMENT_MAPPING_CACHE_TTL_SECONDS
+    ):
         return _segment_mappings_cache[1]
     from sqlalchemy import select
 
@@ -72,9 +86,13 @@ def _load_segment_mappings_cached() -> list[CameraSegmentMapping]:
         rows = db.execute(
             select(
                 Camera.camera_id,
-                RoadSegment.road_segment_id, CameraRoadSegment.lane_or_stream_id,
-                CameraRoadSegment.is_active, CameraRoadSegment.valid_from, CameraRoadSegment.valid_to,
-            ).join(CameraRoadSegment, CameraRoadSegment.camera_id == Camera.id)
+                RoadSegment.road_segment_id,
+                CameraRoadSegment.lane_or_stream_id,
+                CameraRoadSegment.is_active,
+                CameraRoadSegment.valid_from,
+                CameraRoadSegment.valid_to,
+            )
+            .join(CameraRoadSegment, CameraRoadSegment.camera_id == Camera.id)
             .join(RoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
             .where(CameraRoadSegment.is_active.is_(True))
         ).all()
@@ -82,8 +100,13 @@ def _load_segment_mappings_cached() -> list[CameraSegmentMapping]:
     return _segment_mappings_cache[1]
 
 
-def _persist_segment_flow(camera_id: str, camera_database_id: str, counts: dict,
-                          captured_at: datetime, duration: float) -> str:
+def _persist_segment_flow(
+    camera_id: str,
+    camera_database_id: str,
+    counts: dict,
+    captured_at: datetime,
+    duration: float,
+) -> str:
     """Persist a completed interval of unique track exits with measured duration.
 
     Returns a segment_pipeline_status string; never raises (loop must survive).
@@ -91,29 +114,61 @@ def _persist_segment_flow(camera_id: str, camera_database_id: str, counts: dict,
     from sqlalchemy import select
 
     try:
-        mapping = resolve_camera_mapping(_load_segment_mappings_cached(), camera_id=camera_id, captured_at=captured_at)
+        mapping = resolve_camera_mapping(
+            _load_segment_mappings_cached(),
+            camera_id=camera_id,
+            captured_at=captured_at,
+        )
     except MappingResolutionError:
         logger.warning("tracking_segment_no_mapping", extra={"camera_id": camera_id})
         return "no_mapping"
     except Exception:
-        logger.exception("tracking_segment_mapping_failed", extra={"camera_id": camera_id})
+        logger.exception(
+            "tracking_segment_mapping_failed", extra={"camera_id": camera_id}
+        )
         return "failed"
     observation = SegmentTrafficObservation(
-        camera_id=camera_id, road_segment_id=mapping.road_segment_id,
-        lane_or_stream_id=mapping.lane_or_stream_id, captured_at=captured_at,
+        camera_id=camera_id,
+        road_segment_id=mapping.road_segment_id,
+        lane_or_stream_id=mapping.lane_or_stream_id,
+        captured_at=captured_at,
         observation_duration_seconds=duration,
-        raw_detected_count=dict(counts), vehicle_count_semantics=VehicleCountSemantics.INTERVAL_COUNT,
+        raw_detected_count=dict(counts),
+        vehicle_count_semantics=VehicleCountSemantics.INTERVAL_COUNT,
     )
     try:
         with get_sync_db() as db:
-            segment = db.execute(select(RoadSegment).where(RoadSegment.road_segment_id == mapping.road_segment_id)).scalar_one()
-            db.add(SegmentTrafficObservationRecord(**observation_row(observation, road_segment_database_id=segment.id, camera_database_id=camera_database_id)))
+            segment = db.execute(
+                select(RoadSegment).where(
+                    RoadSegment.road_segment_id == mapping.road_segment_id
+                )
+            ).scalar_one()
+            db.add(
+                SegmentTrafficObservationRecord(
+                    **observation_row(
+                        observation,
+                        road_segment_database_id=segment.id,
+                        camera_database_id=camera_database_id,
+                    )
+                )
+            )
             db.flush()
     except Exception:
-        logger.exception("tracking_segment_observation_persistence_failed", extra={"camera_id": camera_id})
+        logger.exception(
+            "tracking_segment_observation_persistence_failed",
+            extra={"camera_id": camera_id},
+        )
         return "failed"
-    logger.info("tracking_flow_window", extra={"camera_id": camera_id, "segment_id": mapping.road_segment_id,
-        "observation_duration_seconds": duration, "flow_count": counts, "vehicle_count_semantics": "interval_count"})
+    logger.info(
+        "tracking_flow_window",
+        extra={
+            "camera_id": camera_id,
+            "segment_id": mapping.road_segment_id,
+            "observation_duration_seconds": duration,
+            "flow_count": counts,
+            "vehicle_count_semantics": "interval_count",
+        },
+    )
     return "observation_stored"
 
 
@@ -128,7 +183,10 @@ def _reconcile_in_background() -> None:
 
     def run() -> None:
         try:
-            from app.workers.segment_calculation_worker import reconcile_segment_emissions
+            from app.workers.segment_calculation_worker import (
+                reconcile_segment_emissions,
+            )
+
             result = reconcile_segment_emissions()
             if result.get("calculated"):
                 logger.info("tracking_inline_reconcile", extra=result)
@@ -152,7 +210,9 @@ def _build_tracker(camera_id: str) -> VehicleDetector:
 
 def _track_options(detector: VehicleDetector) -> dict:
     options = detector._inference_options()
-    options.update({"persist": True, "tracker": settings.YOLO_TRACKER, "iou": settings.YOLO_IOU})
+    options.update(
+        {"persist": True, "tracker": settings.YOLO_TRACKER, "iou": settings.YOLO_IOU}
+    )
     return options
 
 
@@ -169,7 +229,10 @@ def _parse_tracks(detector: VehicleDetector, frame, result) -> list[dict]:
             conf = float(box.conf[0])
         except (TypeError, IndexError, ValueError):
             continue
-        if cls_id not in detector.vehicle_classes or conf < detector.confidence_threshold:
+        if (
+            cls_id not in detector.vehicle_classes
+            or conf < detector.confidence_threshold
+        ):
             continue
         x1, y1, x2, y2 = map(float, box.xyxy[0])
         inside = (
@@ -234,8 +297,10 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
         )
     interval = 1.0 / float(settings.TRACK_FPS)
     next_deadline = time.monotonic()
-    flow_window = FlowObservationWindow(settings.SEGMENT_OBSERVATION_WINDOW_SECONDS,
-                                        max_gap_seconds=max(5, interval * 3))
+    flow_window = FlowObservationWindow(
+        settings.SEGMENT_OBSERVATION_WINDOW_SECONDS,
+        max_gap_seconds=max(5, interval * 3),
+    )
     pending_windows = deque()
     last_flow_frame_at = None
     last_emission_publish = float("-inf")
@@ -250,7 +315,10 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
             if cap is None:
                 # Reconnect with bounded exponential backoff.
                 delay = min(10.0, 2.0 ** min(consecutive_misses, 4))
-                logger.info("tracking_reconnecting", extra={"camera_id": camera_id, "retry_seconds": delay})
+                logger.info(
+                    "tracking_reconnecting",
+                    extra={"camera_id": camera_id, "retry_seconds": delay},
+                )
                 if stop.wait(delay):
                     break
                 # Referer can rotate in DB; refresh without restarting the thread.
@@ -290,7 +358,9 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                     results = list(detector.model.track(frame, **options))
             except Exception:
                 metrics.TRACK_ERRORS.labels(camera_id, "inference").inc()
-                logger.exception("tracking_inference_failed", extra={"camera_id": camera_id})
+                logger.exception(
+                    "tracking_inference_failed", extra={"camera_id": camera_id}
+                )
                 time.sleep(interval)
                 continue
             if not results:
@@ -300,21 +370,33 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
             tracks = _parse_tracks(detector, frame, result)
             occupancy = occupancy_counts(tracks)
             captured_at = datetime.now(timezone.utc)
-            if last_flow_frame_at is not None and (captured_at - last_flow_frame_at).total_seconds() > flow_window.max_gap_seconds:
+            if (
+                last_flow_frame_at is not None
+                and (captured_at - last_flow_frame_at).total_seconds()
+                > flow_window.max_gap_seconds
+            ):
                 # Missing tracks from before a capture outage are not exits.
-                flow = FlowCounter(min_frames=settings.TRACK_FLOW_MIN_FRAMES, exit_frames=settings.TRACK_FLOW_EXIT_FRAMES)
+                flow = FlowCounter(
+                    min_frames=settings.TRACK_FLOW_MIN_FRAMES,
+                    exit_frames=settings.TRACK_FLOW_EXIT_FRAMES,
+                )
             last_flow_frame_at = captured_at
             flow_exits = flow.update(tracks)
             completed_flow = flow_window.add(flow_exits, captured_at)
             if completed_flow is not None:
                 if len(pending_windows) >= 10:
-                    logger.error("tracking_flow_retry_buffer_full", extra={"camera_id": camera_id})
+                    logger.error(
+                        "tracking_flow_retry_buffer_full",
+                        extra={"camera_id": camera_id},
+                    )
                     pending_windows.popleft()
                 pending_windows.append(completed_flow)
                 stored = False
                 while pending_windows:
                     counts, duration, observed_at = pending_windows[0]
-                    status = _persist_segment_flow(camera_id, str(camera.id), counts, observed_at, duration)
+                    status = _persist_segment_flow(
+                        camera_id, str(camera.id), counts, observed_at, duration
+                    )
                     if status == "failed":
                         break
                     stored = stored or status == "observation_stored"
@@ -332,18 +414,24 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
             )
             instant_emission = calculate_emission(occupancy)
             latest = latest_state_store.payload_for(current.current)
-            latest.update({
-                "type": "emission_update",
-                "source": "tracking",
-                "occupancy": occupancy,
-                "flow_exits": flow_exits,
-                "instant_emission": instant_emission,
-                "calculation_mode": "live_occupancy_estimate",
-            })
+            latest.update(
+                {
+                    "type": "emission_update",
+                    "source": "tracking",
+                    "occupancy": occupancy,
+                    "flow_exits": flow_exits,
+                    "instant_emission": instant_emission,
+                    "calculation_mode": "live_occupancy_estimate",
+                }
+            )
             now_mono = time.monotonic()
             # Detection runs at TRACK_FPS, but browsers only need ~1 numeric update a
             # second; per-frame publishes re-rendered every client 8x/s for nothing.
-            if now_mono - last_emission_publish >= settings.LIVE_EMISSION_PUBLISH_SECONDS or current.completed:
+            if (
+                now_mono - last_emission_publish
+                >= settings.LIVE_EMISSION_PUBLISH_SECONDS
+                or current.completed
+            ):
                 last_emission_publish = now_mono
                 try:
                     serialized = json.dumps(latest, separators=(",", ":"))
@@ -363,12 +451,18 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                         live_hub.publish(serialized)
                 except Exception:
                     metrics.TRACK_ERRORS.labels(camera_id, "emission_publish").inc()
-                    logger.exception("tracking_emission_publish_failed", extra={"camera_id": camera_id})
+                    logger.exception(
+                        "tracking_emission_publish_failed",
+                        extra={"camera_id": camera_id},
+                    )
             for completed in current.completed:
                 try:
                     historical_store.save_many((completed,))
                 except Exception:
-                    logger.exception("tracking_historical_emission_store_failed", extra={"camera_id": camera_id})
+                    logger.exception(
+                        "tracking_historical_emission_store_failed",
+                        extra={"camera_id": camera_id},
+                    )
             # Annotated snapshot: filled ROI + dimmed outside boxes, IDs on labels.
             _, annotated = detector._parse_result(frame, result, annotate=True)
             try:
@@ -377,7 +471,9 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 metrics.TRACK_LAST.labels(camera_id).set(time.time())
             except Exception:
                 metrics.TRACK_ERRORS.labels(camera_id, "snapshot").inc()
-                logger.warning("tracking_snapshot_store_failed", extra={"camera_id": camera_id})
+                logger.warning(
+                    "tracking_snapshot_store_failed", extra={"camera_id": camera_id}
+                )
             # Per-frame tracks are for backend consumers on Redis only; browsers draw
             # boxes from the MJPEG stream, so in-process mode skips them entirely.
             if redis_client is not None:
@@ -392,10 +488,15 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                     "roi": to_normalized(camera_id),
                 }
                 try:
-                    redis_client.publish(f"{TRACK_CHANNEL_PREFIX}{camera_id}", json.dumps(payload, separators=(",", ":")))
+                    redis_client.publish(
+                        f"{TRACK_CHANNEL_PREFIX}{camera_id}",
+                        json.dumps(payload, separators=(",", ":")),
+                    )
                 except Exception:
                     metrics.TRACK_ERRORS.labels(camera_id, "publish").inc()
-                    logger.warning("tracking_publish_failed", extra={"camera_id": camera_id})
+                    logger.warning(
+                        "tracking_publish_failed", extra={"camera_id": camera_id}
+                    )
             next_deadline += interval
             delay = next_deadline - time.monotonic()
             if delay > 0:

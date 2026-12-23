@@ -1,4 +1,4 @@
-'use client'
+"use client";
 
 import { EmissionsProvider } from "@/context/EmissionsContext";
 import DashboardShell from "@/components/Dashboard/DashboardShell";

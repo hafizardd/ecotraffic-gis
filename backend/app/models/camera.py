@@ -5,8 +5,9 @@ from geoalchemy2 import Geometry
 from sqlalchemy import Boolean, DateTime, Index, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
- 
+
 from app.core.database import Base
+
 
 class Camera(Base):
     __tablename__ = "cameras"
@@ -15,12 +16,12 @@ class Camera(Base):
         Index("ix_cameras_next_sample_at", "next_sample_at"),
     )
 
-    id:Mapped[uuid.UUID] = mapped_column(
+    id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         primary_key=True,
         default=uuid.uuid4,
     )
-    name:Mapped[str] = mapped_column(
+    name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         comment="Human-readable name for the camera",
@@ -106,14 +107,14 @@ class Camera(Base):
         server_default=func.now(),
         nullable=False,
     )
- 
+
     # Relationship - one camera has many emission rows
     emissions: Mapped[list["Emission"]] = relationship(  # noqa: F821
         "Emission",
         back_populates="camera",
         cascade="all, delete-orphan",
-        lazy="noload",   # never auto-load emissions when querying cameras
+        lazy="noload",  # never auto-load emissions when querying cameras
     )
- 
+
     def __repr__(self) -> str:
         return f"<Camera {self.camera_id}>"

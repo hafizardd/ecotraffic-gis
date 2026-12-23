@@ -52,7 +52,10 @@ class EmissionObservation:
 
     def __post_init__(self) -> None:
         _require_aware(self.captured_at, "captured_at")
-        normalized_counts = {vehicle_type: float(self.vehicle_counts.get(vehicle_type, 0)) for vehicle_type in VEHICLE_TYPES}
+        normalized_counts = {
+            vehicle_type: float(self.vehicle_counts.get(vehicle_type, 0))
+            for vehicle_type in VEHICLE_TYPES
+        }
         for vehicle_type in VEHICLE_TYPES:
             count = float(normalized_counts.get(vehicle_type, 0))
             if not math.isfinite(count) or count < 0:
@@ -156,7 +159,9 @@ class _WindowState:
             last_captured_at=self.last_captured_at,
             sample_count=self.sample_count,
             mean_vehicle_counts=mean_counts,
-            emission={field: float(calculated[field]) for field in EMISSION_RATE_FIELDS},
+            emission={
+                field: float(calculated[field]) for field in EMISSION_RATE_FIELDS
+            },
             mean_frame_acquisition_latency_s=(
                 self.frame_acquisition_latency_sum_s / self.sample_count
             ),

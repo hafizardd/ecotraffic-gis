@@ -32,7 +32,9 @@ def test_observation_normalizes_all_canonical_categories():
 
 
 def test_observation_preserves_source_and_count_semantics():
-    observation = _observation(vehicle_count_semantics=VehicleCountSemantics.SNAPSHOT_OCCUPANCY)
+    observation = _observation(
+        vehicle_count_semantics=VehicleCountSemantics.SNAPSHOT_OCCUPANCY
+    )
     payload = observation.to_payload()
     assert payload["road_segment_id"] == "segment-1"
     assert payload["lane_or_stream_id"] == "northbound"

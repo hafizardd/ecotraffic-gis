@@ -21,8 +21,14 @@ EMISSIONS = ("tsp", "so2", "hc", "co2", "ch4", "n2o")
 
 def _add_new_columns(table_name: str) -> None:
     for pollutant in EMISSIONS:
-        op.add_column(table_name, sa.Column(f"total_{pollutant}_g_per_min", sa.Float(), nullable=True))
-        op.add_column(table_name, sa.Column(f"total_{pollutant}_kg_per_hr", sa.Float(), nullable=True))
+        op.add_column(
+            table_name,
+            sa.Column(f"total_{pollutant}_g_per_min", sa.Float(), nullable=True),
+        )
+        op.add_column(
+            table_name,
+            sa.Column(f"total_{pollutant}_kg_per_hr", sa.Float(), nullable=True),
+        )
 
 
 def _make_columns_required(table_name: str) -> None:
@@ -85,10 +91,18 @@ def downgrade() -> None:
     # Downgrade preserves the eight-series values where possible. New-only
     # pollutants cannot be represented by the legacy four-series schema.
     for table_name in ("emissions", "emission_aggregates"):
-        op.add_column(table_name, sa.Column("total_pm_g_per_min", sa.Float(), nullable=True))
-        op.add_column(table_name, sa.Column("total_pm_kg_per_hr", sa.Float(), nullable=True))
-        op.add_column(table_name, sa.Column("total_nmvoc_g_per_min", sa.Float(), nullable=True))
-        op.add_column(table_name, sa.Column("total_nmvoc_kg_per_hr", sa.Float(), nullable=True))
+        op.add_column(
+            table_name, sa.Column("total_pm_g_per_min", sa.Float(), nullable=True)
+        )
+        op.add_column(
+            table_name, sa.Column("total_pm_kg_per_hr", sa.Float(), nullable=True)
+        )
+        op.add_column(
+            table_name, sa.Column("total_nmvoc_g_per_min", sa.Float(), nullable=True)
+        )
+        op.add_column(
+            table_name, sa.Column("total_nmvoc_kg_per_hr", sa.Float(), nullable=True)
+        )
         op.execute(
             f"""
             UPDATE {table_name}

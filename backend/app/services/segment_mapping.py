@@ -58,9 +58,14 @@ def resolve_camera_mapping(
 async def load_active_mappings(db: AsyncSession) -> list[CameraSegmentMapping]:
     """Load active database mappings using stable public identifiers."""
     result = await db.execute(
-        select(Camera.camera_id, RoadSegment.road_segment_id,
-               CameraRoadSegment.lane_or_stream_id, CameraRoadSegment.is_active,
-               CameraRoadSegment.valid_from, CameraRoadSegment.valid_to)
+        select(
+            Camera.camera_id,
+            RoadSegment.road_segment_id,
+            CameraRoadSegment.lane_or_stream_id,
+            CameraRoadSegment.is_active,
+            CameraRoadSegment.valid_from,
+            CameraRoadSegment.valid_to,
+        )
         .join(CameraRoadSegment, CameraRoadSegment.camera_id == Camera.id)
         .join(RoadSegment, CameraRoadSegment.road_segment_id == RoadSegment.id)
         .where(CameraRoadSegment.is_active.is_(True))

@@ -18,8 +18,10 @@ from contextlib import contextmanager
 # triggering engine creation.
 # ------------------------------------------------------------------
 
+
 class Base(DeclarativeBase):
     pass
+
 
 # ------------------------------------------------------------------
 # Get Synchronous engine and session for Alembic migrations
@@ -64,6 +66,7 @@ def get_sync_db():
         raise
     finally:
         session.close()
+
 
 # ------------------------------------------------------------------
 # Lazy engine + session factory.
@@ -116,6 +119,7 @@ def get_session_factory():
 # ------------------------------------------------------------------
 # FastAPI dependency - yields a session per request, always closes it
 # ------------------------------------------------------------------
+
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     factory = get_session_factory()

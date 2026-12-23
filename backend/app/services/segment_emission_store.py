@@ -17,16 +17,25 @@ def _values(segment_database_id: uuid.UUID, result: dict) -> dict:
         "calculated_at": result["calculated_at"],
         "calculation_version": result.get("calculation_version", 1),
         "observation_duration_seconds": result["observation_duration_seconds"],
-        "aggregation_policy": provenance.get("aggregation_policy", "sum_independent_streams"),
+        "aggregation_policy": provenance.get(
+            "aggregation_policy", "sum_independent_streams"
+        ),
         "source_cameras": list(provenance.get("source_cameras", [])),
         "source_streams": list(provenance.get("source_streams", [])),
-        "source_observation_count": provenance.get("source_observation_count", result.get("source_observation_count", len(provenance.get("source_cameras", [])))),
+        "source_observation_count": provenance.get(
+            "source_observation_count",
+            result.get(
+                "source_observation_count", len(provenance.get("source_cameras", []))
+            ),
+        ),
         "vehicle_count_semantics": result.get("vehicle_count_semantics", "unknown"),
         "raw_counts": result["raw_counts"],
         "volume_per_hour": result["volume_per_hour"],
         "vkt_km_h": result["vkt_km_h"],
         "pollutant_totals_g_h": result["emissions"]["totals_g_h"],
-        "category_pollutant_breakdown_g_h": result["emissions"].get("by_category_g_h", result["emissions"].get("by_category", {})),
+        "category_pollutant_breakdown_g_h": result["emissions"].get(
+            "by_category_g_h", result["emissions"].get("by_category", {})
+        ),
         "ahp_metadata": {
             "data_source": result.get("data_source"),
             "source_mode": result.get("source_mode", result.get("data_source")),
@@ -41,13 +50,15 @@ async def persist_segment_emission(
     db: AsyncSession, segment_database_id: uuid.UUID, result: dict
 ) -> SegmentEmission:
     values = _values(segment_database_id, result)
-    existing = (await db.execute(
-        select(SegmentEmission).where(
-            SegmentEmission.road_segment_id == segment_database_id,
-            SegmentEmission.period_start == values["period_start"],
-            SegmentEmission.calculation_version == values["calculation_version"],
+    existing = (
+        await db.execute(
+            select(SegmentEmission).where(
+                SegmentEmission.road_segment_id == segment_database_id,
+                SegmentEmission.period_start == values["period_start"],
+                SegmentEmission.calculation_version == values["calculation_version"],
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
     if existing is None:
         existing = SegmentEmission(**values)
         db.add(existing)
@@ -59,7 +70,9 @@ async def persist_segment_emission(
     return existing
 
 
-def persist_segment_emission_sync(db, segment_database_id: uuid.UUID, result: dict) -> SegmentEmission:
+def persist_segment_emission_sync(
+    db, segment_database_id: uuid.UUID, result: dict
+) -> SegmentEmission:
     values = _values(segment_database_id, result)
     existing = db.execute(
         select(SegmentEmission).where(

@@ -31,7 +31,9 @@ _COLUMNS = (
 
 def upgrade() -> None:
     for name, column_type in _COLUMNS:
-        op.add_column("survey_stop_observations", sa.Column(name, column_type, nullable=True))
+        op.add_column(
+            "survey_stop_observations", sa.Column(name, column_type, nullable=True)
+        )
     op.create_index(
         "ix_survey_stop_observations_ahp_classification",
         "survey_stop_observations",
@@ -40,6 +42,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_survey_stop_observations_ahp_classification", table_name="survey_stop_observations")
+    op.drop_index(
+        "ix_survey_stop_observations_ahp_classification",
+        table_name="survey_stop_observations",
+    )
     for name, _ in reversed(_COLUMNS):
         op.drop_column("survey_stop_observations", name)

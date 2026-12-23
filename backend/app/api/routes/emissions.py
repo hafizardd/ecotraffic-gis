@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
- 
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
- 
+
 from app.core.database import get_db
 from app.models.camera import Camera
 from app.models.emission import Emission
@@ -17,10 +17,13 @@ from app.schemas.emission import (
 from app.services.emission_aggregation import EMISSION_RATE_FIELDS
 from app.services.data_freshness import FreshnessPolicy, classify_freshness
 from app.core.config import settings
- 
+
 router = APIRouter(tags=["emissions"])
 
-@router.get("/api/cameras/{camera_id}/emissions", response_model=CameraEmissionsResponse)
+
+@router.get(
+    "/api/cameras/{camera_id}/emissions", response_model=CameraEmissionsResponse
+)
 async def get_camera_emissions(
     camera_id: str,
     limit: int = Query(default=50, ge=1, le=500),
@@ -31,13 +34,11 @@ async def get_camera_emissions(
     The frontend chart reads this on panel open.
     """
     # Verify camera exists
-    cam_result = await db.execute(
-        select(Camera).where(Camera.camera_id == camera_id)
-    )
+    cam_result = await db.execute(select(Camera).where(Camera.camera_id == camera_id))
     camera = cam_result.scalar_one_or_none()
     if camera is None:
         raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not found.")
- 
+
     # Read aggregated windows plus existing legacy rows. New worker output is
     # aggregate-only, while rows created before this migration remain visible.
     aggregate_result = await db.execute(
@@ -58,12 +59,13 @@ async def get_camera_emissions(
     emissions.sort(key=_history_timestamp, reverse=True)
     emissions = emissions[:limit]
     emissions = list(reversed(emissions))  # oldest first for chart
- 
+
     return CameraEmissionsResponse(
         camera_id=camera_id,
         total_records=len(emissions),
         emissions=[EmissionRow.model_validate(e) for e in emissions],
     )
+
 
 @router.get("/api/emissions/summary", response_model=EmissionSummaryResponse)
 async def get_emissions_summary(db: AsyncSession = Depends(get_db)):
@@ -93,14 +95,18 @@ async def get_emissions_summary(db: AsyncSession = Depends(get_db)):
 
     last_updated = aggregate.period_end if aggregate is not None else None
     freshness = classify_freshness(
-        last_updated, now=datetime.now(timezone.utc), policy=FreshnessPolicy.from_settings(settings)
+        last_updated,
+        now=datetime.now(timezone.utc),
+        policy=FreshnessPolicy.from_settings(settings),
     )
     active = 1 if camera_pk is not None else 0
     return EmissionSummaryResponse(
         total_cameras_active=active,
         **{
-            field: round(getattr(aggregate, field) if aggregate is not None else 0.0,
-                         2 if field.endswith("g_per_min") else 4)
+            field: round(
+                getattr(aggregate, field) if aggregate is not None else 0.0,
+                2 if field.endswith("g_per_min") else 4,
+            )
             for field in EMISSION_RATE_FIELDS
         },
         by_vehicle=VehicleSummary(
@@ -110,10 +116,13 @@ async def get_emissions_summary(db: AsyncSession = Depends(get_db)):
             truck=aggregate.truck if aggregate is not None else 0,
         ),
         last_updated=last_updated,
-        active_cameras=active, live_cameras=active, historical_cameras=0,
+        active_cameras=active,
+        live_cameras=active,
+        historical_cameras=0,
         fresh_camera_states=1 if freshness.status.value == "fresh" else 0,
         stale_camera_states=1 if freshness.status.value == "stale" else 0,
-        latest_observation_at=last_updated, latest_processing_at=last_updated,
+        latest_observation_at=last_updated,
+        latest_processing_at=last_updated,
         freshness_status=freshness.status.value,
     )
 

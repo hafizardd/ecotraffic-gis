@@ -3,8 +3,10 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+
 class EmissionRow(BaseModel):
     """Single emission record - one detection cycle."""
+
     id: uuid.UUID
     timestamp: datetime
     car: float
@@ -29,27 +31,30 @@ class EmissionRow(BaseModel):
     total_n2o_kg_per_hr: float
 
     cycle_duration_s: float
- 
+
     model_config = {"from_attributes": True}
- 
- 
+
+
 class CameraEmissionsResponse(BaseModel):
     """Response for GET /api/cameras/{camera_id}/emissions."""
+
     camera_id: str
     total_records: int
     emissions: list[EmissionRow]
- 
- 
+
+
 class VehicleSummary(BaseModel):
     """Aggregated mean snapshot counts across all cameras."""
+
     car: float
     motorcycle: float
     bus: float
     truck: float
- 
- 
+
+
 class EmissionSummaryResponse(BaseModel):
     """Response for GET /api/emissions/summary - city-wide totals."""
+
     total_cameras_active: int
     total_tsp_g_per_min: float
     total_tsp_kg_per_hr: float

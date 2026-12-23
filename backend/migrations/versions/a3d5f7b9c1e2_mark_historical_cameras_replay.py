@@ -25,4 +25,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("UPDATE cameras SET data_source = 'HISTORICAL' WHERE data_source = 'REPLAY'")
+    op.execute(
+        "UPDATE cameras SET data_source = 'HISTORICAL' WHERE data_source = 'REPLAY'"
+    )

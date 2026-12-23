@@ -70,9 +70,15 @@ _META_KEYWORDS: list[tuple[str, str]] = [
         r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus)\b"
         r".*\b(vkt|volume|arus|kendaraan|vehicle|flow)\b",
     ),
-    ("sumber_data", r"\b(data|datanya)\b.*\b(dari mana|dari|bersumber|sumber|source|asal)\b"),
+    (
+        "sumber_data",
+        r"\b(data|datanya)\b.*\b(dari mana|dari|bersumber|sumber|source|asal)\b",
+    ),
     ("sumber_data", r"\b(sumber|source)\b.*\b(data)\b"),
-    ("sumber_data", r"\b(data)\b.*\b(fresh|stale|basi|kadaluarsa|terbaru|update|perkiraan)\b"),
+    (
+        "sumber_data",
+        r"\b(data)\b.*\b(fresh|stale|basi|kadaluarsa|terbaru|update|perkiraan)\b",
+    ),
     (
         "kemampuan",
         r"\b(kamu|anda|bang ?jo)\b.*\b(bisa apa|bisa apa saja|kemampuan|capabilities|ngapain)\b",
@@ -99,7 +105,11 @@ def build_meta_context(text: str) -> dict:
     Returns every slice matched by the question; a project-shaped question with
     no specific match gets the default slices. No DB access, no LLM call.
     """
-    topics = list(dict.fromkeys(topic for topic, pattern in _META_PATTERNS if pattern.search(text or "")))
+    topics = list(
+        dict.fromkeys(
+            topic for topic, pattern in _META_PATTERNS if pattern.search(text or "")
+        )
+    )
     if not topics:
         topics = list(_FALLBACK_TOPICS)
     return {

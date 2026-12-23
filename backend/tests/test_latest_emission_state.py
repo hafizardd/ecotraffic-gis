@@ -2,7 +2,10 @@ import asyncio
 from datetime import datetime, timezone
 import json
 
-from app.services.emission_aggregation import EmissionObservation, EmissionWindowAggregator
+from app.services.emission_aggregation import (
+    EmissionObservation,
+    EmissionWindowAggregator,
+)
 from app.services.data_freshness import FreshnessPolicy
 from app.services.latest_emission_state import (
     AsyncLatestEmissionStateStore,

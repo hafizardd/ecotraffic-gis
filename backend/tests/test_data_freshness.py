@@ -12,10 +12,22 @@ POLICY = FreshnessPolicy(fresh_threshold_seconds=30, aging_threshold_seconds=90)
 
 
 def test_freshness_boundaries_match_the_configured_windows():
-    assert classify_freshness(NOW - timedelta(seconds=30), now=NOW, policy=POLICY).status is FreshnessStatus.FRESH
-    assert classify_freshness(NOW - timedelta(seconds=31), now=NOW, policy=POLICY).status is FreshnessStatus.AGING
-    assert classify_freshness(NOW - timedelta(seconds=90), now=NOW, policy=POLICY).status is FreshnessStatus.AGING
-    assert classify_freshness(NOW - timedelta(seconds=91), now=NOW, policy=POLICY).status is FreshnessStatus.STALE
+    assert (
+        classify_freshness(NOW - timedelta(seconds=30), now=NOW, policy=POLICY).status
+        is FreshnessStatus.FRESH
+    )
+    assert (
+        classify_freshness(NOW - timedelta(seconds=31), now=NOW, policy=POLICY).status
+        is FreshnessStatus.AGING
+    )
+    assert (
+        classify_freshness(NOW - timedelta(seconds=90), now=NOW, policy=POLICY).status
+        is FreshnessStatus.AGING
+    )
+    assert (
+        classify_freshness(NOW - timedelta(seconds=91), now=NOW, policy=POLICY).status
+        is FreshnessStatus.STALE
+    )
 
 
 def test_freshness_handles_missing_and_future_timestamps_safely():

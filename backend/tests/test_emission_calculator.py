@@ -18,9 +18,7 @@ VEHICLE_TYPES = {"car", "motorcycle", "bus", "truck"}
 
 
 def test_current_multi_pollutant_calculation_contract():
-    result = calculate_emission(
-        {"car": 10, "motorcycle": 20, "bus": 2, "truck": 1}
-    )
+    result = calculate_emission({"car": 10, "motorcycle": 20, "bus": 2, "truck": 1})
 
     assert result == {
         "total_tsp_g_per_min": 2.24,

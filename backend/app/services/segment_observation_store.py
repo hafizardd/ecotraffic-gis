@@ -37,11 +37,13 @@ async def persist_observation(
     segment_database_id: uuid.UUID,
     camera_database_id: uuid.UUID,
 ) -> SegmentTrafficObservationRecord:
-    record = SegmentTrafficObservationRecord(**observation_row(
-        observation,
-        road_segment_database_id=segment_database_id,
-        camera_database_id=camera_database_id,
-    ))
+    record = SegmentTrafficObservationRecord(
+        **observation_row(
+            observation,
+            road_segment_database_id=segment_database_id,
+            camera_database_id=camera_database_id,
+        )
+    )
     db.add(record)
     await db.flush()
     return record

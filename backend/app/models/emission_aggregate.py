@@ -1,7 +1,15 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,8 +39,12 @@ class EmissionAggregate(Base):
         ForeignKey("cameras.id", ondelete="CASCADE"),
         nullable=False,
     )
-    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    period_end: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
     last_captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
@@ -62,7 +74,9 @@ class EmissionAggregate(Base):
     total_n2o_g_per_min: Mapped[float] = mapped_column(Float, nullable=False)
     total_n2o_kg_per_hr: Mapped[float] = mapped_column(Float, nullable=False)
 
-    mean_frame_acquisition_latency_s: Mapped[float] = mapped_column(Float, nullable=False)
+    mean_frame_acquisition_latency_s: Mapped[float] = mapped_column(
+        Float, nullable=False
+    )
     mean_queue_wait_s: Mapped[float] = mapped_column(Float, nullable=False)
     mean_inference_latency_s: Mapped[float] = mapped_column(Float, nullable=False)
     cycle_duration_s: Mapped[float] = mapped_column(Float, nullable=False)

@@ -5,7 +5,14 @@ import json
 import logging
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Header, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    APIRouter,
+    Header,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -35,7 +42,12 @@ class ConnectionManager:
 
         origin = websocket.headers.get("origin")
         allowed = settings.cors_origins_list
-        if origin and allowed and "*" not in allowed and origin.rstrip("/") not in allowed:
+        if (
+            origin
+            and allowed
+            and "*" not in allowed
+            and origin.rstrip("/") not in allowed
+        ):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return False
 
@@ -95,7 +107,9 @@ async def send_initial_state(websocket: WebSocket) -> None:
             if not settings.is_lite_mode and settings.REDIS_URL:
                 client = None
                 try:
-                    client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+                    client = aioredis.from_url(
+                        settings.REDIS_URL, decode_responses=True
+                    )
                     cached = await AsyncLatestEmissionStateStore(
                         client,
                         freshness_policy=FreshnessPolicy.from_settings(settings),
@@ -114,12 +128,14 @@ async def send_initial_state(websocket: WebSocket) -> None:
                         for sid, raw in zip(segment_ids, raw_states):
                             if raw:
                                 parsed = json.loads(raw)
-                                segment_payloads.append({
-                                    **parsed,
-                                    "type": "segment_update",
-                                    "segment_id": sid,
-                                    "data": parsed,
-                                })
+                                segment_payloads.append(
+                                    {
+                                        **parsed,
+                                        "type": "segment_update",
+                                        "segment_id": sid,
+                                        "data": parsed,
+                                    }
+                                )
                 except Exception:
                     logger.warning("redis_initial_state_unavailable", exc_info=True)
                 finally:
@@ -149,10 +165,14 @@ async def send_initial_state(websocket: WebSocket) -> None:
                     if emission is None:
                         continue
                     payload = _legacy_emission_payload(camera.camera_id, emission)
-                await asyncio.wait_for(websocket.send_text(json.dumps(payload)), timeout=2.0)
+                await asyncio.wait_for(
+                    websocket.send_text(json.dumps(payload)), timeout=2.0
+                )
 
             for seg_payload in segment_payloads:
-                await asyncio.wait_for(websocket.send_text(json.dumps(seg_payload)), timeout=2.0)
+                await asyncio.wait_for(
+                    websocket.send_text(json.dumps(seg_payload)), timeout=2.0
+                )
 
     except Exception as e:
         logger.error("send_initial_state failed: %s", e)
@@ -222,7 +242,9 @@ async def internal_broadcast(
 ):
     """Lite-Mode push endpoint for scheduled external workers (e.g. GitHub Actions)."""
     if not settings.INTERNAL_API_SECRET:
-        raise HTTPException(status_code=503, detail="Internal broadcast is not configured.")
+        raise HTTPException(
+            status_code=503, detail="Internal broadcast is not configured."
+        )
     if not x_internal_secret or not hmac.compare_digest(
         x_internal_secret, settings.INTERNAL_API_SECRET
     ):
@@ -230,7 +252,10 @@ async def internal_broadcast(
 
     for item in payload.items:
         await manager.broadcast(json.dumps(item))
-    return {"broadcasted": len(payload.items), "clients": len(manager.active_connections)}
+    return {
+        "broadcasted": len(payload.items),
+        "clients": len(manager.active_connections),
+    }
 
 
 async def redis_subscriber():

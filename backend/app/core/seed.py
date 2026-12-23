@@ -1,9 +1,9 @@
 """
 backend/app/core/seed.py
- 
+
 Seed script - inserts known Jogja CCTV cameras into the cameras table.
 Safe to run multiple times - uses ON CONFLICT DO NOTHING (idempotent).
- 
+
 Usage:
     cd backend
     python -m app.core.seed
@@ -20,8 +20,11 @@ from app.core.config import settings
 from app.core.cctv import CAMERAS
 from app.core.segment_seed import seed_camera_segment_mappings, seed_road_segments
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
+
 
 # Seed Logic
 async def seed_cameras(session: AsyncSession) -> None:
@@ -48,14 +51,14 @@ async def seed_cameras(session: AsyncSession) -> None:
                 ON CONFLICT (camera_id) DO NOTHING
             """),
             {
-                "name":       cam["name"],
-                "camera_id":  cam["camera_id"],
+                "name": cam["name"],
+                "camera_id": cam["camera_id"],
                 "stream_url": cam["stream_url"],
-                "referer":    cam["referer"],
-                "location":   point_wkt,
-                "is_active":  cam["is_active"],
+                "referer": cam["referer"],
+                "location": point_wkt,
+                "is_active": cam["is_active"],
                 "data_source": "LIVE",
-            }
+            },
         )
 
         if result.rowcount == 1:
@@ -64,11 +67,11 @@ async def seed_cameras(session: AsyncSession) -> None:
         else:
             skipped += 1
             logger.info(f"  Skipped (already exists): {cam['camera_id']}")
- 
+
     await session.commit()
     logger.info(f"Seed complete - {inserted} inserted, {skipped} skipped.")
- 
- 
+
+
 async def main() -> None:
     logger.info("Starting camera seed...")
     factory = get_session_factory()
@@ -76,7 +79,7 @@ async def main() -> None:
         await seed_cameras(session)
         await seed_road_segments(session)
         await seed_camera_segment_mappings(session)
- 
- 
+
+
 if __name__ == "__main__":
     asyncio.run(main())

@@ -12,7 +12,15 @@ depends_on = None
 def upgrade() -> None:
     op.alter_column("segment_emissions", "volume_per_hour", nullable=True)
     op.alter_column("segment_emissions", "vkt_km_h", nullable=True)
-    op.add_column("segment_emissions", sa.Column("vehicle_count_semantics", sa.String(40), nullable=False, server_default="unknown"))
+    op.add_column(
+        "segment_emissions",
+        sa.Column(
+            "vehicle_count_semantics",
+            sa.String(40),
+            nullable=False,
+            server_default="unknown",
+        ),
+    )
 
 
 def downgrade() -> None:

@@ -10,7 +10,11 @@ from app.services.data_freshness import (
     add_freshness,
     parse_observed_at,
 )
-from app.services.emission_aggregation import AggregatedEmission, EMISSION_RATE_FIELDS, VEHICLE_TYPES
+from app.services.emission_aggregation import (
+    AggregatedEmission,
+    EMISSION_RATE_FIELDS,
+    VEHICLE_TYPES,
+)
 
 
 class LatestEmissionStateStore:
@@ -62,7 +66,10 @@ class LatestEmissionStateStore:
             "aggregation_method": aggregate["aggregation_method"],
             "calculation_mode": "live_occupancy_estimate",
             "vehicle_count_semantics": aggregate["vehicle_count_semantics"],
-            **{vehicle_type: vehicle_count[vehicle_type] for vehicle_type in VEHICLE_TYPES},
+            **{
+                vehicle_type: vehicle_count[vehicle_type]
+                for vehicle_type in VEHICLE_TYPES
+            },
             **{field: emission_values[field] for field in EMISSION_RATE_FIELDS},
             "frame_acquisition_latency_s": aggregate[
                 "mean_frame_acquisition_latency_s"

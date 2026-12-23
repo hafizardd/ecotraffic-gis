@@ -76,7 +76,10 @@ def add_freshness(
     now: datetime,
     policy: FreshnessPolicy,
 ) -> dict[str, Any]:
-    return {**payload, **classify_freshness(observed_at, now=now, policy=policy).to_payload()}
+    return {
+        **payload,
+        **classify_freshness(observed_at, now=now, policy=policy).to_payload(),
+    }
 
 
 def parse_observed_at(value: str | None) -> datetime | None:

@@ -18,9 +18,24 @@ from app.core.database import get_db
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from app.services.emission_analytics import (
-    AnalyticsFilter, EXPORT_FIELDS, HISTORY_SORTS, POLLUTANTS, SEGMENT_ID, UNITS, VEHICLE_KEYS,
-    composition_query, export_row, fact_query, history_id_query, history_query, serialize_fact,
-    serialize_history, trend_query, vehicle_composition, vehicle_series_query, vehicle_totals_query,
+    AnalyticsFilter,
+    EXPORT_FIELDS,
+    HISTORY_SORTS,
+    POLLUTANTS,
+    SEGMENT_ID,
+    UNITS,
+    VEHICLE_KEYS,
+    composition_query,
+    export_row,
+    fact_query,
+    history_id_query,
+    history_query,
+    serialize_fact,
+    serialize_history,
+    trend_query,
+    vehicle_composition,
+    vehicle_series_query,
+    vehicle_totals_query,
     source_scope,
 )
 
@@ -42,7 +57,8 @@ async def analytics_db():
 
 async def get_filters(
     request: Request,
-    from_: datetime | None = Query(None, alias="from"), to: datetime | None = Query(None),
+    from_: datetime | None = Query(None, alias="from"),
+    to: datetime | None = Query(None),
     quality_status: Literal["observed", "estimated"] | None = Query(None),
     source_mode: str | None = Query(None, max_length=40),
     newest: bool = Query(True),
@@ -56,7 +72,10 @@ async def get_filters(
     automatic = newest and from_ is None and to is None
     if automatic:
         bounds = (
-            select(func.min(SegmentEmission.period_start), func.max(SegmentEmission.period_end))
+            select(
+                func.min(SegmentEmission.period_start),
+                func.max(SegmentEmission.period_end),
+            )
             .join(RoadSegment)
             .where(RoadSegment.road_segment_id == SEGMENT_ID)
         )
@@ -67,7 +86,11 @@ async def get_filters(
     end = to or datetime.now(timezone.utc)
     try:
         return AnalyticsFilter(
-            from_ or end - timedelta(hours=24), end, SEGMENT_ID, quality_status, source_mode,
+            from_ or end - timedelta(hours=24),
+            end,
+            SEGMENT_ID,
+            quality_status,
+            source_mode,
             newest=automatic,
         )
     except ValueError as exc:
@@ -76,42 +99,77 @@ async def get_filters(
 
 async def get_history_filters(filters: AnalyticsFilter = Depends(get_filters)):
     from dataclasses import replace
+
     return replace(filters, source_mode="ACTIVE_LIVE")
 
 
 def envelope(filters: AnalyticsFilter):
-    return {"from": filters.start, "to": filters.end, "segment_id": filters.segment_id,
-        "corridor_id": None, "search": None,
-        "quality_status": filters.quality_status, "source_mode": filters.source_mode, "units": UNITS,
+    return {
+        "from": filters.start,
+        "to": filters.end,
+        "segment_id": filters.segment_id,
+        "corridor_id": None,
+        "search": None,
+        "quality_status": filters.quality_status,
+        "source_mode": filters.source_mode,
+        "units": UNITS,
         "aggregation": "mean_per_segment_then_sum_independent_segments",
         # SNAPSHOT_REAL and the precomputed REPLAY dataset are real/derived data.
-        "excluded_source_modes": ["SYNTHETIC"]}
+        "excluded_source_modes": ["SYNTHETIC"],
+    }
 
 
 @router.get("/latest")
-async def latest(filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
+async def latest(
+    filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)
+):
     now = datetime.now(timezone.utc)
     facts = fact_query(filters, latest=True).cte("latest_facts")
     rows = (await db.execute(select(facts))).mappings().all()
     segments = [serialize_fact(row, now) for row in rows]
     # Bounded by active segments, never historical sample count. Compute the
     # spatial rollup here so React only displays backend rates.
-    totals = {p.lower(): (sum(s["emissions_kg_h"][p.lower()] for s in segments)
-        if segments and all(s["emissions_kg_h"][p.lower()] is not None for s in segments) else None) for p in POLLUTANTS}
+    totals = {
+        p.lower(): (
+            sum(s["emissions_kg_h"][p.lower()] for s in segments)
+            if segments
+            and all(s["emissions_kg_h"][p.lower()] is not None for s in segments)
+            else None
+        )
+        for p in POLLUTANTS
+    }
     oldest = min((s["observed_at"] for s in segments), default=None)
-    return {"timestamp": now, "segments": segments, "units": UNITS,
-        "summary": {"emissions_kg_h": totals, "segment_count": len(segments),
-            "estimated_segment_count": sum(s["quality_status"] == "estimated" for s in segments),
-            "freshness_seconds": max((s["freshness_seconds"] for s in segments), default=None),
-            "stale_after_seconds": min((s["stale_after_seconds"] for s in segments), default=180),
+    return {
+        "timestamp": now,
+        "segments": segments,
+        "units": UNITS,
+        "summary": {
+            "emissions_kg_h": totals,
+            "segment_count": len(segments),
+            "estimated_segment_count": sum(
+                s["quality_status"] == "estimated" for s in segments
+            ),
+            "freshness_seconds": max(
+                (s["freshness_seconds"] for s in segments), default=None
+            ),
+            "stale_after_seconds": min(
+                (s["stale_after_seconds"] for s in segments), default=180
+            ),
             "observed_at": oldest,
             "processed_at": max((s["processed_at"] for s in segments), default=None),
-            "source_mode": "LIVE" if segments and all(s["source_mode"] == "LIVE" for s in segments) else "HISTORICAL",
-        }}
+            "source_mode": "LIVE"
+            if segments and all(s["source_mode"] == "LIVE" for s in segments)
+            else "HISTORICAL",
+        },
+    }
 
 
 @router.get("/trend")
-async def trend(bucket: str | None = Query(None), filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
+async def trend(
+    bucket: str | None = Query(None),
+    filters: AnalyticsFilter = Depends(get_filters),
+    db=Depends(analytics_db),
+):
     try:
         name, seconds = filters.bucket(bucket)
     except ValueError as exc:
@@ -121,16 +179,26 @@ async def trend(bucket: str | None = Query(None), filters: AnalyticsFilter = Dep
 
 
 @router.get("/composition")
-async def composition(filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
+async def composition(
+    filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)
+):
     row = (await db.execute(composition_query(filters))).mappings().one()
-    return {**envelope(filters), "sample_count": row["sample_count"] or 0,
+    return {
+        **envelope(filters),
+        "sample_count": row["sample_count"] or 0,
         "estimated_sample_count": row["estimated_sample_count"] or 0,
-        "data": [{"pollutant": p, "key": p.lower(), "kg_h": row[p]} for p in POLLUTANTS]}
+        "data": [
+            {"pollutant": p, "key": p.lower(), "kg_h": row[p]} for p in POLLUTANTS
+        ],
+    }
 
 
 @router.get("/vehicles")
-async def vehicles(bucket: str | None = Query(None),
-    filters: AnalyticsFilter = Depends(get_filters), db=Depends(analytics_db)):
+async def vehicles(
+    bucket: str | None = Query(None),
+    filters: AnalyticsFilter = Depends(get_filters),
+    db=Depends(analytics_db),
+):
     try:
         name, seconds = filters.bucket(bucket)
     except ValueError as exc:
@@ -141,48 +209,87 @@ async def vehicles(bucket: str | None = Query(None),
     vkt = {key: totals[f"{key}_vkt"] for key in VEHICLE_KEYS}
     present = any(value is not None for value in volume.values())
     vkt_present = any(value is not None for value in vkt.values())
-    total_vehicles = sum(value for value in volume.values() if value is not None) if present else None
+    total_vehicles = (
+        sum(value for value in volume.values() if value is not None)
+        if present
+        else None
+    )
     # One monitored segment: `ranking` stays for the current client but is a single row.
     ranking: list[dict] = []
     if totals["sample_count"]:
-        segment_name = (await db.execute(
-            select(RoadSegment.name).where(RoadSegment.road_segment_id == SEGMENT_ID).limit(1)
-        )).scalar_one_or_none() or SEGMENT_ID
-        ranking.append({
-            "rank": 1, "segment_id": SEGMENT_ID, "segment_name": segment_name,
-            "corridor_name": segment_name, **volume, "total_veh_h": total_vehicles,
-            "sample_count": totals["sample_count"],
-            "estimated_sample_count": totals["estimated_sample_count"] or 0,
-        })
-    return {**envelope(filters), "bucket": name,
+        segment_name = (
+            await db.execute(
+                select(RoadSegment.name)
+                .where(RoadSegment.road_segment_id == SEGMENT_ID)
+                .limit(1)
+            )
+        ).scalar_one_or_none() or SEGMENT_ID
+        ranking.append(
+            {
+                "rank": 1,
+                "segment_id": SEGMENT_ID,
+                "segment_name": segment_name,
+                "corridor_name": segment_name,
+                **volume,
+                "total_veh_h": total_vehicles,
+                "sample_count": totals["sample_count"],
+                "estimated_sample_count": totals["estimated_sample_count"] or 0,
+            }
+        )
+    return {
+        **envelope(filters),
+        "bucket": name,
         "units": {"volume_per_hour": "vehicles/hour", "vkt_km_h": "km/hour"},
         "totals": volume,
         "total_vehicles_per_hour": total_vehicles,
         "vkt": vkt,
-        "total_vkt_km_h": sum(value for value in vkt.values() if value is not None) if vkt_present else None,
+        "total_vkt_km_h": sum(value for value in vkt.values() if value is not None)
+        if vkt_present
+        else None,
         "composition": vehicle_composition(volume),
         "ranking": ranking,
         "series": [dict(row) for row in series],
         "sample_count": totals["sample_count"] or 0,
-        "estimated_sample_count": totals["estimated_sample_count"] or 0}
+        "estimated_sample_count": totals["estimated_sample_count"] or 0,
+    }
 
 
 @router.get("/history")
-async def history(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
-    sort: str = Query("period_start"), order: Literal["asc", "desc"] = "desc",
-    filters: AnalyticsFilter = Depends(get_history_filters), db=Depends(analytics_db)):
+async def history(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=200),
+    sort: str = Query("period_start"),
+    order: Literal["asc", "desc"] = "desc",
+    filters: AnalyticsFilter = Depends(get_history_filters),
+    db=Depends(analytics_db),
+):
     if sort not in HISTORY_SORTS:
         raise HTTPException(422, "sort must be one of: " + ", ".join(HISTORY_SORTS))
     query = history_query(filters, sort, order)
-    total = (await db.execute(select(func.count()).select_from(query.order_by(None).subquery()))).scalar_one()
-    rows = (await db.execute(query.offset((page - 1) * page_size).limit(page_size))).mappings().all()
-    return {**envelope(filters), "page": page, "page_size": page_size, "total": total,
-        "sort": sort, "order": order, "data": [serialize_history(row) for row in rows]}
+    total = (
+        await db.execute(
+            select(func.count()).select_from(query.order_by(None).subquery())
+        )
+    ).scalar_one()
+    rows = (
+        (await db.execute(query.offset((page - 1) * page_size).limit(page_size)))
+        .mappings()
+        .all()
+    )
+    return {
+        **envelope(filters),
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "sort": sort,
+        "order": order,
+        "data": [serialize_history(row) for row in rows],
+    }
 
 
 def _chunks(items, size):
     for index in range(0, len(items), size):
-        yield items[index:index + size]
+        yield items[index : index + size]
 
 
 async def _evict_segment_latest_states(segment_ids):
@@ -192,9 +299,13 @@ async def _evict_segment_latest_states(segment_ids):
     try:
         import redis.asyncio as aioredis
 
-        client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2)
+        client = aioredis.from_url(
+            settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2
+        )
         try:
-            await client.delete(*[f"emission:segment:{segment_id}" for segment_id in segment_ids])
+            await client.delete(
+                *[f"emission:segment:{segment_id}" for segment_id in segment_ids]
+            )
         finally:
             await client.aclose()
     except Exception:
@@ -202,19 +313,36 @@ async def _evict_segment_latest_states(segment_ids):
 
 
 @router.delete("/history")
-async def delete_history(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
-    sort: str = Query("period_start"), order: Literal["asc", "desc"] = "desc",
-    scope: Literal["beyond", "page"] = "beyond", dry_run: bool = False,
-    filters: AnalyticsFilter = Depends(get_history_filters), db=Depends(analytics_db)):
+async def delete_history(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=200),
+    sort: str = Query("period_start"),
+    order: Literal["asc", "desc"] = "desc",
+    scope: Literal["beyond", "page"] = "beyond",
+    dry_run: bool = False,
+    filters: AnalyticsFilter = Depends(get_history_filters),
+    db=Depends(analytics_db),
+):
     if sort not in HISTORY_SORTS:
         raise HTTPException(422, "sort must be one of: " + ", ".join(HISTORY_SORTS))
     query = history_id_query(filters, sort, order)
-    total = (await db.execute(select(func.count()).select_from(query.order_by(None).subquery()))).scalar_one()
+    total = (
+        await db.execute(
+            select(func.count()).select_from(query.order_by(None).subquery())
+        )
+    ).scalar_one()
     # `beyond` keeps pages 1..N and deletes from page N+1; `page` deletes page N only.
     offset = page * page_size if scope == "beyond" else (page - 1) * page_size
-    matched = max(0, total - offset) if scope == "beyond" else max(0, min(page_size, total - offset))
+    matched = (
+        max(0, total - offset)
+        if scope == "beyond"
+        else max(0, min(page_size, total - offset))
+    )
     if dry_run:
-        return {"matched": matched, "truncated": scope == "beyond" and matched > _DELETE_MAX}
+        return {
+            "matched": matched,
+            "truncated": scope == "beyond" and matched > _DELETE_MAX,
+        }
 
     # Same ordered facts the history table shows, so deletes stay on-screen.
     statement = query.offset(offset)
@@ -228,7 +356,9 @@ async def delete_history(page: int = Query(1, ge=1), page_size: int = Query(25, 
     segment_ids = {row[1] for row in rows[:_DELETE_MAX]}
     deleted = 0
     for batch in _chunks(ids, _DELETE_BATCH_SIZE):
-        result = await db.execute(delete(SegmentEmission).where(SegmentEmission.id.in_(batch)))
+        result = await db.execute(
+            delete(SegmentEmission).where(SegmentEmission.id.in_(batch))
+        )
         deleted += result.rowcount or 0
     await db.commit()
     await _evict_segment_latest_states(segment_ids)
@@ -236,16 +366,28 @@ async def delete_history(page: int = Query(1, ge=1), page_size: int = Query(25, 
 
 
 @router.get("/export")
-async def export(format: Literal["csv", "json"] = "csv",
-    filters: AnalyticsFilter = Depends(get_history_filters), db=Depends(analytics_db)):
+async def export(
+    format: Literal["csv", "json"] = "csv",
+    filters: AnalyticsFilter = Depends(get_history_filters),
+    db=Depends(analytics_db),
+):
     # Spool while the request's DB dependency is open. FastAPI versions that
     # close yielded dependencies before streaming must not close our cursor.
-    output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+", encoding="utf-8", newline="")
+    output = SpooledTemporaryFile(
+        max_size=1024 * 1024, mode="w+", encoding="utf-8", newline=""
+    )
     try:
         query = history_query(filters)
-        total = (await db.execute(select(func.count()).select_from(query.order_by(None).subquery()))).scalar_one()
+        total = (
+            await db.execute(
+                select(func.count()).select_from(query.order_by(None).subquery())
+            )
+        ).scalar_one()
         if total > 100_000:
-            raise HTTPException(413, "Export exceeds 100000 records; narrow the date range or segment filter")
+            raise HTTPException(
+                413,
+                "Export exceeds 100000 records; narrow the date range or segment filter",
+            )
         stream = await db.stream(query.execution_options(yield_per=500))
         try:
             if format == "csv":
@@ -253,7 +395,11 @@ async def export(format: Literal["csv", "json"] = "csv",
                 writer = csv.DictWriter(output, fieldnames=EXPORT_FIELDS)
                 writer.writeheader()
             else:
-                output.write('{"metadata":' + json.dumps(envelope(filters), default=str) + ',"data":[')
+                output.write(
+                    '{"metadata":'
+                    + json.dumps(envelope(filters), default=str)
+                    + ',"data":['
+                )
             first = True
             async for row in stream.mappings():
                 record = serialize_fact(row)
@@ -272,7 +418,11 @@ async def export(format: Literal["csv", "json"] = "csv",
     except BaseException:
         output.close()
         raise
-    return StreamingResponse(iter(lambda: output.read(64 * 1024), ""),
+    return StreamingResponse(
+        iter(lambda: output.read(64 * 1024), ""),
         media_type="text/csv" if format == "csv" else "application/json",
-        headers={"Content-Disposition": f'attachment; filename="emission-history.{format}"'},
-        background=BackgroundTask(output.close))
+        headers={
+            "Content-Disposition": f'attachment; filename="emission-history.{format}"'
+        },
+        background=BackgroundTask(output.close),
+    )

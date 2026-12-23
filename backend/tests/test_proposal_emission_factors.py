@@ -26,7 +26,9 @@ def test_missing_category_or_pollutant_is_rejected():
     with pytest.raises(ValueError, match="vehicle categories"):
         validate_emission_factors(missing_category)
 
-    missing_pollutant = {category: dict(values) for category, values in EMISSION_FACTORS.items()}
+    missing_pollutant = {
+        category: dict(values) for category, values in EMISSION_FACTORS.items()
+    }
     missing_pollutant["bus"].pop("CO")
     with pytest.raises(ValueError, match="bus"):
         validate_emission_factors(missing_pollutant)

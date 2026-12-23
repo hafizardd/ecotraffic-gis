@@ -67,7 +67,13 @@ def upgrade() -> None:
 
     # Deprecated segment-level AHP decision columns; the operational metadata
     # bag (ahp_metadata) stays.
-    for column in ("raw_criteria", "normalized_criteria", "decision_score", "priority", "spatial_criteria_status"):
+    for column in (
+        "raw_criteria",
+        "normalized_criteria",
+        "decision_score",
+        "priority",
+        "spatial_criteria_status",
+    ):
         op.execute(f"ALTER TABLE segment_emissions DROP COLUMN IF EXISTS {column}")
 
     # City-wide spatial/survey/embedding tables are no longer read or written.

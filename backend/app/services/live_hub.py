@@ -128,7 +128,9 @@ class InMemoryFrameStore:
         self._cv2_module = cv2_module
         self.key_prefix = key_prefix
 
-    def store(self, camera_id: str, frame: Any, *, published_at: float | None = None) -> StoredFrame:
+    def store(
+        self, camera_id: str, frame: Any, *, published_at: float | None = None
+    ) -> StoredFrame:
         cv2 = self._get_cv2()
         ok, encoded = cv2.imencode(
             ".jpg",

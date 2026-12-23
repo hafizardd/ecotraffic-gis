@@ -22,7 +22,8 @@ def ready(**kwargs):
 @signals.worker_process_shutdown.connect
 def stopped(pid=None, **kwargs):
     import os
-    if pid and os.getenv('PROMETHEUS_MULTIPROC_DIR'):
+
+    if pid and os.getenv("PROMETHEUS_MULTIPROC_DIR"):
         multiprocess.mark_process_dead(pid)
 
 
@@ -38,9 +39,17 @@ def after(task_id=None, task=None, state=None, **kwargs):
     if started is None:
         return
     duration = time.monotonic() - started
-    name = task.name if task else 'unknown'
+    name = task.name if task else "unknown"
     m.TASK_ACTIVE.dec()
-    m.TASKS.labels(name, state or 'UNKNOWN').inc()
+    m.TASKS.labels(name, state or "UNKNOWN").inc()
     m.TASK_TIME.labels(name).observe(duration)
     m.TASK_LAST.set(time.time())
-    logger.info('worker_task_completed', extra={'task': name, 'task_id': task_id, 'state': state, 'duration_ms': round(duration * 1000, 2)})
+    logger.info(
+        "worker_task_completed",
+        extra={
+            "task": name,
+            "task_id": task_id,
+            "state": state,
+            "duration_ms": round(duration * 1000, 2),
+        },
+    )

@@ -18,14 +18,23 @@ class SegmentLatestStateStore:
 
     def save(self, segment_id: str, state: dict) -> dict:
         payload = {"segment_id": segment_id, **state}
+
         def epoch(value):
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() if value else 0
+            return (
+                datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+                if value
+                else 0
+            )
+
         payload["_observed_epoch"] = epoch(state.get("observed_at"))
-        payload["_processed_epoch"] = epoch(state.get("processed_at") or state.get("calculated_at"))
+        payload["_processed_epoch"] = epoch(
+            state.get("processed_at") or state.get("calculated_at")
+        )
         serialized = json.dumps(payload, default=str)
         if hasattr(self.redis, "eval"):
             # Compare-and-set is atomic even when worker retries finish out of order.
-            result = self.redis.eval("""
+            result = self.redis.eval(
+                """
                 local old = redis.call('GET', KEYS[1])
                 local incoming = cjson.decode(ARGV[2])
                 if old then
@@ -38,10 +47,18 @@ class SegmentLatestStateStore:
                 end
                 redis.call('SETEX', KEYS[1], ARGV[1], ARGV[2])
                 return ARGV[2]
-            """, 1, self.key_for(segment_id), self.ttl_seconds, serialized)
+            """,
+                1,
+                self.key_for(segment_id),
+                self.ttl_seconds,
+                serialized,
+            )
             return json.loads(result)
         current = self.load(segment_id)
-        if current and (current.get("_observed_epoch", 0), current.get("_processed_epoch", 0)) > (payload["_observed_epoch"], payload["_processed_epoch"]):
+        if current and (
+            current.get("_observed_epoch", 0),
+            current.get("_processed_epoch", 0),
+        ) > (payload["_observed_epoch"], payload["_processed_epoch"]):
             return current
         self.redis.setex(self.key_for(segment_id), self.ttl_seconds, serialized)
         return payload

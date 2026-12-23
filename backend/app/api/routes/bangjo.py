@@ -147,7 +147,9 @@ _INTERVENTION_QUERY = re.compile(
 
 # Explanatory follow-ups ("kenapa ...", "kok ...") expect a conversational answer,
 # not the structured report.
-_EXPLANATORY_QUERY = re.compile(r"^\s*(kenapa|mengapa|kok|gimana|bagaimana)\b", re.IGNORECASE)
+_EXPLANATORY_QUERY = re.compile(
+    r"^\s*(kenapa|mengapa|kok|gimana|bagaimana)\b", re.IGNORECASE
+)
 
 # Explicit recommendation/analysis intent words (no bare topic nouns), used to keep
 # a why-question in report style when it literally asks for a fix.
@@ -175,7 +177,9 @@ def _is_ranking_query(message: str) -> bool:
 
 
 def _is_overview_query(message: str) -> bool:
-    return bool(_OVERVIEW_QUERY.search(message or "") or _RANKING_QUERY.search(message or ""))
+    return bool(
+        _OVERVIEW_QUERY.search(message or "") or _RANKING_QUERY.search(message or "")
+    )
 
 
 def _is_intervention_query(message: str) -> bool:
@@ -227,9 +231,19 @@ async def _build_scope_context(
     else:
         context = await build_context(db, SEGMENT_ID)
         if not context:
-            return None, None, {"needs_selection": True, "candidates": [], "answer": None, "context_label": None,
-                                "detail": "Data segmen tidak ditemukan.",
-                                "blocked": False, "message": None}
+            return (
+                None,
+                None,
+                {
+                    "needs_selection": True,
+                    "candidates": [],
+                    "answer": None,
+                    "context_label": None,
+                    "detail": "Data segmen tidak ditemukan.",
+                    "blocked": False,
+                    "message": None,
+                },
+            )
         label = context["segment"]["name"]
     return context, label, None
 
@@ -240,7 +254,9 @@ async def _cache_get(key: str) -> str | None:
     try:
         import redis.asyncio as aioredis
 
-        client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1)
+        client = aioredis.from_url(
+            settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1
+        )
         try:
             value = await client.get(key)
         finally:
@@ -257,7 +273,9 @@ async def _cache_set(key: str, value: str, ttl_seconds: int) -> None:
     try:
         import redis.asyncio as aioredis
 
-        client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1)
+        client = aioredis.from_url(
+            settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1
+        )
         try:
             await client.setex(key, ttl_seconds, value)
         finally:
@@ -268,7 +286,9 @@ async def _cache_set(key: str, value: str, ttl_seconds: int) -> None:
 
 def _context_digest(context: dict | None) -> str:
     """Stable fingerprint of the data an answer is grounded in (timestamps excluded)."""
-    stable = {key: value for key, value in (context or {}).items() if key != "generated_at"}
+    stable = {
+        key: value for key, value in (context or {}).items() if key != "generated_at"
+    }
     live = stable.get("live_now")
     if isinstance(live, dict):
         # Live occupancy flickers every second; only its counts change the answer.
@@ -295,7 +315,9 @@ class BangJoLLMError(RuntimeError):
         super().__init__(reason)
 
 
-_THINK_RE = re.compile(r"<think(?:ing)?>.*?(?:</think(?:ing)?>|$)", re.IGNORECASE | re.DOTALL)
+_THINK_RE = re.compile(
+    r"<think(?:ing)?>.*?(?:</think(?:ing)?>|$)", re.IGNORECASE | re.DOTALL
+)
 
 
 def _strip_reasoning(text: str) -> str:
@@ -308,7 +330,7 @@ def _validate_markdown(raw: str) -> str:
     text = raw.strip()
     for fence in ("```markdown", "```md", "```"):
         if text.startswith(fence):
-            text = text[len(fence):]
+            text = text[len(fence) :]
             break
     text = text.strip().removesuffix("```").strip()
     collapsed = text.casefold()
@@ -324,8 +346,14 @@ def _validate_markdown(raw: str) -> str:
 def _history_turns(history) -> list[dict]:
     turns = []
     for turn in history or []:
-        role = turn.get("role") if isinstance(turn, dict) else getattr(turn, "role", None)
-        content = turn.get("content") if isinstance(turn, dict) else getattr(turn, "content", None)
+        role = (
+            turn.get("role") if isinstance(turn, dict) else getattr(turn, "role", None)
+        )
+        content = (
+            turn.get("content")
+            if isinstance(turn, dict)
+            else getattr(turn, "content", None)
+        )
         if role in ("user", "assistant"):
             turns.append({"role": role, "content": content})
     return turns
@@ -336,17 +364,25 @@ _RETRYABLE_LLM_STATUS = (429, 500, 502, 503, 504)
 
 def _llm_attempts() -> list[dict]:
     """Primary attempt, plus an optional fallback model/provider."""
-    attempts = [{
-        "model": settings.BANGJO_MODEL,
-        "base_url": settings.BANGJO_BASE_URL,
-        "api_key": settings.GROQ_API_KEY,
-    }]
-    if settings.BANGJO_FALLBACK_MODEL and settings.BANGJO_FALLBACK_MODEL != settings.BANGJO_MODEL:
-        attempts.append({
-            "model": settings.BANGJO_FALLBACK_MODEL,
-            "base_url": settings.BANGJO_FALLBACK_BASE_URL or settings.BANGJO_BASE_URL,
-            "api_key": settings.BANGJO_FALLBACK_API_KEY or settings.GROQ_API_KEY,
-        })
+    attempts = [
+        {
+            "model": settings.BANGJO_MODEL,
+            "base_url": settings.BANGJO_BASE_URL,
+            "api_key": settings.GROQ_API_KEY,
+        }
+    ]
+    if (
+        settings.BANGJO_FALLBACK_MODEL
+        and settings.BANGJO_FALLBACK_MODEL != settings.BANGJO_MODEL
+    ):
+        attempts.append(
+            {
+                "model": settings.BANGJO_FALLBACK_MODEL,
+                "base_url": settings.BANGJO_FALLBACK_BASE_URL
+                or settings.BANGJO_BASE_URL,
+                "api_key": settings.BANGJO_FALLBACK_API_KEY or settings.GROQ_API_KEY,
+            }
+        )
     return attempts
 
 
@@ -372,7 +408,9 @@ def _input_budget() -> int:
     """Prompt allowance once the full (untrimmed) output reservation is set aside."""
     return max(
         0,
-        settings.BANGJO_REQUEST_TOKEN_LIMIT - settings.BANGJO_MAX_TOKENS - BANGJO_SAFETY_TOKENS,
+        settings.BANGJO_REQUEST_TOKEN_LIMIT
+        - settings.BANGJO_MAX_TOKENS
+        - BANGJO_SAFETY_TOKENS,
     )
 
 
@@ -383,23 +421,31 @@ def _series_summary(series: list[dict] | None) -> dict | None:
         return None
     present = []
     for point in points:
-        values = [value for value in (point.get("emissions_kg_h") or {}).values() if value is not None]
+        values = [
+            value
+            for value in (point.get("emissions_kg_h") or {}).values()
+            if value is not None
+        ]
         if values:
             present.append((point.get("hour"), sum(values)))
     summary = {
         "jumlah_jam": len(points),
-        "jumlah_jam_interpolasi": sum(1 for point in points if point.get("is_interpolated")),
+        "jumlah_jam_interpolasi": sum(
+            1 for point in points if point.get("is_interpolated")
+        ),
         "catatan": "ringkasan jam; minta 'tren per jam' bila perlu rincian tiap jam",
     }
     if present:
         peak_hour, peak_total = max(present, key=lambda item: item[1])
         low_hour, low_total = min(present, key=lambda item: item[1])
-        summary.update({
-            "jam_puncak": peak_hour,
-            "total_tertinggi_kg_h": round(peak_total, 3),
-            "jam_terendah": low_hour,
-            "total_terendah_kg_h": round(low_total, 3),
-        })
+        summary.update(
+            {
+                "jam_puncak": peak_hour,
+                "total_tertinggi_kg_h": round(peak_total, 3),
+                "jam_terendah": low_hour,
+                "total_terendah_kg_h": round(low_total, 3),
+            }
+        )
     return summary
 
 
@@ -421,7 +467,9 @@ def _compact_context(context: dict, message: str, minimal: bool = False) -> dict
 
 
 def _user_turn(message: str, context: dict) -> str:
-    return f"Konteks:\n{json.dumps(context, ensure_ascii=False)}\n\nPertanyaan: {message}"
+    return (
+        f"Konteks:\n{json.dumps(context, ensure_ascii=False)}\n\nPertanyaan: {message}"
+    )
 
 
 def _fit_messages(
@@ -449,7 +497,12 @@ def _fit_messages(
         kept.append(turn)
         used += cost
     kept.reverse()
-    return [{"role": "system", "content": system}, *kept, {"role": "user", "content": user_content}, *tail]
+    return [
+        {"role": "system", "content": system},
+        *kept,
+        {"role": "user", "content": user_content},
+        *tail,
+    ]
 
 
 def _fit_context_conversation(
@@ -463,28 +516,42 @@ def _fit_context_conversation(
         if conversation is not None:
             return conversation, candidate
     # Extremely large context: send the minimal form without history, never 413.
-    return [{"role": "system", "content": system}, {"role": "user", "content": _user_turn(message, minimal)}], minimal
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": _user_turn(message, minimal)},
+    ], minimal
 
 
 async def _ask_llm(
-    message: str, context: dict, history, timings: dict | None = None,
-    style: str = "general", language: str = "id",
+    message: str,
+    context: dict,
+    history,
+    timings: dict | None = None,
+    style: str = "general",
+    language: str = "id",
 ) -> dict:
     if not settings.GROQ_API_KEY:
         raise BangJoLLMError("no_api_key")
     turns = _history_turns(history)
     system = _system_prompt(style, language)
-    conversation, used_context = _fit_context_conversation(message, context, turns, style, language)
+    conversation, used_context = _fit_context_conversation(
+        message, context, turns, style, language
+    )
     # Output allowance stays at the configured maximum; input is what shrinks.
     max_tokens = settings.BANGJO_MAX_TOKENS
-    estimated_input = sum(_estimate_tokens(turn.get("content") or "") for turn in conversation)
+    estimated_input = sum(
+        _estimate_tokens(turn.get("content") or "") for turn in conversation
+    )
     started = time.monotonic()
     reason = "llm_error"
 
     for attempt in _llm_attempts():
         base = {"model": attempt["model"], "max_tokens": max_tokens}
         url = attempt["base_url"]
-        headers = {"Authorization": f"Bearer {attempt['api_key']}", "Content-Type": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {attempt['api_key']}",
+            "Content-Type": "application/json",
+        }
         result: dict | None = None
         llm_ms: float | None = None
         parse_ms: float | None = None
@@ -493,10 +560,16 @@ async def _ask_llm(
             body = {
                 **base,
                 "messages": messages,
-                **({"reasoning_format": settings.BANGJO_REASONING_FORMAT}
-                   if settings.BANGJO_REASONING_FORMAT else {}),
-                **({"reasoning_effort": settings.BANGJO_REASONING_EFFORT}
-                   if settings.BANGJO_REASONING_EFFORT else {}),
+                **(
+                    {"reasoning_format": settings.BANGJO_REASONING_FORMAT}
+                    if settings.BANGJO_REASONING_FORMAT
+                    else {}
+                ),
+                **(
+                    {"reasoning_effort": settings.BANGJO_REASONING_EFFORT}
+                    if settings.BANGJO_REASONING_EFFORT
+                    else {}
+                ),
             }
             response = await client.post(url, headers=headers, json=body)
             response.raise_for_status()
@@ -525,11 +598,15 @@ async def _ask_llm(
             return extra
 
         try:
-            async with httpx.AsyncClient(timeout=settings.BANGJO_TIMEOUT_SECONDS) as client:
+            async with httpx.AsyncClient(
+                timeout=settings.BANGJO_TIMEOUT_SECONDS
+            ) as client:
                 result = await call(client, conversation)
                 if result["finish_reason"] == "length":
                     reason = "length"
-                    logger.warning("bangjo_llm_attempt_failed", extra=diagnostics(reason))
+                    logger.warning(
+                        "bangjo_llm_attempt_failed", extra=diagnostics(reason)
+                    )
                     continue
                 llm_ms = round((time.monotonic() - started) * 1000, 2)
                 parse_started = time.monotonic()
@@ -537,33 +614,48 @@ async def _ask_llm(
                     content = _validate_markdown(result["raw"])
                 except ValueError:
                     logger.warning("bangjo_llm_parse_failed", extra=diagnostics())
-                    tail = [{"role": "assistant", "content": result["raw"]},
-                            {"role": "user", "content": CORRECTIVE_PROMPT}]
-                    retry = _fit_messages(system, _user_turn(message, used_context), turns, tail)
+                    tail = [
+                        {"role": "assistant", "content": result["raw"]},
+                        {"role": "user", "content": CORRECTIVE_PROMPT},
+                    ]
+                    retry = _fit_messages(
+                        system, _user_turn(message, used_context), turns, tail
+                    )
                     if retry is None:
-                        retry = [{"role": "system", "content": system},
-                                 {"role": "user", "content": _user_turn(message, used_context)}, *tail]
+                        retry = [
+                            {"role": "system", "content": system},
+                            {
+                                "role": "user",
+                                "content": _user_turn(message, used_context),
+                            },
+                            *tail,
+                        ]
                     result = await call(client, retry)
                     if result["finish_reason"] == "length":
                         reason = "length"
-                        logger.warning("bangjo_llm_attempt_failed", extra=diagnostics(reason))
+                        logger.warning(
+                            "bangjo_llm_attempt_failed", extra=diagnostics(reason)
+                        )
                         continue
                     content = _validate_markdown(result["raw"])
                 parse_ms = round((time.monotonic() - parse_started) * 1000, 2)
-            logger.info("bangjo_llm_call", extra={
-                "source": "llm",
-                "latency_s": round(time.monotonic() - started, 3),
-                "input_tokens": result["usage"].get("prompt_tokens"),
-                "output_tokens": result["usage"].get("completion_tokens"),
-                "finish_reason": result["finish_reason"],
-                "model": attempt["model"],
-                "language": language,
-                "llm_ms": llm_ms,
-                "parse_ms": parse_ms,
-                "estimated_input_tokens": estimated_input,
-                "max_tokens": max_tokens,
-                **(timings or {}),
-            })
+            logger.info(
+                "bangjo_llm_call",
+                extra={
+                    "source": "llm",
+                    "latency_s": round(time.monotonic() - started, 3),
+                    "input_tokens": result["usage"].get("prompt_tokens"),
+                    "output_tokens": result["usage"].get("completion_tokens"),
+                    "finish_reason": result["finish_reason"],
+                    "model": attempt["model"],
+                    "language": language,
+                    "llm_ms": llm_ms,
+                    "parse_ms": parse_ms,
+                    "estimated_input_tokens": estimated_input,
+                    "max_tokens": max_tokens,
+                    **(timings or {}),
+                },
+            )
             return {"content": content, "source": "llm"}
         except httpx.TimeoutException:
             reason = "timeout"
@@ -572,7 +664,10 @@ async def _ask_llm(
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code if exc.response is not None else None
             reason = "payload_too_large" if status == 413 else "http_error"
-            logger.exception("bangjo_llm_attempt_failed", extra={**diagnostics(reason), "status": status})
+            logger.exception(
+                "bangjo_llm_attempt_failed",
+                extra={**diagnostics(reason), "status": status},
+            )
             if status == 413:
                 # Defense in depth: the budget should prevent this, but if the
                 # provider still rejects it, retry once with no history and the
@@ -581,12 +676,19 @@ async def _ask_llm(
                 reduced = _fit_messages(system, _user_turn(message, minimal), [])
                 if reduced is not None:
                     try:
-                        async with httpx.AsyncClient(timeout=settings.BANGJO_TIMEOUT_SECONDS) as client:
+                        async with httpx.AsyncClient(
+                            timeout=settings.BANGJO_TIMEOUT_SECONDS
+                        ) as client:
                             result = await call(client, reduced)
                         content = _validate_markdown(result["raw"])
-                        logger.info("bangjo_llm_call", extra={
-                            "source": "llm_reduced", "model": attempt["model"], **(timings or {}),
-                        })
+                        logger.info(
+                            "bangjo_llm_call",
+                            extra={
+                                "source": "llm_reduced",
+                                "model": attempt["model"],
+                                **(timings or {}),
+                            },
+                        )
                         return {"content": content, "source": "llm"}
                     except Exception:
                         logger.warning("bangjo_llm_reduced_failed", exc_info=True)
@@ -595,12 +697,16 @@ async def _ask_llm(
                 raise BangJoLLMError(reason)
             continue
         except ValueError:
-            logger.warning("bangjo_llm_attempt_failed", extra=diagnostics("parse_error"))
+            logger.warning(
+                "bangjo_llm_attempt_failed", extra=diagnostics("parse_error")
+            )
             raise BangJoLLMError("parse_error")
         except BangJoLLMError:
             raise
         except Exception:
-            logger.exception("bangjo_llm_attempt_failed", extra=diagnostics("llm_error"))
+            logger.exception(
+                "bangjo_llm_attempt_failed", extra=diagnostics("llm_error")
+            )
             raise BangJoLLMError("llm_error")
 
     logger.warning("bangjo_llm_failed", extra={"reason": reason, **(timings or {})})
@@ -620,19 +726,31 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
     if gate["blocked"]:
         timings["blocked"] = True
         logger.info("bangjo_llm_call", extra={**timings, "source": "blocked"})
-        return {"needs_selection": False, "answer": None, "context_label": None,
-                "blocked": True, "message": gate["message"]}
+        return {
+            "needs_selection": False,
+            "answer": None,
+            "context_label": None,
+            "blocked": True,
+            "message": gate["message"],
+        }
 
     history = sanitize_history(payload.history)
-    style = "intervention" if _classify_intent(payload.message) == "analysis" else "general"
+    style = (
+        "intervention" if _classify_intent(payload.message) == "analysis" else "general"
+    )
     scope = _dispatch_scope(payload)
     if gate.get("reason") == NO_SCOPE_MATCH and scope["kind"] != "meta":
         # Project-shaped question with the project-knowledge path disabled:
         # decline instead of narrating unrelated traffic data.
         timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
         logger.info("bangjo_llm_call", extra={**timings, "source": "declined"})
-        return {"needs_selection": False, "answer": None, "context_label": None,
-                "blocked": True, "message": DECLINE_MESSAGE}
+        return {
+            "needs_selection": False,
+            "answer": None,
+            "context_label": None,
+            "blocked": True,
+            "message": DECLINE_MESSAGE,
+        }
     timings["resolve_ms"] = round((time.monotonic() - started) * 1000, 2)
 
     context_started = time.monotonic()
@@ -643,7 +761,11 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
 
     # The key includes the data itself, so a repeated question is served from cache
     # only while the numbers behind it are unchanged; new live data re-asks the LLM.
-    cache_scope = {**scope, "language": payload.language, "data": _context_digest(context)}
+    cache_scope = {
+        **scope,
+        "language": payload.language,
+        "data": _context_digest(context),
+    }
     cache_key = _chat_cache_key(payload.message, cache_scope, history)
     cached = await _cache_get(cache_key)
     if cached:
@@ -661,12 +783,27 @@ async def bangjo_chat(payload: ChatRequest, db: AsyncSession = Depends(get_db)):
     timings["context_ms"] = round((time.monotonic() - context_started) * 1000, 2)
     try:
         answer = await _ask_llm(
-            payload.message, context, history, timings, style=style, language=payload.language
+            payload.message,
+            context,
+            history,
+            timings,
+            style=style,
+            language=payload.language,
         )
     except BangJoLLMError as exc:
-        logger.warning("bangjo_llm_unavailable", extra={**timings, "reason": exc.reason})
-        raise HTTPException(status_code=502, detail=f"Maaf, Bang Jo tidak dapat dihubungi ({exc.reason}). Coba lagi.")
-    response = {"needs_selection": False, "answer": answer, "context_label": label,
-                "blocked": False, "message": None}
+        logger.warning(
+            "bangjo_llm_unavailable", extra={**timings, "reason": exc.reason}
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Maaf, Bang Jo tidak dapat dihubungi ({exc.reason}). Coba lagi.",
+        )
+    response = {
+        "needs_selection": False,
+        "answer": answer,
+        "context_label": label,
+        "blocked": False,
+        "message": None,
+    }
     await _cache_set(cache_key, json.dumps(response), settings.BANGJO_CACHE_TTL_SECONDS)
     return response

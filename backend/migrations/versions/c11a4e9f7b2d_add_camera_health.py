@@ -27,7 +27,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "cameras",
-        sa.Column("status", sa.String(length=16), server_default="active", nullable=False),
+        sa.Column(
+            "status", sa.String(length=16), server_default="active", nullable=False
+        ),
     )
     op.create_index("ix_cameras_status", "cameras", ["status"], unique=False)
 

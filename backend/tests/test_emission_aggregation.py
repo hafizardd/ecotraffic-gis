@@ -60,9 +60,10 @@ def test_repeated_snapshots_are_averaged_instead_of_summed():
         "bus": 0,
         "truck": 0,
     }
-    assert update.current.emission["total_co_g_per_min"] == calculate_emission(
-        {"car": 5, "motorcycle": 2}
-    )["total_co_g_per_min"]
+    assert (
+        update.current.emission["total_co_g_per_min"]
+        == calculate_emission({"car": 5, "motorcycle": 2})["total_co_g_per_min"]
+    )
 
 
 def test_aggregate_rate_is_recalculated_from_mean_snapshot_counts():
@@ -80,12 +81,14 @@ def test_aggregate_rate_is_recalculated_from_mean_snapshot_counts():
     assert update.current.mean_vehicle_counts["car"] == 5
     assert update.current.mean_vehicle_counts["bus"] == 2
     expected = calculate_emission({"car": 5, "bus": 2})
-    assert update.current.emission["total_nox_g_per_min"] == expected[
-        "total_nox_g_per_min"
-    ]
-    assert update.current.emission["total_tsp_kg_per_hr"] == expected[
-        "total_tsp_kg_per_hr"
-    ]
+    assert (
+        update.current.emission["total_nox_g_per_min"]
+        == expected["total_nox_g_per_min"]
+    )
+    assert (
+        update.current.emission["total_tsp_kg_per_hr"]
+        == expected["total_tsp_kg_per_hr"]
+    )
 
 
 def test_new_camera_window_finalizes_only_that_cameras_previous_window():

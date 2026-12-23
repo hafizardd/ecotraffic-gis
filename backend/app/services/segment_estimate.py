@@ -32,7 +32,11 @@ def source_mode_of(emission: SegmentEmission) -> str:
     metadata = emission.ahp_metadata or {}
     return (
         metadata.get("source_mode")
-        or ("SYNTHETIC" if metadata.get("data_source") == "HISTORICAL" else metadata.get("data_source"))
+        or (
+            "SYNTHETIC"
+            if metadata.get("data_source") == "HISTORICAL"
+            else metadata.get("data_source")
+        )
         or "HISTORICAL"
     )
 
@@ -45,6 +49,7 @@ def is_interpolated_of(emission: SegmentEmission) -> bool:
 @dataclass(frozen=True, slots=True)
 class DisplayFact:
     """One segment's map/panel fact, measured or borrowed."""
+
     emission: SegmentEmission | None
     data_status: str
     borrowed_from: str | None = None
@@ -76,7 +81,10 @@ async def latest_observed_facts(db: AsyncSession) -> dict[str, SegmentEmission]:
             SegmentEmission.calculated_at.desc(),
         )
     )
-    return {segment_id: emission for segment_id, emission in (await db.execute(statement)).all()}
+    return {
+        segment_id: emission
+        for segment_id, emission in (await db.execute(statement)).all()
+    }
 
 
 async def nearest_source_by_segment(
@@ -96,14 +104,22 @@ async def nearest_source_by_segment(
         .correlate(target)
         .scalar_subquery()
     )
-    statement = select(target.road_segment_id, nearest).where(target.road_segment_id.in_(missing_ids))
-    return {target_id: source_id for target_id, source_id in (await db.execute(statement)).all() if source_id is not None}
+    statement = select(target.road_segment_id, nearest).where(
+        target.road_segment_id.in_(missing_ids)
+    )
+    return {
+        target_id: source_id
+        for target_id, source_id in (await db.execute(statement)).all()
+        if source_id is not None
+    }
 
 
 async def build_display_facts(db: AsyncSession) -> dict[str, DisplayFact]:
     """One fact per road segment: measured where possible, else borrowed."""
     observed = await latest_observed_facts(db)
-    all_ids = set((await db.execute(select(RoadSegment.road_segment_id))).scalars().all())
+    all_ids = set(
+        (await db.execute(select(RoadSegment.road_segment_id))).scalars().all()
+    )
     missing = sorted(all_ids - set(observed))
     nearest = await nearest_source_by_segment(db, missing, sorted(observed))
 
@@ -117,19 +133,27 @@ async def build_display_facts(db: AsyncSession) -> dict[str, DisplayFact]:
             facts[segment_id] = DisplayFact(emission=None, data_status=UNAVAILABLE)
         else:
             facts[segment_id] = DisplayFact(
-                emission=observed[source_id], data_status=ESTIMATED, borrowed_from=source_id
+                emission=observed[source_id],
+                data_status=ESTIMATED,
+                borrowed_from=source_id,
             )
     return facts
 
 
-async def build_display_fact(db: AsyncSession, road_segment_id: str) -> DisplayFact | None:
+async def build_display_fact(
+    db: AsyncSession, road_segment_id: str
+) -> DisplayFact | None:
     """Display fact for one segment, borrowing when it has no own observation."""
     observed = await latest_observed_facts(db)
     emission = observed.get(road_segment_id)
     if emission is not None:
         return DisplayFact(emission=emission, data_status=OBSERVED)
     exists = (
-        await db.execute(select(RoadSegment.road_segment_id).where(RoadSegment.road_segment_id == road_segment_id))
+        await db.execute(
+            select(RoadSegment.road_segment_id).where(
+                RoadSegment.road_segment_id == road_segment_id
+            )
+        )
     ).first()
     if exists is None:
         return None
@@ -137,4 +161,6 @@ async def build_display_fact(db: AsyncSession, road_segment_id: str) -> DisplayF
     source_id = nearest.get(road_segment_id)
     if source_id is None:
         return DisplayFact(emission=None, data_status=UNAVAILABLE)
-    return DisplayFact(emission=observed[source_id], data_status=ESTIMATED, borrowed_from=source_id)
+    return DisplayFact(
+        emission=observed[source_id], data_status=ESTIMATED, borrowed_from=source_id
+    )

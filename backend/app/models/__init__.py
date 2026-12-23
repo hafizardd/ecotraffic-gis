@@ -7,7 +7,11 @@ from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 
 __all__ = [
-    "Camera", "Emission", "EmissionAggregate", "CameraRoadSegment",
+    "Camera",
+    "Emission",
+    "EmissionAggregate",
+    "CameraRoadSegment",
     "SegmentTrafficObservationRecord",
-    "RoadSegment", "SegmentEmission",
+    "RoadSegment",
+    "SegmentEmission",
 ]
