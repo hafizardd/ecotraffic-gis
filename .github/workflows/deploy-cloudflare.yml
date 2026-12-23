@@ -1,7 +1,8 @@
 name: Deploy frontend to Cloudflare
 
 # Builds the Next.js static export and deploys it to Cloudflare Workers Static
-# Assets (frontend/wrangler.jsonc) on every push or merge to main.
+# Assets (frontend/wrangler.jsonc) on every push or merge to main, together with
+# the Worker that caches dashboard reads (frontend/worker/index.ts).
 #
 # Required repository secret:
 #   CLOUDFLARE_API_TOKEN  - Cloudflare API token with "Edit Cloudflare Workers"
@@ -26,6 +27,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://lituldust-ecotraffic-gis.hf.space' }}
     defaults:
       run:
         working-directory: frontend
@@ -42,7 +45,7 @@ jobs:
       - name: Build static export
         env:
           STATIC_EXPORT: "true"
-          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://lituldust-ecotraffic-gis.hf.space' }}
+          NEXT_PUBLIC_EDGE_CACHE: "true"
           NEXT_PUBLIC_WS_URL: ${{ vars.NEXT_PUBLIC_WS_URL || 'wss://lituldust-ecotraffic-gis.hf.space' }}
           NEXT_PUBLIC_TELEMETRY_ENABLED: "false"
         run: bun run build
@@ -57,4 +60,4 @@ jobs:
             echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not set."
             exit 1
           fi
-          bunx wrangler@4.177.0 deploy
+          bunx wrangler@4.177.0 deploy --var "API_ORIGIN:$NEXT_PUBLIC_API_URL"

@@ -92,6 +92,27 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
    - `NEXT_PUBLIC_API_URL` = `https://<your-hf-user>-<your-space>.hf.space` *(no trailing slash)*
    - `NEXT_PUBLIC_WS_URL` = `wss://<your-hf-user>-<your-space>.hf.space` *(optional — derived automatically from `NEXT_PUBLIC_API_URL`)*
    - `STATIC_EXPORT` = `true`
+   - `NEXT_PUBLIC_EDGE_CACHE` = `true` *(sends dashboard reads through the edge cache below)*
    - `BUN_VERSION` = `1.5.0`
 2. Trigger a redeploy so the static bundle embeds your Hugging Face Spaces backend URL.
 3. Open `https://<your-frontend>.workers.dev/` — it automatically focuses on `Simpang Balaikota View Timur` (`atcs_balaikota_timur`) with live YOLO bounding boxes, track IDs, real-time WebSocket emissions, analytics, and BangJo AI.
+
+### Edge cache for dashboard reads
+
+`frontend/worker/index.ts` runs in front of the static assets for `/api/*` only. It caches the
+read-only dashboard `GET` endpoints (the list in `is_cacheable_path`, `backend/app/core/cache.py`)
+in the Cloudflare data centre nearest the viewer. Video, exports, deletes, chat, telemetry and the
+WebSocket still go straight to the Space.
+
+- **Window:** the Worker follows the backend's `Cache-Control`: 15 s fresh, then up to 60 s stale
+  while it fetches a new copy. After a delete, other viewers can see old history for at most those
+  75 s.
+- **Refetches:** a request with `Cache-Control: no-cache` or `max-age=0` always asks the Space and
+  replaces the copy in that data centre.
+- **Backend URL:** `API_ORIGIN` in `frontend/wrangler.jsonc`. The deploy workflow overrides it with
+  `NEXT_PUBLIC_API_URL`; if you deploy another way, set it to your own Space.
+- **Failure:** when the cache fails, the Worker asks the Space. When the Worker itself does not
+  answer (the free plan allows 100,000 requests a day), the frontend asks the Space.
+
+Check it with `curl -sD - -o /dev/null https://<your-frontend>.workers.dev/api/cameras`: the
+`x-edge-cache` header says `HIT`, `STALE`, `MISS` or `REVALIDATED`.
