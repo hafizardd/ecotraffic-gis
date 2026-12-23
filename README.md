@@ -11,13 +11,13 @@ A single-CCTV live traffic and emission monitoring dashboard for **Simpang Balai
 - Provides time-ranged analytics (latest, 1 h, 3 h, 12 h, 24 h, custom), pollutant trends, composition and peak windows.
 - Keeps a single-camera history ledger with sorting, pagination, CSV export and bulk deletion.
 - Includes **Bang Jo**, a single-CCTV assistant that answers in Indonesian or English.
-- Supports a dark control-room theme and a light theme, plus an Indonesian/English UI toggle. Preferences persist; the first visit follows the OS theme and defaults to Indonesian.
+- Supports dark and light themes, plus an Indonesian/English UI toggle. Preferences persist; the first visit follows the OS theme and defaults to Indonesian.
 
 ## Stack
 
 - **Backend:** FastAPI, SQLAlchemy, Alembic, PostgreSQL/PostGIS, Redis, Celery, YOLO, ByteTrack, OpenCV.
-- **Frontend:** Next.js 16.2.6, React, TypeScript, Tailwind CSS, MapLibre, Recharts.
-- **Design:** [`docs/design-system.md`](docs/design-system.md) · interactive mockups in [`docs/mockups/`](docs/mockups/index.html).
+- **Frontend:** Next.js 16.5, React, TypeScript, Tailwind CSS, shadcn on UI SDK, MapLibre, Recharts.
+- **Design:** [`docs/design-system.md`](docs/design-system.md).
 
 ## Repository layout
 
@@ -164,11 +164,11 @@ History starts empty on a fresh database by design; the ledger fills as the live
 
 - **Live Monitor:** annotated feed, four live metrics, vehicle counts, current emission snapshot and rolling CO₂ chart, plus a compact MapLibre location card.
 - **Emisi & Tren:** eight pollutant cards, multi-pollutant trend with presets, mass composition and peak window.
-- **Kendaraan:** total flow/VKT, per-class flow/VKT, composition, share and hourly trend.
+- **Kendaraan:** total flow/VKT, per-class flow/VKT, share and flow over time.
 - **Riwayat:** single-camera ledger with period filters, time sorting, pagination, CSV export and bulk delete.
 - **Bang Jo:** right-side assistant drawer; quick questions and answers follow the selected language.
 
-The approved visual source is [`docs/mockups/index.html`](docs/mockups/index.html); the implementation spec is [`docs/design-system.md`](docs/design-system.md).
+The design contract is [`docs/design-system.md`](docs/design-system.md).
 
 ## Tests
 

@@ -7,3 +7,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## UI
+
+- Read `../docs/design-system.md` before changing a screen.
+- Components are shadcn on the UI SDK base (`components.json`). UI SDK is a beta: keep both packages pinned to one exact version, and read `node_modules/@ui-sdk/react/docs/llms.txt` before using a part.

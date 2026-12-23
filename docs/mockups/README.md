@@ -1,5 +1,7 @@
 # EcoTraffic GIS — single-CCTV UI mockups
 
+> Superseded. This is the look before the December 2026 redesign. The current contract is [`docs/design-system.md`](../design-system.md).
+
 Interactive design artifact for issue **#49**. Self-contained: one HTML file, inline CSS/JS, embedded CCTV frame. No build step, no server, no network calls.
 
 ## Open it

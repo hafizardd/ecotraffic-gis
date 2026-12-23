@@ -99,7 +99,12 @@ export default function LocationMap() {
           cooperativeGestures
           attributionControl={{ compact: true }}
           initialViewState={FALLBACK_VIEW}
-          style={{ width: "100%", height: "100%" }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "auto",
+            height: "auto",
+          }}
           onLoad={() => {
             mapReadyRef.current = true;
             setMapReady(true);

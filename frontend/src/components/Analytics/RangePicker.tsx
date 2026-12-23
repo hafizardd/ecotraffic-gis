@@ -81,6 +81,8 @@ export default function RangePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        // The selected day, or today: the arrow keys work straight away.
+        initialFocus="[data-slot=calendar-day][tabindex='0']"
         aria-label={t("range.custom")}
         className="w-80"
       >

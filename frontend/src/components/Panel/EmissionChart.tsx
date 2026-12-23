@@ -47,6 +47,12 @@ function toPoint(timestamp: string, co2: unknown): Co2Point | null {
   return { timestamp, co2: value };
 }
 
+// Live messages arrive about once a second. One point per minute keeps the
+// whole window on screen instead of its last few seconds.
+function minuteOf(point: Co2Point): number {
+  return Math.floor(Date.parse(point.timestamp) / 60000);
+}
+
 export default function EmissionChart({
   cameraId,
   liveEmission,
@@ -100,7 +106,7 @@ export default function EmissionChart({
       () =>
         setRows((previous) =>
           [
-            ...previous.filter((item) => item.timestamp !== point.timestamp),
+            ...previous.filter((item) => minuteOf(item) !== minuteOf(point)),
             point,
           ]
             .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
