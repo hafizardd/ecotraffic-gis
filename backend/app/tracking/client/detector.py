@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from app.emissions.domain.tier2_factors import VEHICLE_CATEGORIES
-from cv.rois import FILL, resolve, to_polygon_for_camera
+from app.tracking.domain.rois import FILL, resolve, to_polygon_for_camera
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ DEFAULT_YOLO_CATEGORY_MAPPING = {
 }
 
 DEFAULT_MODEL_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "yolo", "yolo11n.pt")
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "yolo", "yolo11n.pt")
 )
 
 
@@ -175,6 +175,58 @@ class VehicleDetector:
             self._parse_result(frame, result, annotate=annotate)
             for frame, result in zip(batch, results)
         ]
+
+    def track(self, frame: np.ndarray, *, tracker: str, iou: float) -> Any | None:
+        """Run ByteTrack on the next frame; IDs survive across calls."""
+        options = {
+            **self._inference_options(),
+            "persist": True,
+            "tracker": tracker,
+            "iou": iou,
+        }
+        # Ultralytics validates tracking-only arguments in model.track;
+        # passing persist to model(...) raises on current releases.
+        results = list(self.model.track(frame, **options))
+        return results[0] if results else None
+
+    def parse_tracks(self, frame: np.ndarray, result: Any) -> list[dict]:
+        h, w = frame.shape[:2]
+        roi_poly = self._roi_polygon(frame)
+        tracks = []
+        boxes = getattr(result, "boxes", None)
+        if boxes is None:
+            return tracks
+        for box in boxes:
+            try:
+                cls_id = int(box.cls[0])
+                conf = float(box.conf[0])
+            except (TypeError, IndexError, ValueError):
+                continue
+            if cls_id not in self.vehicle_classes or conf < self.confidence_threshold:
+                continue
+            x1, y1, x2, y2 = map(float, box.xyxy[0])
+            inside = (
+                self._box_center_inside(roi_poly, int(x1), int(y1), int(x2), int(y2))
+                if roi_poly is not None
+                else True
+            )
+            tracks.append(
+                {
+                    "id": self._box_track_id(box),
+                    "cls": self.vehicle_classes[cls_id],
+                    "conf": round(conf, 3),
+                    "x1": round(x1 / w, 4),
+                    "y1": round(y1 / h, 4),
+                    "x2": round(x2 / w, 4),
+                    "y2": round(y2 / h, 4),
+                    "inside_roi": inside,
+                }
+            )
+        return tracks
+
+    def annotate(self, frame: np.ndarray, result: Any) -> np.ndarray:
+        """Filled ROI + dimmed outside boxes, IDs on labels."""
+        return self._parse_result(frame, result, annotate=True)[1]
 
     def _inference_options(self) -> dict[str, Any]:
         options: dict[str, Any] = {

@@ -1,5 +1,5 @@
 """
-backend/cv/stream_loop.py
+backend/scripts/stream_loop.py
 
 Continuous frame loop - pulls frames from one HLS stream at a fixed interval,
 runs YOLOv8 vehicle detection, calculates CO₂ emission, and logs results to
@@ -8,9 +8,9 @@ console + CSV.
 This is the dry-run pipeline before Celery wraps it.
 
 Usage:
-    python -m cv.stream_loop
-    python -m cv.stream_loop --interval 10 --output my_log.csv
-    python -m cv.stream_loop --camera-id atcs_malioboro --interval 5
+    python -m scripts.stream_loop
+    python -m scripts.stream_loop --interval 10 --output my_log.csv
+    python -m scripts.stream_loop --camera-id atcs_malioboro --interval 5
 """
 
 import argparse
@@ -23,8 +23,8 @@ from datetime import UTC, datetime
 import cv2
 
 from app.emissions.domain.fuel_model import calculate_emission
-from cv.capture import grab_frame
-from cv.detector import VehicleDetector
+from app.tracking.client.capture import grab_frame
+from app.tracking.client.detector import VehicleDetector
 
 # ------------------------------------------------------------------
 # Logging setup

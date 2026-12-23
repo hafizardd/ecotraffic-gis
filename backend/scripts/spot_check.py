@@ -1,14 +1,14 @@
 """
-backend/cv/spot_check.py
+backend/scripts/spot_check.py
 
 One-off visual verification tool.
 Grabs a single live frame from the stream, runs detection,
 saves the annotated image so you can visually verify classifications.
 
 Usage:
-    python -m cv.spot_check
-    python -m cv.spot_check --count 5          # grab 5 frames, 5s apart
-    python -m cv.spot_check --output-dir checks/
+    python -m scripts.spot_check
+    python -m scripts.spot_check --count 5          # grab 5 frames, 5s apart
+    python -m scripts.spot_check --output-dir checks/
 """
 
 import argparse
@@ -19,8 +19,8 @@ from datetime import UTC, datetime
 import cv2
 
 from app.emissions.domain.fuel_model import calculate_emission
-from cv.capture import grab_frame
-from cv.detector import VehicleDetector
+from app.tracking.client.capture import grab_frame
+from app.tracking.client.detector import VehicleDetector
 
 STREAM_URL = os.getenv(
     "STREAM_URL",

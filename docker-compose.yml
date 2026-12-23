@@ -76,7 +76,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile.worker
     restart: unless-stopped
-    command: python -m app.workers.tracking_worker
+    command: python -m app.tracking.worker
     env_file: ./backend/.env
     environment:
       - OMP_NUM_THREADS=1

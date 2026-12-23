@@ -1,4 +1,4 @@
-from cv.track_emission import FlowCounter, occupancy_counts
+from app.tracking.domain.flow import FlowCounter, occupancy_counts
 
 
 def _track(track_id, vehicle_type="car", inside=True):

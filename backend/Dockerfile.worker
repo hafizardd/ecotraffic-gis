@@ -30,4 +30,4 @@ RUN adduser --disabled-password --gecos "" appuser && \
 
 USER appuser
 
-CMD ["python", "-m", "app.workers.tracking_worker"]
+CMD ["python", "-m", "app.tracking.worker"]

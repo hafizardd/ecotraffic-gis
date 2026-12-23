@@ -24,14 +24,18 @@ A single-CCTV live traffic and emission monitoring dashboard for **Simpang Balai
 ```text
 backend/
   app/
-    api/routes/          # cameras, emissions, analytics, segment, websocket, Bang Jo
-    core/                # config, database, CCTV registry, seeds
-    models/              # camera, road segment, emission facts and aggregates
-    services/            # emission calculation, analytics, live state, Bang Jo
-    workers/             # embedded tracker and segment calculation worker
-  cv/                    # YOLO detector, ROI, emission factors, tracking helpers
+    core/                # config, database, redis, Celery app, HTTP errors
+    cameras/             # CCTV registry, HLS proxy, snapshots
+    segments/            # road segment and camera mapping
+    emissions/           # calculation rules, facts, reconciliation task
+    analytics/           # charts, history table, exports
+    live/                # current state, WebSocket, browser updates
+    tracking/            # stream capture, YOLO detector, ROI, vehicle counting
+    bangjo/              # chat assistant
+    observability/       # metrics and logging
   data/                  # single road segment GeoJSON and seed data
   migrations/            # Alembic migrations
+  scripts/               # manual camera and detector checks
   tests/
 frontend/
   src/
@@ -44,6 +48,17 @@ docs/
   design-system.md
   mockups/
 ```
+
+Backend features share the same file names, and imports only point down this list. A file that grows too big becomes a folder with the same name. `uv run lint-imports` checks this.
+
+| File | Holds |
+| --- | --- |
+| `handler.py` / `worker.py` | HTTP and WebSocket routes / Celery tasks and the tracker loop |
+| `dependencies.py` | the only place that builds services and repositories |
+| `service.py` | what the feature does |
+| `repository.py` / `client.py` | our data (Postgres, Redis) / systems we call (CCTV, LLM, YOLO) |
+| `domain.py` | rules and calculations without I/O |
+| `model.py` / `schema.py` | tables / request and response shapes |
 
 ## Quick start (Docker)
 

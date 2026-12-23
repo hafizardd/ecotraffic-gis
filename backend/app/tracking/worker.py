@@ -1,0 +1,124 @@
+"""Continuous ByteTrack worker for ROI verification (single LIVE camera).
+
+Runs outside the snapshot inference path: one thread per camera holds its own
+YOLO tracker state (persist=True) so IDs survive across frames. Publishes
+lightweight track payloads on ``tracks:{camera_id}`` (Redis/analytics) and
+stores the latest annotated JPEG (filled ROI + dimmed outside boxes) under
+``tracks:snapshot:{camera_id}`` - the single source for the browser MJPEG
+display stream at ``GET /api/cameras/{id}/tracked.mjpg``.
+
+Run: ``python -m app.tracking.worker`` (separate process/container).
+Snapshot emissions path is untouched.
+"""
+
+import logging
+import threading
+import time
+
+import cv2
+
+from app.core.config import settings
+from app.observability import metrics
+from app.observability.logging import configure_logging
+from app.tracking.client.capture import open_capture
+from app.tracking.dependencies import (
+    get_camera_repository,
+    get_camera_tracking_service,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
+    metrics.TRACK_LAST.labels(camera_id).set(0)
+    cameras = get_camera_repository()
+    camera = cameras.get_active_source(camera_id)
+    if camera is None:
+        logger.warning("tracking_camera_missing", extra={"camera_id": camera_id})
+        return
+    tracking = get_camera_tracking_service(camera)
+    interval = 1.0 / float(settings.TRACK_FPS)
+    next_deadline = time.monotonic()
+
+    cap = open_capture(cv2, camera.stream_url, camera.referer)
+    if cap is None:
+        metrics.TRACK_ERRORS.labels(camera_id, "open").inc()
+        logger.warning("tracking_open_failed", extra={"camera_id": camera_id})
+    consecutive_misses = 0
+    try:
+        while not stop.is_set():
+            if cap is None:
+                # Reconnect with bounded exponential backoff.
+                delay = min(10.0, 2.0 ** min(consecutive_misses, 4))
+                logger.info(
+                    "tracking_reconnecting",
+                    extra={"camera_id": camera_id, "retry_seconds": delay},
+                )
+                if stop.wait(delay):
+                    break
+                # Referer can rotate in DB; refresh without restarting the thread.
+                fresh = cameras.get_active_source(camera_id)
+                url = fresh.stream_url if fresh else camera.stream_url
+                ref = fresh.referer if fresh else camera.referer
+                cap = open_capture(cv2, url, ref)
+                if cap is None:
+                    metrics.TRACK_ERRORS.labels(camera_id, "open").inc()
+                    consecutive_misses += 1
+                    continue
+                continue
+            # Read the newest available frame instead of allowing a decoder
+            # buffer to turn inference into a delayed replay.
+            ok = cap.grab()
+            if ok:
+                ok, frame = cap.retrieve()
+            else:
+                frame = None
+            if not ok or frame is None:
+                consecutive_misses += 1
+                metrics.TRACK_ERRORS.labels(camera_id, "capture").inc()
+                logger.warning("tracking_frame_missed", extra={"camera_id": camera_id})
+                # A failed read may already have consumed the full read timeout.
+                # Reopen immediately instead of spending ten timeout cycles here.
+                try:
+                    cap.release()
+                except Exception:
+                    pass
+                cap = None
+                continue
+            consecutive_misses = 0
+            if not tracking.process(frame):
+                time.sleep(interval)
+                continue
+            next_deadline += interval
+            delay = next_deadline - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            else:
+                next_deadline = time.monotonic()
+    finally:
+        if cap is not None:
+            try:
+                cap.release()
+            except Exception:
+                pass
+
+
+def main() -> None:
+    configure_logging()
+    metrics.start_exporter()
+    stop = threading.Event()
+    threads = [
+        threading.Thread(target=run_camera_loop, args=(cam, stop), daemon=True)
+        for cam in settings.track_cams_list
+    ]
+    for t in threads:
+        t.start()
+    try:
+        while any(t.is_alive() for t in threads):
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        stop.set()
+
+
+if __name__ == "__main__":
+    main()

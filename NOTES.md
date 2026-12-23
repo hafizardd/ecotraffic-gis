@@ -74,7 +74,7 @@ Redis live state uses keys matching `emission:segment:*` and `emission:camera:*`
 
 ## Migrations
 
-1. Change the model in `backend/app/models/*`.
+1. Change the model in `backend/app/<feature>/model.py`.
 2. Generate a migration:
 
 ```bash

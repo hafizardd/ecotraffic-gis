@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
 
     tracker_stop: threading.Event | None = None
     if settings.should_run_embedded_tracker and settings.track_cams_list:
-        from app.workers.tracking_worker import run_camera_loop
+        from app.tracking.worker import run_camera_loop
 
         tracker_stop = threading.Event()
         for cam_id in settings.track_cams_list:

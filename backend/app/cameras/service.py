@@ -24,7 +24,7 @@ from app.core.errors import Forbidden, NotFound, Unavailable
 from app.live.domain import FreshnessPolicy, classify_freshness
 from app.live.repository.reader import LiveRepository
 from app.observability import metrics
-from cv.rois import resolve, to_normalized
+from app.tracking.domain.rois import resolve, to_normalized
 
 logger = logging.getLogger(__name__)
 

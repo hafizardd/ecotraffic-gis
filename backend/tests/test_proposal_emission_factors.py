@@ -6,7 +6,7 @@ from app.emissions.domain.tier2_factors import (
     VEHICLE_CATEGORIES,
     validate_emission_factors,
 )
-from cv.detector import DEFAULT_YOLO_CATEGORY_MAPPING
+from app.tracking.client.detector import DEFAULT_YOLO_CATEGORY_MAPPING
 
 
 def test_proposal_factors_cover_all_canonical_categories_and_pollutants():

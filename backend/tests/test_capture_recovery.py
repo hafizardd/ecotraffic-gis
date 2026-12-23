@@ -17,7 +17,9 @@ class CaptureTimeoutTests(unittest.TestCase):
             )
         )
         with patch.dict("sys.modules", {"app.core.config": config}):
-            module = runpy.run_path(str(Path(__file__).parents[1] / "cv/capture.py"))
+            module = runpy.run_path(
+                str(Path(__file__).parents[1] / "app/tracking/client/capture.py")
+            )
         calls = []
 
         class Capture:
@@ -52,7 +54,9 @@ class CaptureTimeoutTests(unittest.TestCase):
             )
         )
         with patch.dict("sys.modules", {"app.core.config": config}):
-            module = runpy.run_path(str(Path(__file__).parents[1] / "cv/capture.py"))
+            module = runpy.run_path(
+                str(Path(__file__).parents[1] / "app/tracking/client/capture.py")
+            )
         released = []
         cap = SimpleNamespace(
             open=lambda *args: False, release=lambda: released.append(True)

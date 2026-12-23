@@ -8,7 +8,7 @@ from app.emissions.domain.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
 )
-from cv.detector import VehicleDetector
+from app.tracking.client.detector import VehicleDetector
 
 
 class _FakeModel:

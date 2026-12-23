@@ -19,7 +19,7 @@ from app.emissions.domain.segment_observation import (
 )
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.live.repository.segment_state import SegmentLatestStateStore
-from cv.track_emission import FlowCounter, FlowObservationWindow
+from app.tracking.domain.flow import FlowCounter, FlowObservationWindow
 
 BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
 

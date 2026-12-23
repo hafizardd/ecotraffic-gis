@@ -90,7 +90,7 @@ include_external_packages = true
 name = "Feature layers"
 type = "layers"
 exhaustive = true
-containers = ["app.analytics", "app.bangjo", "app.cameras", "app.emissions", "app.live", "app.segments"]
+containers = ["app.analytics", "app.bangjo", "app.cameras", "app.emissions", "app.live", "app.segments", "app.tracking"]
 layers = [
     "(handler) | (worker)",
     "(dependencies)",
