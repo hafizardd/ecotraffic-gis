@@ -8,11 +8,10 @@ from typing import Any
 from app.live.domain import (
     FreshnessPolicy,
     add_freshness,
+    camera_state,
     parse_observed_at,
 )
 from app.services.emission_aggregation import (
-    EMISSION_RATE_FIELDS,
-    VEHICLE_TYPES,
     AggregatedEmission,
 )
 
@@ -50,34 +49,7 @@ class LatestEmissionStateStore:
         return f"emission:camera:{camera_id}"
 
     def payload_for(self, emission: AggregatedEmission) -> dict[str, Any]:
-        aggregate = emission.to_payload()
-        vehicle_count = aggregate["vehicle_count"]
-        emission_values = aggregate["emission"]
-        last_captured_at = aggregate["last_captured_at"]
-        payload = {
-            "camera_id": emission.camera_id,
-            "camera_database_id": emission.camera_database_id,
-            "timestamp": last_captured_at,
-            "captured_at": last_captured_at,
-            "updated_at": datetime.now(UTC).isoformat(),
-            "period_start": aggregate["period_start"],
-            "period_end": aggregate["period_end"],
-            "sample_count": aggregate["sample_count"],
-            "aggregation_method": aggregate["aggregation_method"],
-            "calculation_mode": "live_occupancy_estimate",
-            "vehicle_count_semantics": aggregate["vehicle_count_semantics"],
-            **{
-                vehicle_type: vehicle_count[vehicle_type]
-                for vehicle_type in VEHICLE_TYPES
-            },
-            **{field: emission_values[field] for field in EMISSION_RATE_FIELDS},
-            "frame_acquisition_latency_s": aggregate[
-                "mean_frame_acquisition_latency_s"
-            ],
-            "queue_wait_s": aggregate["mean_queue_wait_s"],
-            "inference_latency_s": aggregate["mean_inference_latency_s"],
-            "cycle_duration_s": aggregate["mean_cycle_duration_s"],
-        }
+        payload = camera_state(emission)
         if self.freshness_policy is None:
             return payload
         return add_freshness(

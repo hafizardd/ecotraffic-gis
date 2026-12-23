@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from app.core.config import Settings
-from app.services.live_hub import InMemoryLiveHub
+from app.live.repository.memory import InMemoryLiveHub
 
 
 def test_live_hub_snapshots_and_emissions_roundtrip():

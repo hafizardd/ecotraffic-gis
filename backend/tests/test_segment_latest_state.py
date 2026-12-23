@@ -1,4 +1,4 @@
-from app.services.segment_latest_state import SegmentLatestStateStore
+from app.live.repository.segment_state import SegmentLatestStateStore
 
 
 class FakeRedis:

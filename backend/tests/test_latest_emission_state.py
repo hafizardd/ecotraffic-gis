@@ -3,13 +3,13 @@ import json
 from datetime import UTC, datetime
 
 from app.live.domain import FreshnessPolicy
+from app.live.repository.camera_state import (
+    AsyncLatestEmissionStateStore,
+    LatestEmissionStateStore,
+)
 from app.services.emission_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
-)
-from app.services.latest_emission_state import (
-    AsyncLatestEmissionStateStore,
-    LatestEmissionStateStore,
 )
 
 

@@ -1,9 +1,15 @@
-"""Classify the age of camera emission data without changing health state."""
+"""Live camera state and how fresh it is, without changing health state."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
+
+from app.services.emission_aggregation import (
+    EMISSION_RATE_FIELDS,
+    VEHICLE_TYPES,
+    AggregatedEmission,
+)
 
 
 class FreshnessStatus(str, Enum):
@@ -89,3 +95,29 @@ def parse_observed_at(value: str | None) -> datetime | None:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("observed timestamp must be timezone-aware")
     return parsed.astimezone(UTC)
+
+
+def camera_state(emission: AggregatedEmission) -> dict[str, Any]:
+    aggregate = emission.to_payload()
+    vehicle_count = aggregate["vehicle_count"]
+    emission_values = aggregate["emission"]
+    last_captured_at = aggregate["last_captured_at"]
+    return {
+        "camera_id": emission.camera_id,
+        "camera_database_id": emission.camera_database_id,
+        "timestamp": last_captured_at,
+        "captured_at": last_captured_at,
+        "updated_at": datetime.now(UTC).isoformat(),
+        "period_start": aggregate["period_start"],
+        "period_end": aggregate["period_end"],
+        "sample_count": aggregate["sample_count"],
+        "aggregation_method": aggregate["aggregation_method"],
+        "calculation_mode": "live_occupancy_estimate",
+        "vehicle_count_semantics": aggregate["vehicle_count_semantics"],
+        **{vehicle_type: vehicle_count[vehicle_type] for vehicle_type in VEHICLE_TYPES},
+        **{field: emission_values[field] for field in EMISSION_RATE_FIELDS},
+        "frame_acquisition_latency_s": aggregate["mean_frame_acquisition_latency_s"],
+        "queue_wait_s": aggregate["mean_queue_wait_s"],
+        "inference_latency_s": aggregate["mean_inference_latency_s"],
+        "cycle_duration_s": aggregate["mean_cycle_duration_s"],
+    }

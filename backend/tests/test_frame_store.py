@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cv.frame_store import FramePayloadTooLarge, RedisFrameStore
+from app.live.repository.frames import FramePayloadTooLarge, RedisFrameStore
 
 
 class _Redis:

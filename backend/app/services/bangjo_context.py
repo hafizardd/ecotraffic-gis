@@ -165,7 +165,7 @@ async def live_camera_now() -> dict | None:
         if settings.REDIS_URL:
             import redis.asyncio as aioredis
 
-            from app.services.latest_emission_state import LatestEmissionStateStore
+            from app.live.repository.camera_state import LatestEmissionStateStore
 
             client = aioredis.from_url(
                 settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1
@@ -176,7 +176,7 @@ async def live_camera_now() -> dict | None:
                 await client.aclose()
             state = json.loads(raw) if raw else None
         else:
-            from app.services.live_hub import live_hub
+            from app.live.repository.memory import live_hub
 
             state = live_hub.get_many_emissions([camera_id]).get(camera_id)
     except Exception:

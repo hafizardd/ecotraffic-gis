@@ -8,11 +8,12 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-import redis
 from sqlalchemy import func, select, text
 
 from app.core.config import settings
 from app.core.database import get_sync_db, get_sync_engine
+from app.live.dependencies import get_live_writer
+from app.live.repository.writer import LiveWriter
 from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
@@ -20,7 +21,6 @@ from app.models.segment_traffic_observation import SegmentTrafficObservationReco
 from app.services.emission_analytics import serialize_model
 from app.services.segment_emission_pipeline import calculate_segment_emission
 from app.services.segment_emission_store import persist_segment_emission_sync
-from app.services.segment_latest_state import SegmentLatestStateStore
 from app.services.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,
@@ -28,13 +28,6 @@ from app.services.segment_observation import (
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
-# Single-container deployments (Hugging Face Spaces, local uvicorn with the
-# embedded tracker) run without Redis; realtime fan-out then uses the in-memory hub.
-redis_client = (
-    redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2)
-    if settings.REDIS_URL
-    else None
-)
 
 # Cross-process guard: the tracker reconciles inline and Celery beat reconciles on a
 # schedule. Only one may write the ledger at a time, or both insert the same window.
@@ -113,7 +106,7 @@ def _reconciliation_start(earliest, last_start, next_observation, seconds):
     return _window_start(start, seconds)
 
 
-def _publish(segment, emission, store):
+def _publish(segment, emission, live: LiveWriter):
     payload = serialize_model(segment, emission)
     payload.update(
         total_emission_g_h=sum((emission.pollutant_totals_g_h or {}).values()),
@@ -132,21 +125,7 @@ def _publish(segment, emission, store):
         population_district=primary.get("district_name"),
     )
     try:
-        if redis_client is None or store is None:
-            from app.services.live_hub import live_hub
-
-            state = {"segment_id": segment.road_segment_id, **payload}
-            live_hub.publish(
-                json.dumps(
-                    {**state, "type": "segment_update", "data": state}, default=str
-                )
-            )
-            return
-        state = store.save(segment.road_segment_id, payload)
-        redis_client.publish(
-            f"emissions:segment:{segment.road_segment_id}",
-            json.dumps({**state, "type": "segment_update", "data": state}),
-        )
+        live.publish_segment_state(segment.road_segment_id, payload)
     except Exception:
         logger.warning(
             "segment_realtime_unavailable_fact_committed",
@@ -175,11 +154,7 @@ def _reconcile_segment_emissions():
     closed_end = _window_start(datetime.now(UTC), seconds)
     calculated = skipped = 0
     reasons = Counter()
-    store = (
-        SegmentLatestStateStore(redis_client, settings.SEGMENT_LATEST_STATE_TTL_SECONDS)
-        if redis_client is not None
-        else None
-    )
+    live = get_live_writer()
     with get_sync_db() as db:
         segments = (
             db.execute(
@@ -324,7 +299,7 @@ def _reconcile_segment_emissions():
                     .limit(1)
                 ).scalar_one_or_none()
                 if latest:
-                    _publish(segment, latest, store)
+                    _publish(segment, latest, live)
             except Exception:
                 logger.exception(
                     "segment_emission_calculation_failed",

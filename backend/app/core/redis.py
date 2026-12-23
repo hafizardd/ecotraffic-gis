@@ -1,5 +1,7 @@
+from functools import cache
 from typing import Annotated
 
+import redis
 import redis.asyncio as aioredis
 from fastapi import Depends
 
@@ -26,3 +28,13 @@ async def close_redis() -> None:
 
 
 RedisClient = Annotated[aioredis.Redis | None, Depends(get_redis)]
+
+
+@cache
+def get_sync_redis() -> redis.Redis | None:
+    """One client per worker process, or None when the deployment has no Redis."""
+    if not settings.REDIS_URL:
+        return None
+    return redis.Redis.from_url(
+        settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2
+    )

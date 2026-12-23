@@ -13,7 +13,11 @@ import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from cv.frame_store import FrameEncodingError, FramePayloadTooLarge, StoredFrame
+from app.live.repository.frames import (
+    FrameEncodingError,
+    FramePayloadTooLarge,
+    StoredFrame,
+)
 
 logger = logging.getLogger(__name__)
 

@@ -3,13 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.live.repository.segment_state import SegmentLatestStateStore
 from app.services.emission_analytics import (
     AnalyticsFilter,
     serialize_history,
     vehicle_composition,
 )
 from app.services.segment_emission_pipeline import calculate_segment_emission
-from app.services.segment_latest_state import SegmentLatestStateStore
 from app.services.segment_observation import (
     SegmentTrafficObservation,
     VehicleCountSemantics,

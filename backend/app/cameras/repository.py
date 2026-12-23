@@ -33,6 +33,14 @@ class CameraRepository:
         result = await self.db.execute(query.order_by(Camera.created_at))
         return [(camera, geojson) for camera, geojson in result.all()]
 
+    async def list_active_tracked(self) -> list[Camera]:
+        result = await self.db.execute(
+            select(Camera)
+            .where(Camera.is_active == True)
+            .where(Camera.camera_id.in_(settings.track_cams_list))
+        )
+        return list(result.scalars().all())
+
     async def seed(self) -> None:
         """Insert the known cameras; safe to run multiple times."""
         inserted = 0

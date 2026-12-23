@@ -13,20 +13,18 @@ from app.api.routes import (
     emissions,
     segment_emissions,
 )
-from app.api.routes.websocket import (
-    manager,
-    redis_subscriber,
-)
-from app.api.routes.websocket import router as websocket_router
 from app.cameras.handler import router as cameras_router
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.redis import close_redis
+from app.live.handler import manager
+from app.live.handler import router as live_router
+from app.live.repository.memory import live_hub
+from app.live.worker import relay_emissions
 from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware
 from app.observability.logging import configure_logging
 from app.observability.metrics import start_exporter
-from app.services.live_hub import live_hub
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -39,7 +37,7 @@ async def lifespan(app: FastAPI):
 
     subscriber_task: asyncio.Task | None = None
     if not settings.is_lite_mode and settings.REDIS_URL:
-        subscriber_task = asyncio.create_task(redis_subscriber())
+        subscriber_task = asyncio.create_task(relay_emissions(manager.broadcast))
     else:
         logger.info(
             "Redis subscriber disabled (using in-memory live hub or lite mode)."
@@ -102,7 +100,7 @@ app.include_router(emissions.router)
 app.include_router(analytics_emissions.router)
 app.include_router(segment_emissions.router)
 app.include_router(bangjo.router)
-app.include_router(websocket_router)
+app.include_router(live_router)
 
 
 @app.exception_handler(AppError)

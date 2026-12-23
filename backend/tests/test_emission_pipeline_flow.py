@@ -1,11 +1,11 @@
 from datetime import UTC, datetime, timedelta
 
+from app.live.repository.camera_state import LatestEmissionStateStore
 from app.services.emission_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
 )
 from app.services.historical_emission_store import HistoricalEmissionStore
-from app.services.latest_emission_state import LatestEmissionStateStore
 
 
 class _Redis:

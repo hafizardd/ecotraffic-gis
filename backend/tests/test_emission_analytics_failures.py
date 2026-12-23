@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app.api.routes import analytics_emissions
+from app.live.repository.memory import InMemoryLiveHub
+from app.live.repository.writer import InMemoryLiveWriter, RedisLiveWriter
 from app.workers import segment_calculation_worker as worker
 
 
@@ -37,19 +39,20 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     }
     monkeypatch.setattr(worker, "serialize_model", lambda *_: dict(payload))
     published = []
-    monkeypatch.setattr(
-        worker,
-        "redis_client",
-        SimpleNamespace(publish=lambda *args: published.append(args)),
+    live = RedisLiveWriter(
+        SimpleNamespace(
+            get=lambda key: None,
+            setex=lambda *args: None,
+            publish=lambda *args: published.append(args),
+        )
     )
-    store = SimpleNamespace(save=lambda segment, state: state)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
         calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
     segment = SimpleNamespace(road_segment_id="A", spatial_metadata={})
-    worker._publish(segment, emission, store)
+    worker._publish(segment, emission, live)
     import json
 
     channel, encoded = published[0]
@@ -61,16 +64,14 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     def fail(*args):
         raise ConnectionError("redis down")
 
-    monkeypatch.setattr(worker, "redis_client", SimpleNamespace(publish=fail))
+    live.redis.publish = fail
     # Publishing failure is contained after the durable fact has been committed.
-    worker._publish(segment, emission, store)
+    worker._publish(segment, emission, live)
 
 
 def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
     """Embedded-tracker deployments (no Redis) still push segment updates to browsers."""
     import json
-
-    from app.services import live_hub as hub_module
 
     payload = {
         "segment_id": "A",
@@ -78,16 +79,18 @@ def test_segment_publish_without_redis_uses_in_process_hub(monkeypatch):
         "processed_at": "2026-09-10T00:00:01Z",
     }
     monkeypatch.setattr(worker, "serialize_model", lambda *_: dict(payload))
-    monkeypatch.setattr(worker, "redis_client", None)
     sent = []
-    monkeypatch.setattr(hub_module.live_hub, "publish", sent.append)
+    hub = InMemoryLiveHub()
+    monkeypatch.setattr(hub, "publish", sent.append)
     emission = SimpleNamespace(
         pollutant_totals_g_h={"CO2": 1000},
         calculated_at=datetime.now(UTC),
         vehicle_count_semantics="interval_count",
     )
     worker._publish(
-        SimpleNamespace(road_segment_id="A", spatial_metadata={}), emission, None
+        SimpleNamespace(road_segment_id="A", spatial_metadata={}),
+        emission,
+        InMemoryLiveWriter(hub),
     )
     message = json.loads(sent[0])
     assert message["type"] == "segment_update"
