@@ -35,7 +35,7 @@ function SegmentedControlItem({
   return (
     <SegmentedControlPrimitive.SegmentedControlItem
       className={cn(
-        "inline-flex items-center justify-center rounded-sm px-3 font-heading text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 select-none hover:text-foreground data-checked:text-foreground",
+        "inline-flex items-center justify-center rounded-sm px-3 @max-md:px-2 font-heading text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 select-none hover:text-foreground data-checked:text-foreground",
         className,
       )}
       {...props}

@@ -46,15 +46,17 @@ const BROWSER_COLORS: Record<Theme, string> = {
 };
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("dark");
 
   const applyTheme = useCallback((next: Theme, persist: boolean) => {
     document.documentElement.dataset.theme = next;
-    if (persist) storageSet(THEME_KEY, next);
-    setThemeState(next);
+    if (persist) {
+      storageSet(THEME_KEY, next);
+    }
+    setTheme(next);
   }, []);
 
-  const setTheme = useCallback(
+  const changeTheme = useCallback(
     (next: Theme) => {
       applyTheme(next, true);
     },
@@ -74,13 +76,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // The inline head script already set data-theme; re-applying the same
     // value is a no-op and keeps state in sync if the script did not run.
     document.documentElement.dataset.theme = resolved;
-    const timer = window.setTimeout(() => setThemeState(resolved), 0);
+    const timer = window.setTimeout(() => setTheme(resolved), 0);
 
     const onSystemChange = (event: MediaQueryListEvent) => {
-      if (isTheme(urlTheme) || isTheme(storageGet(THEME_KEY))) return;
+      if (isTheme(urlTheme) || isTheme(storageGet(THEME_KEY))) {
+        return;
+      }
       const next: Theme = event.matches ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      setThemeState(next);
+      setTheme(next);
     };
     media.addEventListener("change", onSystemChange);
     return () => {
@@ -90,13 +94,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    for (const tag of document.querySelectorAll('meta[name="theme-color"]'))
+    for (const tag of document.querySelectorAll('meta[name="theme-color"]')) {
       tag.setAttribute("content", BROWSER_COLORS[theme]);
+    }
   }, [theme]);
 
   const value = useMemo(
-    () => ({ theme, setTheme, toggleTheme }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme, setTheme: changeTheme, toggleTheme }),
+    [theme, changeTheme, toggleTheme],
   );
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
@@ -105,6 +110,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useTheme() {
   const context = useContext(ThemeContext);
-  if (!context) throw new Error("useTheme must be used within ThemeProvider");
+  if (!context) {
+    throw new Error("useTheme must be used within ThemeProvider");
+  }
   return context;
 }

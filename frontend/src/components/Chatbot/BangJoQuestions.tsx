@@ -23,8 +23,9 @@ export default function BangJoQuestions({
       {questionTexts(questionKeys, t).map((question) => (
         <Button
           key={question}
-          variant="outline"
-          className="h-auto max-w-full py-2 text-left font-sans text-caption font-normal tracking-normal whitespace-normal"
+          variant="prompt"
+          size="auto"
+          className="max-w-full text-left whitespace-normal"
           onClick={() => onSelect(question)}
         >
           {question}

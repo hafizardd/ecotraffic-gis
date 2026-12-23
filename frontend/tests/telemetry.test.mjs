@@ -60,7 +60,9 @@ test("bounded telemetry queue and transport failure never throw", async () => {
     body = JSON.parse(init.body);
     throw new Error("offline");
   };
-  for (let i = 0; i < 100; i++) reportTelemetry("js_error", "page", "error");
+  for (let i = 0; i < 100; i++) {
+    reportTelemetry("js_error", "page", "error");
+  }
   flushTelemetry();
   assert.equal(body.events.length, 20);
   await new Promise((resolve) => setImmediate(resolve));

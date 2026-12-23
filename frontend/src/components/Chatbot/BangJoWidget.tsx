@@ -49,7 +49,9 @@ export default function BangJoWidget() {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setMinimized(false);
+        if (!next) {
+          setMinimized(false);
+        }
       }}
       modal={blocking}
       closeOnOutsidePress={blocking}

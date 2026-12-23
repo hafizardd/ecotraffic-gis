@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 // The stepped squares are the reference system's signature. They stay in the
 // header band, away from data, and hide where the title needs the room.
 const BLOCKS = [
-  "bg-surface",
-  "bg-secondary",
-  "bg-surface",
-  "bg-[#ffaf01]",
-  "bg-secondary",
-  "bg-surface",
-  "bg-brand",
-  "bg-[#ff8204]",
+  { id: "b1", tone: "bg-surface" },
+  { id: "b2", tone: "bg-secondary" },
+  { id: "b3", tone: "bg-surface" },
+  { id: "b4", tone: "bg-[#ffaf01]" },
+  { id: "b5", tone: "bg-secondary" },
+  { id: "b6", tone: "bg-surface" },
+  { id: "b7", tone: "bg-brand" },
+  { id: "b8", tone: "bg-[#ff8204]" },
 ];
 
 export default function PageHeader({
@@ -30,16 +30,16 @@ export default function PageHeader({
           aria-hidden="true"
           className="hidden h-23 shrink-0 grid-cols-4 self-end @3xl:grid"
         >
-          {BLOCKS.map((tone, index) => (
-            <span key={index} className={`w-11.5 ${tone}`} />
+          {BLOCKS.map(({ id, tone }) => (
+            <span key={id} className={`w-11.5 ${tone}`} />
           ))}
         </div>
       </div>
-      {children && (
+      {children ? (
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 md:px-6">
           {children}
         </div>
-      )}
+      ) : null}
     </>
   );
 }

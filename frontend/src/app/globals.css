@@ -209,6 +209,54 @@
   --typeset-flow: 1em;
 }
 
+/* Semantic utilities so components never hardcode arbitrary values or inline styles. */
+@utility h-cap {
+  height: 0.7em;
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe-4 {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+@utility transition-left {
+  transition-property: left;
+}
+@utility grid-cols-monitor {
+  grid-template-columns: minmax(0, 1fr) 25rem;
+}
+@utility grid-cols-2-1 {
+  grid-template-columns: 2fr 1fr;
+}
+@utility grid-cols-3-1 {
+  grid-template-columns: 3fr 1fr;
+}
+@utility grid-cols-2-3 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+/* Data-driven primitives styled via CSS custom properties (--swatch, --bar-w, --bar-h, --seg-grow). */
+.data-swatch {
+  background-color: var(--swatch);
+}
+.data-bar {
+  width: var(--bar-w);
+  background-color: var(--swatch);
+}
+.data-seg {
+  flex-grow: var(--seg-grow);
+  background-color: var(--swatch);
+}
+.chart-frame {
+  height: var(--chart-h);
+}
+.map-fill > .maplibregl-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* Reduced motion drops movement and loops but keeps colour and fades. */
 @media (prefers-reduced-motion: reduce) {
   *,

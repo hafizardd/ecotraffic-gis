@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchSegmentsGeoJSON } from "@/services/api";
-import { SegmentFeature } from "@/types";
+import { type SegmentFeature } from "@/types";
 
 export default function useSegments() {
   const [segments, setSegments] = useState<SegmentFeature[]>([]);

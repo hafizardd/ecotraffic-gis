@@ -22,7 +22,7 @@ export default function NavList({
           type="button"
           aria-current={activeView === view ? "page" : undefined}
           onClick={() => onViewChange(view)}
-          className="flex h-11 items-center rounded-md px-3 font-heading text-sm font-medium tracking-[0.02em] text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:h-9"
+          className="flex h-11 items-center rounded-md px-3 font-heading text-sm font-medium tracking-wide text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:h-9"
         >
           {t(labelKey)}
         </button>

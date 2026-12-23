@@ -5,10 +5,10 @@ import {
   fetchCameras,
 } from "@/services/api";
 import {
-  EmissionUpdate,
-  RealtimeSegmentEmission,
-  SegmentUpdate,
-  SegmentUpdateData,
+  type EmissionUpdate,
+  type RealtimeSegmentEmission,
+  type SegmentUpdate,
+  type SegmentUpdateData,
 } from "@/types";
 import {
   isNewerSegment,
@@ -34,7 +34,9 @@ function segmentTimestampOf(value: SegmentUpdateData): number {
 }
 
 function validCameraMessage(value: unknown): value is EmissionUpdate {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const item = value as Partial<EmissionUpdate>;
   return (
     typeof item.camera_id === "string" &&
@@ -44,7 +46,9 @@ function validCameraMessage(value: unknown): value is EmissionUpdate {
 }
 
 function validSegmentMessage(value: unknown): value is SegmentUpdate {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const item = value as Partial<SegmentUpdate>;
   return (
     item.type === "segment_update" &&
@@ -82,7 +86,9 @@ export default function useEmissions() {
 
     const hydrate = async () => {
       try {
-        if (!API_BASE) throw new Error("API URL is not configured");
+        if (!API_BASE) {
+          throw new Error("API URL is not configured");
+        }
         const cameras = await fetchCameras();
         for (const camera of cameras.features ?? []) {
           const id = camera.properties.camera_id;
@@ -108,7 +114,9 @@ export default function useEmissions() {
     void hydrate();
 
     const connect = () => {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       if (!WS_URL) {
         setConnectionStatus("disconnected");
         return;
@@ -122,7 +130,9 @@ export default function useEmissions() {
         setError(null);
       };
       ws.onmessage = (event) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         try {
           const data = JSON.parse(event.data) as SegmentUpdate | EmissionUpdate;
           // The "last update" stamp re-renders every consumer of this context;
@@ -130,7 +140,9 @@ export default function useEmissions() {
           const nowMs = Date.now();
           const messageTime = new Date(nowMs).toISOString();
           const stamp = (value: string) => {
-            if (nowMs - lastStampRef.current < 1000) return;
+            if (nowMs - lastStampRef.current < 1000) {
+              return;
+            }
             lastStampRef.current = nowMs;
             setLastMessageAt(value);
           };
@@ -156,8 +168,9 @@ export default function useEmissions() {
               stamp(messageTime);
               return;
             }
-            if (time > 0)
+            if (time > 0) {
               segmentLatestRef.current.set(segment.segment_id, time);
+            }
             setSegmentMap((prev) => {
               const existing = prev.get(segment.segment_id) ?? {};
               const merged: SegmentUpdateData = {
@@ -206,7 +219,9 @@ export default function useEmissions() {
     connect();
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
       socket?.close();
     };
   }, []);

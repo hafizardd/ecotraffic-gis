@@ -29,14 +29,14 @@ export default function ConnectionStatus({
     lastMessageAt != null &&
     now != null &&
     now - Date.parse(lastMessageAt) > FRESH_MS;
-  const tone =
-    connectionStatus === "disconnected"
-      ? TONES.offline
-      : connectionStatus === "connecting" || lastMessageAt == null
-        ? TONES.connecting
-        : late
-          ? TONES.delayed
-          : TONES.live;
+  let tone: (typeof TONES)[keyof typeof TONES] = TONES.live;
+  if (connectionStatus === "disconnected") {
+    tone = TONES.offline;
+  } else if (connectionStatus === "connecting" || lastMessageAt == null) {
+    tone = TONES.connecting;
+  } else if (late) {
+    tone = TONES.delayed;
+  }
   const updatedAt = formatTimeWib(lastMessageAt, lang);
 
   return (

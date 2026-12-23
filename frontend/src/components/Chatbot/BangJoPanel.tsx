@@ -9,7 +9,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { useLanguage } from "@/context/LanguageContext";
-import { BangJoMessage } from "@/types";
+import { type BangJoMessage } from "@/types";
 import {
   QUICK_QUESTION_KEYS,
   SUGGESTED_QUESTION_KEYS,
@@ -45,7 +45,9 @@ export default function BangJoPanel({
 
   // Keep the newest message in view.
   useEffect(() => {
-    if (minimized) return;
+    if (minimized) {
+      return;
+    }
     logRef.current?.scrollTo({
       top: logRef.current.scrollHeight,
       behavior: "smooth",
@@ -56,9 +58,13 @@ export default function BangJoPanel({
     <DrawerContent
       // Focusing the field on a phone would cover the panel with the keyboard.
       initialFocus={mobile ? "content" : () => inputRef.current}
+      surface="background"
+      square
+      safeTop
+      borderedTop={minimized}
       className={cn(
-        "rounded-none! bg-background shadow-md pt-[env(safe-area-inset-top)] sm:max-w-none!",
-        minimized ? "h-12! w-72! self-end border-t" : "w-full! md:w-100!",
+        "sm:max-w-none!",
+        minimized ? "h-12! w-72! self-end" : "w-full! md:w-100!",
       )}
     >
       <div
@@ -67,10 +73,10 @@ export default function BangJoPanel({
           !minimized && "border-b",
         )}
       >
-        <DrawerTitle className="flex-1 self-center px-4">
+        <DrawerTitle inset="bar" className="flex-1 self-center">
           {t("chat.title")}
         </DrawerTitle>
-        {started && !minimized && (
+        {started && !minimized ? (
           <button
             type="button"
             className={HEAD_CELL}
@@ -83,7 +89,7 @@ export default function BangJoPanel({
           >
             <SquarePen aria-hidden="true" />
           </button>
-        )}
+        ) : null}
         <button
           type="button"
           className={HEAD_CELL}
@@ -99,11 +105,12 @@ export default function BangJoPanel({
           )}
         </button>
         <DrawerClose
-          className={HEAD_CELL}
+          edge="left"
+          className="grid w-12 place-items-center"
           aria-label={t("chat.close")}
           title={t("chat.close")}
         >
-          <X aria-hidden="true" />
+          <X className="size-4" aria-hidden="true" />
         </DrawerClose>
       </div>
       {!minimized && (
@@ -129,7 +136,7 @@ export default function BangJoPanel({
                 />
               </div>
             )}
-            {started && (
+            {started ? (
               <div
                 role="log"
                 aria-label={t("chat.logAria")}
@@ -142,23 +149,23 @@ export default function BangJoPanel({
                     onRetry={isTyping ? undefined : onSend}
                   />
                 ))}
-                {isTyping && (
+                {isTyping ? (
                   <p
                     role="status"
                     className="animate-pulse text-muted-foreground"
                   >
                     {t("chat.typing")}
                   </p>
-                )}
+                ) : null}
               </div>
-            )}
-            {started && !isTyping && (
+            ) : null}
+            {started && !isTyping ? (
               <BangJoQuestions
                 label={t("chat.quick")}
                 questionKeys={QUICK_QUESTION_KEYS}
                 onSelect={onSend}
               />
-            )}
+            ) : null}
           </div>
           <BangJoComposer
             inputRef={inputRef}

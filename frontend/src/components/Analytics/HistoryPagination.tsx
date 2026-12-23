@@ -48,7 +48,9 @@ export default function HistoryPagination({
           items={PAGE_SIZES}
           value={String(pageSize)}
           onValueChange={(value) => {
-            if (value) onPageSizeChange(Number(value));
+            if (value) {
+              onPageSizeChange(Number(value));
+            }
           }}
         >
           <SelectTrigger size="sm" aria-label={t("pager.pageSize")}>
@@ -87,13 +89,12 @@ export default function HistoryPagination({
           min={1}
           max={totalPages}
           onValueCommit={(value) => {
-            if (value != null && value !== page) onPageChange(value);
+            if (value != null && value !== page) {
+              onPageChange(value);
+            }
           }}
         >
-          <NumberInputControl
-            aria-label={t("pager.pageAria")}
-            className="text-foreground"
-          />
+          <NumberInputControl aria-label={t("pager.pageAria")} />
         </NumberInput>
         {t("pager.ofPages", {
           total: formatLocalizedNumber(totalPages, lang, 0),

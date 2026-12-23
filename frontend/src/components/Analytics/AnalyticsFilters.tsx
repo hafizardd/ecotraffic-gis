@@ -31,15 +31,13 @@ export default function AnalyticsFilters() {
         aria-label={t("range.label")}
         value={custom ? null : filter.timeRange}
         onValueChange={(timeRange) => {
-          if (timeRange) setFilter({ timeRange, from: null, to: null });
+          if (timeRange) {
+            setFilter({ timeRange, from: null, to: null });
+          }
         }}
       >
         {RANGES.map((range) => (
-          <SegmentedControlItem
-            key={range}
-            value={range}
-            className="max-@md:px-2"
-          >
+          <SegmentedControlItem key={range} value={range}>
             {t(`range.${range}`)}
           </SegmentedControlItem>
         ))}

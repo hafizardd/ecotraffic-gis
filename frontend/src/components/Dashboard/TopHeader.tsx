@@ -31,7 +31,7 @@ export default function TopHeader({
   const nextLang = lang === "id" ? "en" : "id";
 
   return (
-    <header className="shrink-0 border-b pt-[env(safe-area-inset-top)]">
+    <header className="shrink-0 border-b pt-safe">
       <div className="flex h-12 items-stretch">
         <MobileNav activeView={activeView} onViewChange={onViewChange} />
         <button

@@ -32,8 +32,9 @@ function enabled() {
   if (
     typeof window === "undefined" ||
     process.env.NEXT_PUBLIC_TELEMETRY_ENABLED !== "true"
-  )
+  ) {
     return false;
+  }
   if (sampled === undefined) {
     const configured = Number(
       process.env.NEXT_PUBLIC_TELEMETRY_SAMPLE_RATE ?? "0.1",
@@ -48,9 +49,13 @@ function enabled() {
 }
 
 export function flushTelemetry() {
-  if (timer) clearTimeout(timer);
+  if (timer) {
+    clearTimeout(timer);
+  }
   timer = undefined;
-  if (!queue.length) return;
+  if (!queue.length) {
+    return;
+  }
   const body = JSON.stringify({ events: queue.splice(0, 20) });
   // No credentials and no retries: diagnostics must not interfere with user requests.
   void fetch(`${process.env.NEXT_PUBLIC_API_URL ?? ""}/api/telemetry`, {
@@ -68,9 +73,13 @@ export function reportTelemetry(
   outcome: Outcome,
   durationMs = 0,
 ) {
-  if (!enabled() || !Number.isFinite(durationMs)) return;
+  if (!enabled() || !Number.isFinite(durationMs)) {
+    return;
+  }
   // Drop excess events rather than increase traffic during an incident.
-  if (queue.length >= 20) return;
+  if (queue.length >= 20) {
+    return;
+  }
   queue.push({
     name,
     route,
@@ -104,7 +113,9 @@ export async function observedFetch(
   input: string,
   init?: RequestInit,
 ): Promise<Response> {
-  if (!enabled()) return fetch(input, init);
+  if (!enabled()) {
+    return fetch(input, init);
+  }
   const started = performance.now();
   const route = telemetryRoute(input);
   try {

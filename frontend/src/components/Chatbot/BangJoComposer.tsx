@@ -24,14 +24,16 @@ export default function BangJoComposer({
   const remaining = MAX_QUESTION_CHARS - value.length;
 
   const submit = () => {
-    if (!canSend) return;
+    if (!canSend) {
+      return;
+    }
     onSend(value.trim());
     setValue("");
   };
 
   return (
     <form
-      className="border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+      className="border-t p-4 pb-safe-4"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -47,7 +49,7 @@ export default function BangJoComposer({
           onChange={(event) => setValue(event.target.value)}
           placeholder={t("chat.placeholder")}
           aria-label={t("chat.inputAria")}
-          className="max-h-40 min-h-12 resize-none py-3 pr-12 pl-3"
+          variant="composer"
           onKeyDown={(event) => {
             if (
               event.key === "Enter" &&

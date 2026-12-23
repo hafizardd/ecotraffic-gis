@@ -25,7 +25,7 @@ export function EmissionAnalyticsProvider({
 }: {
   children: ReactNode;
 }) {
-  const [filter, updateFilter] = useState<EmissionAnalyticsFilter>({
+  const [filter, setFilter] = useState<EmissionAnalyticsFilter>({
     timeRange: "newest",
     from: null,
     to: null,
@@ -34,18 +34,25 @@ export function EmissionAnalyticsProvider({
   const refresh = useCallback(() => {
     setAnchor(new Date().toISOString());
   }, []);
-  const setFilter = useCallback((patch: Partial<EmissionAnalyticsFilter>) => {
-    updateFilter((previous) => ({ ...previous, ...patch }));
-    setAnchor(new Date().toISOString());
-  }, []);
+  const updateFilter = useCallback(
+    (patch: Partial<EmissionAnalyticsFilter>) => {
+      setFilter((previous) => ({ ...previous, ...patch }));
+      setAnchor(new Date().toISOString());
+    },
+    [],
+  );
   useEffect(() => {
-    if (filter.from || filter.to) return;
+    if (filter.from || filter.to) {
+      return;
+    }
     const timer = setInterval(refresh, 60000);
     return () => clearInterval(timer);
   }, [filter.from, filter.to, refresh]);
   const query = useMemo(() => analyticsQuery(filter, anchor), [filter, anchor]);
   return (
-    <AnalyticsContext.Provider value={{ filter, query, setFilter, refresh }}>
+    <AnalyticsContext.Provider
+      value={{ filter, query, setFilter: updateFilter, refresh }}
+    >
       {children}
     </AnalyticsContext.Provider>
   );
@@ -53,6 +60,8 @@ export function EmissionAnalyticsProvider({
 
 export function useEmissionAnalytics() {
   const context = useContext(AnalyticsContext);
-  if (!context) throw new Error("EmissionAnalyticsProvider is required");
+  if (!context) {
+    throw new Error("EmissionAnalyticsProvider is required");
+  }
   return context;
 }

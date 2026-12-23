@@ -25,17 +25,21 @@ export default function MobileNav({
   return (
     <Drawer swipeDirection="left" open={open} onOpenChange={setOpen}>
       <DrawerTrigger
+        edge="right"
         aria-label={t("nav.open")}
-        className="grid w-12 shrink-0 place-items-center border-r transition-colors duration-150 hover:bg-accent lg:hidden"
+        className="grid w-12 shrink-0 place-items-center lg:hidden"
       >
         <Menu className="size-5" aria-hidden="true" />
       </DrawerTrigger>
-      <DrawerContent className="w-72! rounded-none! bg-surface">
+      <DrawerContent surface="surface" square className="w-72!">
         <div className="flex h-12 shrink-0 items-stretch justify-between border-b">
-          <DrawerTitle className="self-center pl-5">EcoTraffic GIS</DrawerTitle>
+          <DrawerTitle inset="nav" className="self-center">
+            EcoTraffic GIS
+          </DrawerTitle>
           <DrawerClose
+            edge="left"
             aria-label={t("nav.close")}
-            className="grid w-12 place-items-center border-l transition-colors duration-150 hover:bg-accent"
+            className="grid w-12 place-items-center"
           >
             <X className="size-5" aria-hidden="true" />
           </DrawerClose>

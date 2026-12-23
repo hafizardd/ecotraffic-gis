@@ -17,8 +17,12 @@ export function resolveTheme(
   storedValue: string | null | undefined,
   prefersLight: boolean,
 ): Theme {
-  if (isTheme(urlValue)) return urlValue;
-  if (isTheme(storedValue)) return storedValue;
+  if (isTheme(urlValue)) {
+    return urlValue;
+  }
+  if (isTheme(storedValue)) {
+    return storedValue;
+  }
   return prefersLight ? "light" : "dark";
 }
 
@@ -26,8 +30,12 @@ export function resolveLanguage(
   urlValue: string | null | undefined,
   storedValue: string | null | undefined,
 ): Language {
-  if (isLanguage(urlValue)) return urlValue;
-  if (isLanguage(storedValue)) return storedValue;
+  if (isLanguage(urlValue)) {
+    return urlValue;
+  }
+  if (isLanguage(storedValue)) {
+    return storedValue;
+  }
   return "id";
 }
 
@@ -35,7 +43,9 @@ export function interpolate(
   template: string,
   vars?: Record<string, string | number>,
 ): string {
-  if (!vars) return template;
+  if (!vars) {
+    return template;
+  }
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in vars ? String(vars[name]) : match,
   );

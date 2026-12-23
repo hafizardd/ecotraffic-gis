@@ -138,9 +138,7 @@ export default function EmissionBulkDelete({
           {t("delete.trigger")}
         </PopoverTrigger>
         <PopoverContent align="end" className="w-80">
-          <PopoverTitle className="font-heading text-base">
-            {t("delete.panelAria")}
-          </PopoverTitle>
+          <PopoverTitle>{t("delete.panelAria")}</PopoverTitle>
           <Field>
             <FieldLabel>{t("delete.scope")}</FieldLabel>
             <Select
@@ -149,7 +147,9 @@ export default function EmissionBulkDelete({
               disabled={busy}
               onValueChange={(value) => {
                 const next = SCOPES.find((item) => item === value);
-                if (!next) return;
+                if (!next) {
+                  return;
+                }
                 setScope(next);
                 setTarget(
                   next === "page" ? Math.min(target, totalPages) : target,
@@ -171,7 +171,6 @@ export default function EmissionBulkDelete({
           </Field>
           <Field>
             <NumberInput
-              className="flex flex-col gap-1.5"
               value={target}
               min={1}
               max={scope === "page" ? totalPages : undefined}
@@ -201,11 +200,11 @@ export default function EmissionBulkDelete({
               {t("delete.matched", { n: matchedText })}
             </p>
           )}
-          {failed && (
+          {failed ? (
             <p role="alert" className="text-destructive">
               {t("delete.previewError")}
             </p>
-          )}
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <Button
               variant="outline"

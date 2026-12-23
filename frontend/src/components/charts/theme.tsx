@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { toWibParts } from "@/utils/wib";
 
 // One look for every chart: hairline grid, muted ticks, and a bordered tooltip.
@@ -22,8 +23,9 @@ export function dailyTicks(
   from: string | null,
   to: string | null,
 ): string[] | undefined {
-  if (!from || !to || Date.parse(to) - Date.parse(from) <= 7 * 86400000)
+  if (!from || !to || Date.parse(to) - Date.parse(from) <= 7 * 86400000) {
     return undefined;
+  }
   const days = new Map(
     timestamps.toReversed().map((value) => [toWibParts(value).date, value]),
   );
@@ -55,13 +57,26 @@ export function Swatch({ color }: { color?: string }) {
   return (
     <span
       aria-hidden="true"
-      className="size-2.5 shrink-0"
-      style={{ background: color }}
+      className="data-swatch size-2.5 shrink-0"
+      style={{ "--swatch": color } as CSSProperties}
     />
   );
 }
 
-const PENDING_BARS = [38, 62, 46, 78, 54, 88, 42, 70, 58, 66, 50, 74];
+const PENDING_BARS = [
+  { id: "b1", height: 38 },
+  { id: "b2", height: 62 },
+  { id: "b3", height: 46 },
+  { id: "b4", height: 78 },
+  { id: "b5", height: 54 },
+  { id: "b6", height: 88 },
+  { id: "b7", height: 42 },
+  { id: "b8", height: 70 },
+  { id: "b9", height: 58 },
+  { id: "b10", height: 66 },
+  { id: "b11", height: 50 },
+  { id: "b12", height: 74 },
+];
 
 export function ChartPending({ label }: { label: string }) {
   return (
@@ -70,11 +85,11 @@ export function ChartPending({ label }: { label: string }) {
       aria-label={label}
       className="flex h-full items-end gap-2 border-b border-border-strong"
     >
-      {PENDING_BARS.map((height, index) => (
+      {PENDING_BARS.map(({ id, height }) => (
         <span
-          key={index}
-          className="flex-1 animate-pulse rounded-t-sm bg-muted"
-          style={{ height: `${height}%` }}
+          key={id}
+          className="chart-frame flex-1 animate-pulse rounded-t-sm bg-muted"
+          style={{ "--chart-h": `${height}%` } as CSSProperties}
         />
       ))}
     </div>

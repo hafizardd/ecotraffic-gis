@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, useContext, ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import useEmissions from "@/hooks/useEmissions";
 import {
-  EmissionUpdate,
-  RealtimeSegmentEmission,
-  SegmentUpdate,
+  type EmissionUpdate,
+  type RealtimeSegmentEmission,
+  type SegmentUpdate,
 } from "@/types";
 
 interface EmissionsContextValue {

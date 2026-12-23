@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { TimeInput } from "@ui-sdk/react/time-input";
-import { cn } from "cn";
 import { CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -50,11 +49,15 @@ export default function RangePicker({
   }
 
   function apply() {
-    if (!days || !startTime || !endTime) return setInvalid(true);
+    if (!days || !startTime || !endTime) {
+      return setInvalid(true);
+    }
     const from = fromWibParts(days[0], startTime);
     const to = fromWibParts(days[1], endTime);
     const span = Date.parse(to) - Date.parse(from);
-    if (span <= 0 || span > MAX_RANGE_MS) return setInvalid(true);
+    if (span <= 0 || span > MAX_RANGE_MS) {
+      return setInvalid(true);
+    }
     setOpen(false);
     onApply({ from, to });
   }
@@ -67,17 +70,14 @@ export default function RangePicker({
   return (
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger
-        render={
-          <Button
-            variant="outline"
-            className={cn(value && "bg-secondary tabular-nums")}
-          />
-        }
+        render={<Button variant={value ? "secondary" : "outline"} />}
       >
         <CalendarIcon aria-hidden="true" />
-        {value
-          ? formatWindowRangeWib(value.from, value.to, lang)
-          : t("range.custom")}
+        <span className={value ? "tabular-nums" : undefined}>
+          {value
+            ? formatWindowRangeWib(value.from, value.to, lang)
+            : t("range.custom")}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -121,11 +121,11 @@ export default function RangePicker({
             </Field>
           ))}
         </div>
-        {invalid && (
+        {invalid ? (
           <p role="alert" className="text-destructive">
             {t("range.error")}
           </p>
-        )}
+        ) : null}
         <Button onClick={apply}>{t("range.apply")}</Button>
       </PopoverContent>
     </Popover>

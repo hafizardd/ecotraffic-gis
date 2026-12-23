@@ -28,24 +28,39 @@ const ALLOWED_ELEMENTS = [
   "td",
 ];
 
+function MarkdownTable({
+  node: _node,
+  ...props
+}: React.ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
+  return (
+    <div className="typeset-scroll">
+      <table {...props} />
+    </div>
+  );
+}
+
+const MARKDOWN_COMPONENTS = { table: MarkdownTable };
+
 export default function MarkdownText({
   children,
+  tone = "default",
   className,
 }: {
   children: string;
+  tone?: "default" | "destructive";
   className?: string;
 }) {
   return (
-    <div className={cn("typeset typeset-chat", className)}>
+    <div
+      className={cn(
+        "typeset typeset-chat",
+        tone === "destructive" && "text-destructive",
+        className,
+      )}
+    >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        components={{
-          table: ({ node: _node, ...props }) => (
-            <div className="typeset-scroll">
-              <table {...props} />
-            </div>
-          ),
-        }}
+        components={MARKDOWN_COMPONENTS}
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed
         skipHtml

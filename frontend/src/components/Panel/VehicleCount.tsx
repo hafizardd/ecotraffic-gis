@@ -1,6 +1,6 @@
 "use client";
 
-import { EmissionUpdate } from "@/types";
+import { type EmissionUpdate } from "@/types";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import StateNotice from "@/components/ui/state-notice";
@@ -12,6 +12,20 @@ import {
   formatTimeWib,
 } from "@/i18n/format";
 import { finiteNumber, vehicleCounts } from "./emissionReading";
+
+function formatVehicleValue(
+  raw: number | null,
+  isInstant: boolean,
+  lang: "id" | "en",
+): string {
+  if (raw == null) {
+    return EMPTY_VALUE;
+  }
+  if (isInstant) {
+    return String(Math.round(raw));
+  }
+  return formatLocalizedNumber(raw, lang, 1);
+}
 
 export default function VehicleCount({
   emission,
@@ -28,7 +42,7 @@ export default function VehicleCount({
   return (
     <Panel
       title={t("live.veh.title")}
-      aside={observed && `${observed} WIB`}
+      aside={observed ? `${observed} WIB` : null}
       aria-busy={!emission && !unavailable}
     >
       {!emission && unavailable ? (
@@ -47,13 +61,9 @@ export default function VehicleCount({
                 </dt>
                 <dd className="mt-2 font-heading text-3xl font-medium tabular-nums">
                   {!emission ? (
-                    <Skeleton className="inline-block h-[0.7em] w-10" />
-                  ) : raw == null ? (
-                    EMPTY_VALUE
-                  ) : isInstant ? (
-                    String(Math.round(raw))
+                    <Skeleton className="inline-block h-cap w-10" />
                   ) : (
-                    formatLocalizedNumber(raw, lang, 1)
+                    formatVehicleValue(raw, isInstant, lang)
                   )}
                 </dd>
               </div>

@@ -5,7 +5,17 @@ import * as NumberInputPrimitive from "@ui-sdk/react/number-input";
 import { cn } from "cn";
 import { MinusIcon, PlusIcon } from "lucide-react";
 
-const NumberInput = NumberInputPrimitive.NumberInput;
+function NumberInput({
+  className,
+  ...props
+}: React.ComponentProps<typeof NumberInputPrimitive.NumberInput>) {
+  return (
+    <NumberInputPrimitive.NumberInput
+      className={cn("flex flex-col gap-1.5", className)}
+      {...props}
+    />
+  );
+}
 
 function NumberInputControl({
   className,
@@ -14,7 +24,7 @@ function NumberInputControl({
   return (
     <NumberInputPrimitive.NumberInputControl
       className={cn(
-        "h-9 w-16 pointer-coarse:h-11 rounded-md border border-input bg-transparent text-center text-sm tabular-nums disabled:opacity-50",
+        "h-9 w-16 pointer-coarse:h-11 rounded-md border border-input bg-transparent text-center text-sm text-foreground tabular-nums disabled:opacity-50",
         className,
       )}
       {...props}

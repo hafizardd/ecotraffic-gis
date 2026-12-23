@@ -61,16 +61,41 @@ function Drawer({
   );
 }
 
+const DRAWER_EDGE_CLASSES = {
+  none: "",
+  left: "border-l transition-colors duration-150 hover:bg-accent -outline-offset-2!",
+  right:
+    "border-r transition-colors duration-150 hover:bg-accent -outline-offset-2!",
+} as const;
+
 function DrawerTrigger({
+  className,
+  edge = "none",
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.DrawerTrigger>) {
-  return <DrawerPrimitive.DrawerTrigger {...props} />;
+}: React.ComponentProps<typeof DrawerPrimitive.DrawerTrigger> & {
+  edge?: keyof typeof DRAWER_EDGE_CLASSES;
+}) {
+  return (
+    <DrawerPrimitive.DrawerTrigger
+      className={cn(DRAWER_EDGE_CLASSES[edge], className)}
+      {...props}
+    />
+  );
 }
 
 function DrawerClose({
+  className,
+  edge = "none",
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.DrawerClose>) {
-  return <DrawerPrimitive.DrawerClose {...props} />;
+}: React.ComponentProps<typeof DrawerPrimitive.DrawerClose> & {
+  edge?: keyof typeof DRAWER_EDGE_CLASSES;
+}) {
+  return (
+    <DrawerPrimitive.DrawerClose
+      className={cn(DRAWER_EDGE_CLASSES[edge], className)}
+      {...props}
+    />
+  );
 }
 
 function DrawerOverlay({
@@ -101,15 +126,29 @@ function DrawerSwipeHandle({
   );
 }
 
+const DRAWER_SURFACE_CLASSES = {
+  popover: "bg-popover text-popover-foreground",
+  background: "bg-background text-foreground shadow-md",
+  surface: "bg-surface text-foreground",
+} as const;
+
 function DrawerContent({
   className,
   children,
+  surface = "popover",
+  square = false,
+  safeTop = false,
+  borderedTop = false,
   ...props
 }: Omit<
   React.ComponentProps<typeof DrawerPrimitive.DrawerContent>,
   "children"
 > & {
   children?: React.ReactNode;
+  surface?: keyof typeof DRAWER_SURFACE_CLASSES;
+  square?: boolean;
+  safeTop?: boolean;
+  borderedTop?: boolean;
 }) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer();
   const swipeAxis =
@@ -123,12 +162,16 @@ function DrawerContent({
         data-swipe-direction={swipeDirection}
         data-snap-points={hasSnapPoints ? "" : undefined}
         className={cn(
-          "group/drawer-popup flex max-h-(--drawer-content-max-height,none) min-h-0 flex-col bg-popover text-sm text-popover-foreground data-nested-open:overflow-hidden data-nested-open:brightness-95 data-[swipe-axis=x]:h-full data-[swipe-axis=x]:w-3/4 data-[swipe-axis=x]:flex-row data-[swipe-axis=y]:w-full data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-6rem)] data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=left]:rounded-r-xl data-[swipe-direction=left]:border-r data-[swipe-direction=right]:rounded-l-xl data-[swipe-direction=right]:border-l data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:sm:max-w-sm",
+          "group/drawer-popup flex max-h-(--drawer-content-max-height,none) min-h-0 flex-col text-sm data-nested-open:overflow-hidden data-nested-open:brightness-95 data-[swipe-axis=x]:h-full data-[swipe-axis=x]:w-3/4 data-[swipe-axis=x]:flex-row data-[swipe-axis=y]:w-full data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-6rem)] data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=left]:rounded-r-xl data-[swipe-direction=left]:border-r data-[swipe-direction=right]:rounded-l-xl data-[swipe-direction=right]:border-l data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:sm:max-w-sm",
+          DRAWER_SURFACE_CLASSES[surface],
+          square && "rounded-none!",
+          safeTop && "pt-safe",
+          borderedTop && "border-t",
           className,
         )}
         {...props}
       >
-        {showSwipeHandle && <DrawerSwipeHandle />}
+        {showSwipeHandle ? <DrawerSwipeHandle /> : null}
         <div
           data-slot="drawer-content"
           className="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-dragging/drawer-popup:select-none group-data-nested-open/drawer-popup:opacity-0"
@@ -165,12 +208,17 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
 
 function DrawerTitle({
   className,
+  inset = "none",
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.DrawerTitle>) {
+}: React.ComponentProps<typeof DrawerPrimitive.DrawerTitle> & {
+  inset?: "none" | "bar" | "nav";
+}) {
   return (
     <DrawerPrimitive.DrawerTitle
       className={cn(
         "font-heading text-base font-medium text-foreground",
+        inset === "bar" && "px-4",
+        inset === "nav" && "pl-5",
         className,
       )}
       {...props}

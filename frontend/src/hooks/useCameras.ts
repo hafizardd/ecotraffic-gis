@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { fetchCameras } from "@/services/api";
-import { CameraFeature } from "@/types";
+import { type CameraFeature } from "@/types";
 
 export default function useCameras() {
   const [cameras, setCameras] = useState<CameraFeature[]>([]);

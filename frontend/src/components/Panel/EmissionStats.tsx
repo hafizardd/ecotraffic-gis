@@ -37,7 +37,7 @@ export default function EmissionStats({
   return (
     <Panel
       title={t("live.emis.title")}
-      aside={observed && `${observed} WIB`}
+      aside={observed ? `${observed} WIB` : null}
       aria-busy={waiting}
     >
       {!reading && !waiting ? (
@@ -51,23 +51,22 @@ export default function EmissionStats({
             {t("live.emis.caption")}
           </TableCaption>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="h-8 px-0">{t("table.pollutant")}</TableHead>
-              <TableHead className="h-8 px-0 text-right">
+            <TableRow interactive={false}>
+              <TableHead padding="none" className="h-8">
+                {t("table.pollutant")}
+              </TableHead>
+              <TableHead padding="none" className="h-8 text-right">
                 {t("unit.gmin")}
               </TableHead>
-              <TableHead className="h-8 px-0 text-right">
+              <TableHead padding="none" className="h-8 text-right">
                 {t("unit.kgH")}
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {ORDERED_POLLUTANTS.map(({ key, label, field, hourlyField }) => (
-              <TableRow
-                key={key}
-                className="tabular-nums first:font-medium hover:bg-transparent"
-              >
-                <TableCell className="h-9 px-0">
+              <TableRow key={key} interactive={false} numeric leadMedium>
+                <TableCell padding="none" className="h-9">
                   <span className="flex items-center gap-2.5">
                     <Swatch color={`var(--c-${key})`} />
                     {label}
@@ -77,7 +76,11 @@ export default function EmissionStats({
                   { id: field, format: formatG },
                   { id: hourlyField, format: formatKg },
                 ].map((column) => (
-                  <TableCell key={column.id} className="h-9 px-0 text-right">
+                  <TableCell
+                    key={column.id}
+                    padding="none"
+                    className="h-9 text-right"
+                  >
                     {reading ? (
                       column.format(finiteNumber(reading[column.id]), lang)
                     ) : (

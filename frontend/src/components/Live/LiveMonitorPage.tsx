@@ -53,7 +53,9 @@ export default function LiveMonitorPage() {
     let active = true;
     fetchLatestSegmentEmissions({ source_mode: "CSV_AND_LIVE" })
       .then((response) => {
-        if (active) setLatestSegment(response.segments[0] ?? null);
+        if (active) {
+          setLatestSegment(response.segments[0] ?? null);
+        }
       })
       .catch(() => {
         /* the live segment update is the primary source */
@@ -92,12 +94,12 @@ export default function LiveMonitorPage() {
   return (
     <>
       <PageHeader title={t("nav.live")} />
-      <div className="flex flex-col @5xl:grid @5xl:grid-cols-[minmax(0,1fr)_25rem]">
+      <div className="flex flex-col @5xl:grid @5xl:grid-cols-monitor">
         <div className="contents min-w-0 flex-col @5xl:flex @5xl:border-r">
           <VideoFeed cameraId={cameraId} unavailable={cameraUnavailable} />
           <dl
             aria-label={t("metrics.aria")}
-            className="grid grid-cols-[2fr_1fr] items-end border-b bg-background @2xl:grid-cols-[3fr_1fr]"
+            className="grid grid-cols-2-1 items-end border-b bg-background @2xl:grid-cols-3-1"
           >
             <div className="p-4 md:px-6">
               <dt className="text-muted-foreground">{t("metric.flow")}</dt>

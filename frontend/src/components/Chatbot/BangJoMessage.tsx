@@ -1,13 +1,12 @@
 "use client";
 
 import { memo, useState } from "react";
-import { cn } from "cn";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import MarkdownText from "@/components/ui/MarkdownText";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatTimeWib, stripInternalIds } from "@/i18n/format";
-import { BangJoMessage } from "@/types";
+import { type BangJoMessage } from "@/types";
 
 function BangJoMessageBubble({
   message,
@@ -32,7 +31,7 @@ function BangJoMessageBubble({
 
   if (message.role === "user") {
     return (
-      <article className="max-w-[85%] self-end rounded-xl bg-secondary px-4 py-2.5 whitespace-pre-wrap">
+      <article className="max-w-5/6 self-end rounded-xl bg-secondary px-4 py-2.5 whitespace-pre-wrap">
         <span className="sr-only">{t("chat.you")}: </span>
         {message.content}
       </article>
@@ -43,17 +42,19 @@ function BangJoMessageBubble({
   return (
     <article className="flex flex-col gap-2">
       <span className="sr-only">{t("chat.assistant")}: </span>
-      <MarkdownText className={cn(message.error && "text-destructive")}>
+      <MarkdownText tone={message.error ? "destructive" : "default"}>
         {message.content}
       </MarkdownText>
       {citations.length > 0 && (
         <details className="text-caption text-muted-foreground">
           <summary>{t("chat.citations", { n: citations.length })}</summary>
           <ul className="mt-1 list-disc pl-5">
-            {citations.map((citation, index) => (
-              <li key={`${citation.label}-${index}`}>
+            {citations.map((citation) => (
+              <li key={`${citation.label}-${citation.source ?? ""}`}>
                 {stripInternalIds(citation.label)}
-                {citation.source && `, ${stripInternalIds(citation.source)}`}
+                {citation.source
+                  ? `, ${stripInternalIds(citation.source)}`
+                  : null}
               </li>
             ))}
           </ul>
@@ -83,10 +84,10 @@ function BangJoMessageBubble({
             </Button>
           )
         )}
-        {message.contextLabel && !message.error && (
+        {message.contextLabel && !message.error ? (
           <span>{message.contextLabel}</span>
-        )}
-        {time && <time dateTime={message.timestamp}>{time} WIB</time>}
+        ) : null}
+        {time ? <time dateTime={message.timestamp}>{time} WIB</time> : null}
       </div>
     </article>
   );

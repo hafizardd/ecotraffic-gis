@@ -13,6 +13,8 @@ const toggleVariants = cva(
         default: "bg-transparent",
         outline:
           "border border-border bg-transparent aria-pressed:border-border-strong",
+        series:
+          "gap-2 border border-border bg-transparent text-caption aria-pressed:border-border-strong not-aria-pressed:text-muted-foreground not-aria-pressed:[&>span]:opacity-30",
       },
       size: {
         default:

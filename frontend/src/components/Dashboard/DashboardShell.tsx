@@ -63,7 +63,7 @@ export default function DashboardShell() {
           {/* The left edge travels while the right edge stays anchored. */}
           <div
             data-sidebar-open={sidebarOpen}
-            className="flex min-w-0 flex-1 bg-background lg:absolute lg:inset-y-0 lg:right-0 lg:-left-px lg:border-l lg:transition-[left] lg:duration-200 lg:ease-out lg:data-[sidebar-open=true]:left-60"
+            className="flex min-w-0 flex-1 bg-background lg:absolute lg:inset-y-0 lg:right-0 lg:-left-px lg:border-l lg:transition-left lg:duration-200 lg:ease-out lg:data-[sidebar-open=true]:left-60"
           >
             <main
               ref={mainRef}

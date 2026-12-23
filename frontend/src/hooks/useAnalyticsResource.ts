@@ -16,11 +16,14 @@ export default function useAnalyticsResource<T>(
     const controller = new AbortController();
     load(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setResult({ key, data });
+        if (!controller.signal.aborted) {
+          setResult({ key, data });
+        }
       })
       .catch((error: Error) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setResult({ key, error: error.message });
+        }
       });
     return () => controller.abort();
   }, [key, load]);

@@ -59,11 +59,17 @@ export default function LocationMap() {
   );
 
   useEffect(() => {
-    if (!mapReady) return;
+    if (!mapReady) {
+      return;
+    }
     const primary = cameras[0];
     const coordinates = primary?.geometry?.coordinates;
-    if (!coordinates) return;
-    if (centeredRef.current === primary.properties.camera_id) return;
+    if (!coordinates) {
+      return;
+    }
+    if (centeredRef.current === primary.properties.camera_id) {
+      return;
+    }
     centeredRef.current = primary.properties.camera_id;
     mapRef.current?.flyTo({
       center: coordinates as [number, number],
@@ -75,23 +81,24 @@ export default function LocationMap() {
   const dataSettled = !camerasLoading && !segmentsLoading;
   const noData = dataSettled && cameras.length === 0 && segments.length === 0;
   const dataError = noData && Boolean(camerasError || segmentsError);
-  const notice = basemapError
-    ? { title: t("map.error"), meta: t("map.errorMeta"), error: true }
-    : !mapReady
-      ? { title: t("map.loading"), error: false }
-      : dataError
-        ? {
-            title: t("map.dataError"),
-            meta: t("map.dataErrorMeta"),
-            error: true,
-          }
-        : noData
-          ? { title: t("map.empty"), meta: t("map.emptyMeta"), error: false }
-          : null;
+  let notice: { title: string; meta?: string; error: boolean } | null = null;
+  if (basemapError) {
+    notice = { title: t("map.error"), meta: t("map.errorMeta"), error: true };
+  } else if (!mapReady) {
+    notice = { title: t("map.loading"), error: false };
+  } else if (dataError) {
+    notice = {
+      title: t("map.dataError"),
+      meta: t("map.dataErrorMeta"),
+      error: true,
+    };
+  } else if (noData) {
+    notice = { title: t("map.empty"), meta: t("map.emptyMeta"), error: false };
+  }
 
   return (
     <Panel title={t("map.title")} className="order-last flex-1 @5xl:order-none">
-      <div className="relative min-h-60 flex-1 overflow-hidden rounded-xl border bg-surface">
+      <div className="map-fill relative min-h-60 flex-1 overflow-hidden rounded-xl border bg-surface">
         <Map
           ref={mapRef}
           mapLib={maplibregl}
@@ -99,21 +106,20 @@ export default function LocationMap() {
           cooperativeGestures
           attributionControl={{ compact: true }}
           initialViewState={FALLBACK_VIEW}
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "auto",
-            height: "auto",
-          }}
           onLoad={() => {
             mapReadyRef.current = true;
             setMapReady(true);
             setBasemapError(false);
           }}
           onError={() => {
-            if (mapReadyRef.current) return;
-            if (!basemapFallback) setBasemapFallback(true);
-            else setBasemapError(true);
+            if (mapReadyRef.current) {
+              return;
+            }
+            if (!basemapFallback) {
+              setBasemapFallback(true);
+            } else {
+              setBasemapError(true);
+            }
           }}
         >
           {segments.length > 0 && (
@@ -145,19 +151,19 @@ export default function LocationMap() {
             </Source>
           )}
         </Map>
-        {notice && (
+        {notice ? (
           <div
             role={notice.error ? "alert" : "status"}
             className="absolute inset-0 grid place-content-center gap-1 bg-surface p-6 text-center"
           >
             <strong className="font-heading font-medium">{notice.title}</strong>
-            {notice.meta && (
+            {notice.meta ? (
               <span className="text-caption text-muted-foreground">
                 {notice.meta}
               </span>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
       </div>
     </Panel>
   );

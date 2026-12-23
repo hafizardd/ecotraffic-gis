@@ -16,7 +16,7 @@ export default function SeriesToggles<T extends string>({
   return (
     <ToggleGroup
       multiple
-      variant="outline"
+      variant="series"
       spacing={1}
       value={active}
       onValueChange={(next) =>
@@ -28,11 +28,7 @@ export default function SeriesToggles<T extends string>({
       className="w-auto flex-wrap"
     >
       {items.map((item) => (
-        <ToggleGroupItem
-          key={item.key}
-          value={item.key}
-          className="gap-2 text-caption not-aria-pressed:text-muted-foreground not-aria-pressed:[&>span]:opacity-30"
-        >
+        <ToggleGroupItem key={item.key} value={item.key}>
           <Swatch color={item.color} />
           {item.label}
         </ToggleGroupItem>

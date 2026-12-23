@@ -35,13 +35,16 @@ export default function RealtimePollutants() {
           { source_mode: "CSV_AND_LIVE" },
           controller.signal,
         );
-        if (!controller.signal.aborted) setResult({ key, value });
+        if (!controller.signal.aborted) {
+          setResult({ key, value });
+        }
       } catch (error) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setResult({
             key,
             error: error instanceof Error ? error.message : "error",
           });
+        }
       }
     };
     const debounce = setTimeout(() => void load(), 150);
@@ -76,82 +79,93 @@ export default function RealtimePollutants() {
   );
   const observed = formatTimeWib(summary?.observed_at, lang);
 
+  let content: React.ReactNode;
+  if (result.error && !matches) {
+    content = (
+      <StateNotice
+        error
+        title={t("emisi.latestErrorTitle")}
+        description={t("emisi.latestErrorMeta")}
+        action={
+          <Button
+            variant="outline"
+            onClick={() => setReload((value) => value + 1)}
+          >
+            {t("action.retry")}
+          </Button>
+        }
+      />
+    );
+  } else if (!isLoading && !hasRates) {
+    content = (
+      <StateNotice
+        title={t("emisi.latestEmptyTitle")}
+        description={t("emisi.latestEmptyMeta")}
+      />
+    );
+  } else {
+    content = (
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border @3xl:grid-cols-5">
+        {ORDERED_POLLUTANTS.map(({ key: pollutant, label }) => {
+          const kgH = rates?.[pollutant];
+          const lead = pollutant === "co2";
+          return (
+            <div
+              key={pollutant}
+              className={cn(
+                "flex min-w-0 flex-col bg-background p-4",
+                lead &&
+                  "col-span-2 justify-between bg-surface @3xl:col-span-1 @3xl:row-span-2",
+                pollutant === "n2o" && "col-span-2 @3xl:col-span-2",
+              )}
+            >
+              <dt className="flex items-center gap-2.5 font-medium">
+                <Swatch color={`var(--c-${pollutant})`} />
+                {label}
+              </dt>
+              <dd className="mt-3">
+                <span
+                  className={cn(
+                    "block font-heading font-medium",
+                    lead
+                      ? "text-title @6xl:text-title-lg"
+                      : "text-xl @md:text-2xl",
+                  )}
+                >
+                  {isLoading ? (
+                    <Skeleton className="inline-block h-cap w-20" />
+                  ) : (
+                    formatG(kgH == null ? null : (kgH * 1000) / 60, lang)
+                  )}
+                  <small className="ml-1.5 inline-block font-sans text-caption font-normal tracking-normal text-muted-foreground">
+                    {t("unit.gmin")}
+                  </small>
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {isLoading ? (
+                    <Skeleton className="inline-block h-cap w-12" />
+                  ) : (
+                    formatKg(kgH, lang)
+                  )}{" "}
+                  {t("unit.kgH")}
+                </span>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    );
+  }
+
   return (
     <Panel
       title={t("emisi.latestTitle")}
-      aside={observed && hasRates && t("emisi.latestObserved", { t: observed })}
+      aside={
+        observed && hasRates ? t("emisi.latestObserved", { t: observed }) : null
+      }
       aria-busy={isLoading}
     >
-      {result.error && !matches ? (
-        <StateNotice
-          error
-          title={t("emisi.latestErrorTitle")}
-          description={t("emisi.latestErrorMeta")}
-          action={
-            <Button
-              variant="outline"
-              onClick={() => setReload((value) => value + 1)}
-            >
-              {t("action.retry")}
-            </Button>
-          }
-        />
-      ) : !isLoading && !hasRates ? (
-        <StateNotice
-          title={t("emisi.latestEmptyTitle")}
-          description={t("emisi.latestEmptyMeta")}
-        />
-      ) : (
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border @3xl:grid-cols-5">
-          {ORDERED_POLLUTANTS.map(({ key: pollutant, label }) => {
-            const kgH = rates?.[pollutant];
-            const lead = pollutant === "co2";
-            return (
-              <div
-                key={pollutant}
-                className={cn(
-                  "flex min-w-0 flex-col bg-background p-4",
-                  lead &&
-                    "col-span-2 justify-between bg-surface @3xl:col-span-1 @3xl:row-span-2",
-                  pollutant === "n2o" && "col-span-2 @3xl:col-span-2",
-                )}
-              >
-                <dt className="flex items-center gap-2.5 font-medium">
-                  <Swatch color={`var(--c-${pollutant})`} />
-                  {label}
-                </dt>
-                <dd className="mt-3">
-                  <span
-                    className={cn(
-                      "block font-heading font-medium",
-                      lead
-                        ? "text-title @6xl:text-title-lg"
-                        : "text-xl @md:text-2xl",
-                    )}
-                  >
-                    {isLoading ? (
-                      <Skeleton className="inline-block h-[0.7em] w-20" />
-                    ) : (
-                      formatG(kgH == null ? null : (kgH * 1000) / 60, lang)
-                    )}
-                    <small className="ml-1.5 inline-block font-sans text-caption font-normal tracking-normal text-muted-foreground">
-                      {t("unit.gmin")}
-                    </small>
-                  </span>
-                  <span className="text-caption text-muted-foreground">
-                    {isLoading ? (
-                      <Skeleton className="inline-block h-[0.7em] w-12" />
-                    ) : (
-                      formatKg(kgH, lang)
-                    )}{" "}
-                    {t("unit.kgH")}
-                  </span>
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      )}
+      {content}
     </Panel>
   );
 }
