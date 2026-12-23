@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { type EmissionUpdate } from "@/types";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,7 +28,7 @@ function formatVehicleValue(
   return formatLocalizedNumber(raw, lang, 1);
 }
 
-export default function VehicleCount({
+function VehicleCount({
   emission,
   unavailable = false,
 }: {
@@ -74,3 +75,5 @@ export default function VehicleCount({
     </Panel>
   );
 }
+
+export default memo(VehicleCount);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchCameraEmissions } from "@/services/api";
 import type { EmissionUpdate } from "@/types";
@@ -60,11 +60,26 @@ export function useRollingCo2Series(
     if (!point) {
       return;
     }
-    queryClient.setQueryData<Co2Point[]>(queryKey, (previous = []) =>
-      [...previous.filter((item) => minuteOf(item) !== minuteOf(point)), point]
+    const pointMinute = minuteOf(point);
+    if (!Number.isFinite(pointMinute)) {
+      return;
+    }
+    queryClient.setQueryData<Co2Point[]>(queryKey, (previous = []) => {
+      const last = previous.at(-1);
+      if (
+        last &&
+        minuteOf(last) === pointMinute &&
+        Math.round(last.co2 * 10) === Math.round(point.co2 * 10)
+      ) {
+        return previous;
+      }
+      return [
+        ...previous.filter((item) => minuteOf(item) !== pointMinute),
+        point,
+      ]
         .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
-        .slice(-50),
-    );
+        .slice(-50);
+    });
   }, [cameraId, liveEmission, queryClient, queryKey]);
 
   const rows = data ?? EMPTY_POINTS;
@@ -73,29 +88,34 @@ export function useRollingCo2Series(
     if (!rows.length) {
       return EMPTY_POINTS;
     }
-    const latest = Math.max(
-      ...rows
-        .map((point) => Date.parse(point.timestamp))
-        .filter(Number.isFinite),
-    );
+    let latest = Number.NEGATIVE_INFINITY;
+    const parsed = rows.map((point) => {
+      const time = Date.parse(point.timestamp);
+      if (Number.isFinite(time) && time > latest) {
+        latest = time;
+      }
+      return { point, time };
+    });
     if (!Number.isFinite(latest)) {
       return rows;
     }
-    return rows.filter((point) => {
-      const time = Date.parse(point.timestamp);
-      return (
-        Number.isFinite(time) && time >= latest - WINDOW_MS && time <= latest
-      );
-    });
+    return parsed
+      .filter(
+        ({ time }) =>
+          Number.isFinite(time) && time >= latest - WINDOW_MS && time <= latest,
+      )
+      .map(({ point }) => point);
   }, [rows]);
+
+  const reload = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   return {
     rows,
     visibleData,
     loading: Boolean(cameraId) && isPending,
     error: isError,
-    reload: () => {
-      void refetch();
-    },
+    reload,
   };
 }

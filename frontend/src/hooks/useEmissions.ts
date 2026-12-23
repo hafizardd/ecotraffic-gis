@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  API_BASE,
-  WS_URL,
   fetchCameraEmissions,
   fetchCameras,
+  getApiBase,
+  getWsUrl,
 } from "@/services/api";
 import {
   type EmissionUpdate,
@@ -18,6 +19,9 @@ import {
 
 const MAX_BACKOFF = 30000;
 const INITIAL_BACKOFF = 1000;
+const EMPTY_EMISSIONS = new Map<string, EmissionUpdate>();
+const EMPTY_SEGMENTS = new Map<string, SegmentUpdate["data"]>();
+const EMPTY_SEGMENT_EMISSIONS = new Map<string, RealtimeSegmentEmission>();
 
 function timestampOf(value: Partial<EmissionUpdate>): number {
   const timestamp =
@@ -25,12 +29,14 @@ function timestampOf(value: Partial<EmissionUpdate>): number {
     value.processed_at ??
     value.captured_at ??
     value.timestamp;
-  return timestamp ? Date.parse(timestamp) : 0;
+  const parsed = timestamp ? Date.parse(timestamp) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function segmentTimestampOf(value: SegmentUpdateData): number {
   const timestamp = value.observed_at ?? value.calculated_at;
-  return timestamp ? Date.parse(timestamp) : 0;
+  const parsed = timestamp ? Date.parse(timestamp) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function validCameraMessage(value: unknown): value is EmissionUpdate {
@@ -59,15 +65,14 @@ function validSegmentMessage(value: unknown): value is SegmentUpdate {
 }
 
 export default function useEmissions() {
-  const [emissionMap, setEmissionMap] = useState<Map<string, EmissionUpdate>>(
-    new Map(),
-  );
-  const [segmentMap, setSegmentMap] = useState<Map<string, SegmentUpdateData>>(
-    new Map(),
-  );
+  const queryClient = useQueryClient();
+  const [emissionMap, setEmissionMap] =
+    useState<Map<string, EmissionUpdate>>(EMPTY_EMISSIONS);
+  const [segmentMap, setSegmentMap] =
+    useState<Map<string, SegmentUpdateData>>(EMPTY_SEGMENTS);
   const [segmentEmissionMap, setSegmentEmissionMap] = useState<
     Map<string, RealtimeSegmentEmission>
-  >(new Map());
+  >(EMPTY_SEGMENT_EMISSIONS);
 
   const [connectionStatus, setConnectionStatus] = useState<
     "connecting" | "connected" | "disconnected"
@@ -87,26 +92,58 @@ export default function useEmissions() {
 
     const hydrate = async () => {
       try {
-        if (!API_BASE) {
+        if (!getApiBase()) {
           throw new Error("API URL is not configured");
         }
-        const cameras = await fetchCameras(controller.signal);
-        for (const camera of cameras.features ?? []) {
-          const id = camera.properties.camera_id;
-          const response = await fetchCameraEmissions(id, 1, controller.signal);
-          const latest = response.emissions[0];
-          if (latest) {
-            const hydrated = {
-              ...latest,
-              camera_id: id,
-              timestamp: latest.timestamp,
-            } as EmissionUpdate;
-            const time = timestampOf(hydrated);
-            if (time >= (latestRef.current.get(id) ?? 0)) {
-              latestRef.current.set(id, time);
-              setEmissionMap((prev) => new Map(prev).set(id, hydrated));
-            }
+        // Share the cached camera list with useCameras() to avoid duplicate requests.
+        const cameras = await queryClient.fetchQuery({
+          queryKey: ["cameras"],
+          queryFn: ({ signal }) => fetchCameras(signal),
+          staleTime: 5 * 60 * 1000,
+        });
+        const cameraIds = (cameras.features ?? []).map(
+          (camera) => camera.properties.camera_id,
+        );
+        const results = await Promise.allSettled(
+          cameraIds.map(async (id) => ({
+            id,
+            response: await fetchCameraEmissions(id, 1, controller.signal),
+          })),
+        );
+        if (cancelled) {
+          return;
+        }
+        const updates: [string, EmissionUpdate][] = [];
+        for (const result of results) {
+          if (result.status !== "fulfilled") {
+            continue;
           }
+          const latest = result.value.response.emissions[0];
+          if (!latest) {
+            continue;
+          }
+          const hydrated = {
+            ...latest,
+            camera_id: result.value.id,
+            timestamp: latest.timestamp,
+          } as EmissionUpdate;
+          const time = timestampOf(hydrated);
+          if (
+            time > 0 &&
+            time >= (latestRef.current.get(result.value.id) ?? 0)
+          ) {
+            latestRef.current.set(result.value.id, time);
+            updates.push([result.value.id, hydrated]);
+          }
+        }
+        if (updates.length > 0) {
+          setEmissionMap((prev) => {
+            const next = new Map(prev);
+            for (const [id, item] of updates) {
+              next.set(id, item);
+            }
+            return next;
+          });
         }
       } catch {
         if (cancelled) {
@@ -121,14 +158,18 @@ export default function useEmissions() {
       if (cancelled) {
         return;
       }
-      if (!WS_URL) {
+      const wsUrl = getWsUrl();
+      if (!wsUrl) {
         setConnectionStatus("disconnected");
         return;
       }
       setConnectionStatus("connecting");
-      const ws = new WebSocket(`${WS_URL}/ws/emissions`);
+      const ws = new WebSocket(`${wsUrl}/ws/emissions`);
       socket = ws;
       ws.onopen = () => {
+        if (cancelled) {
+          return;
+        }
         backoff = INITIAL_BACKOFF;
         setConnectionStatus("connected");
         setError(null);
@@ -140,8 +181,7 @@ export default function useEmissions() {
         try {
           const data = JSON.parse(String(event.data)) as
             SegmentUpdate | EmissionUpdate;
-          // The "last update" stamp re-renders every consumer of this context;
-          // one tick per second is all the header clock can show anyway.
+          // One tick per second is all the header clock can show.
           const nowMs = Date.now();
           const messageTime = new Date(nowMs).toISOString();
           const stamp = (value: string) => {
@@ -153,6 +193,14 @@ export default function useEmissions() {
           };
           if (validSegmentMessage(data)) {
             const segment = data;
+            const time = segmentTimestampOf(segment.data);
+            if (
+              time <= 0 ||
+              time < (segmentLatestRef.current.get(segment.segment_id) ?? 0)
+            ) {
+              stamp(messageTime);
+              return;
+            }
             const analytical = {
               ...segment.data,
               segment_id: segment.segment_id,
@@ -164,18 +212,7 @@ export default function useEmissions() {
                   : previous,
               );
             }
-            const time = segmentTimestampOf(segment.data);
-            if (
-              !Number.isFinite(time) ||
-              time <= 0 ||
-              time < (segmentLatestRef.current.get(segment.segment_id) ?? 0)
-            ) {
-              stamp(messageTime);
-              return;
-            }
-            if (time > 0) {
-              segmentLatestRef.current.set(segment.segment_id, time);
-            }
+            segmentLatestRef.current.set(segment.segment_id, time);
             setSegmentMap((prev) => {
               const existing = prev.get(segment.segment_id) ?? {};
               const merged: SegmentUpdateData = {
@@ -185,29 +222,28 @@ export default function useEmissions() {
               return new Map(prev).set(segment.segment_id, merged);
             });
           } else if ((data as { type?: string }).type === "track_update") {
-            // Older backends still fan out per-frame tracks; boxes come from
-            // the MJPEG stream, so ignore them without touching React state.
+            // Boxes come from the MJPEG stream; ignore per-frame tracks.
             return;
           } else if (validCameraMessage(data)) {
             const time = timestampOf(data);
-            if (time < (latestRef.current.get(data.camera_id) ?? 0)) {
+            if (
+              time <= 0 ||
+              time < (latestRef.current.get(data.camera_id) ?? 0)
+            ) {
               stamp(messageTime);
               return;
             }
             latestRef.current.set(data.camera_id, time);
             setEmissionMap((prev) => new Map(prev).set(data.camera_id, data));
-          } else if (
-            (data as { type?: string }).type !== "system_status" &&
-            (data as { type?: string }).type !== "track_update"
-          ) {
-            // track_update is still published for backend consumers;
-            // display comes from the MJPEG stream, so ignore it here.
+          } else if ((data as { type?: string }).type !== "system_status") {
             setError("Pesan realtime tidak valid");
             return;
           }
           stamp(messageTime);
         } catch {
-          setError("Pesan realtime tidak valid");
+          if (!cancelled) {
+            setError("Pesan realtime tidak valid");
+          }
         }
       };
       ws.onclose = () => {
@@ -230,7 +266,8 @@ export default function useEmissions() {
       }
       socket?.close();
     };
-  }, []);
+  }, [queryClient]);
+
   return {
     emissionMap,
     segmentMap,

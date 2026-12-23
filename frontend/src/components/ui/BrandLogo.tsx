@@ -18,8 +18,7 @@ export default function BrandLogo({
       height={size}
       className={className}
       aria-hidden={alt ? undefined : true}
-      unoptimized
-      priority
+      preload
     />
   );
 }

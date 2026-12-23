@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { useEmissionsContext } from "@/context/EmissionsContext";
+import { useEmissionsConnection } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import useNow from "@/hooks/useNow";
 import { formatTimeWib } from "@/i18n/format";
@@ -21,7 +21,7 @@ export default function ConnectionStatus({
 }: {
   className?: string;
 }) {
-  const { connectionStatus, lastMessageAt } = useEmissionsContext();
+  const { connectionStatus, lastMessageAt } = useEmissionsConnection();
   const { t, lang } = useLanguage();
   const now = useNow();
 

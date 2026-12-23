@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { EmissionAnalyticsProvider } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { Toaster } from "@/components/ui/toast";
 import BangJoWidget from "@/components/Chatbot/BangJoWidget";
@@ -31,7 +30,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   return (
-    <EmissionAnalyticsProvider>
+    <>
       <div className="flex h-dvh flex-col">
         <a
           href="#main-content"
@@ -67,6 +66,6 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <Toaster />
-    </EmissionAnalyticsProvider>
+    </>
   );
 }

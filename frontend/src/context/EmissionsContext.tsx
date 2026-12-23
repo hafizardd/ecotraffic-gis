@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import useEmissions from "@/hooks/useEmissions";
 import {
   type EmissionUpdate,
@@ -8,38 +8,109 @@ import {
   type SegmentUpdate,
 } from "@/types";
 
-interface EmissionsContextValue {
-  emissionMap: Map<string, EmissionUpdate>;
-  segmentMap: Map<string, SegmentUpdate["data"]>;
-  segmentEmissionMap: Map<string, RealtimeSegmentEmission>;
-  connectionStatus: "connecting" | "connected" | "disconnected";
+type ConnectionStatus = "connecting" | "connected" | "disconnected";
+
+interface EmissionsConnectionValue {
+  connectionStatus: ConnectionStatus;
   lastMessageAt: string | null;
   error: string | null;
 }
-const EmissionsContext = createContext<EmissionsContextValue>({
-  emissionMap: new Map(),
-  segmentMap: new Map(),
-  segmentEmissionMap: new Map(),
-  connectionStatus: "connecting",
-  lastMessageAt: null,
-  error: null,
-});
+
+interface EmissionsContextValue extends EmissionsConnectionValue {
+  emissionMap: Map<string, EmissionUpdate>;
+  segmentMap: Map<string, SegmentUpdate["data"]>;
+  segmentEmissionMap: Map<string, RealtimeSegmentEmission>;
+}
+
+const ConnectionContext = createContext<EmissionsConnectionValue | null>(null);
+const CameraEmissionsContext = createContext<Map<
+  string,
+  EmissionUpdate
+> | null>(null);
+const SegmentEmissionsContext = createContext<Map<
+  string,
+  RealtimeSegmentEmission
+> | null>(null);
+const SegmentMapContext = createContext<Map<
+  string,
+  SegmentUpdate["data"]
+> | null>(null);
 
 export function EmissionsProvider({ children }: { children: ReactNode }) {
-  const value = useEmissions();
+  const {
+    emissionMap,
+    segmentMap,
+    segmentEmissionMap,
+    connectionStatus,
+    lastMessageAt,
+    error,
+  } = useEmissions();
+
+  const connection = useMemo(
+    () => ({ connectionStatus, lastMessageAt, error }),
+    [connectionStatus, lastMessageAt, error],
+  );
+
   return (
-    <EmissionsContext.Provider value={value}>
-      {children}
-    </EmissionsContext.Provider>
+    <ConnectionContext.Provider value={connection}>
+      <CameraEmissionsContext.Provider value={emissionMap}>
+        <SegmentEmissionsContext.Provider value={segmentEmissionMap}>
+          <SegmentMapContext.Provider value={segmentMap}>
+            {children}
+          </SegmentMapContext.Provider>
+        </SegmentEmissionsContext.Provider>
+      </CameraEmissionsContext.Provider>
+    </ConnectionContext.Provider>
   );
 }
 
-export function useEmissionsContext() {
-  const context = useContext(EmissionsContext);
+export function useEmissionsConnection(): EmissionsConnectionValue {
+  const context = useContext(ConnectionContext);
   if (!context) {
+    throw new Error(
+      "useEmissionsConnection must be used within EmissionsProvider",
+    );
+  }
+  return context;
+}
+
+export function useCameraEmissionMap(): Map<string, EmissionUpdate> {
+  const context = useContext(CameraEmissionsContext);
+  if (!context) {
+    throw new Error(
+      "useCameraEmissionMap must be used within EmissionsProvider",
+    );
+  }
+  return context;
+}
+
+export function useSegmentEmissionMap(): Map<string, RealtimeSegmentEmission> {
+  const context = useContext(SegmentEmissionsContext);
+  if (!context) {
+    throw new Error(
+      "useSegmentEmissionMap must be used within EmissionsProvider",
+    );
+  }
+  return context;
+}
+
+export function useEmissionsContext(): EmissionsContextValue {
+  const connection = useEmissionsConnection();
+  const emissionMap = useCameraEmissionMap();
+  const segmentEmissionMap = useSegmentEmissionMap();
+  const segmentMap = useContext(SegmentMapContext);
+  if (!segmentMap) {
     throw new Error(
       "useEmissionsContext must be used within EmissionsProvider",
     );
   }
-  return context;
+  return useMemo(
+    () => ({
+      ...connection,
+      emissionMap,
+      segmentMap,
+      segmentEmissionMap,
+    }),
+    [connection, emissionMap, segmentMap, segmentEmissionMap],
+  );
 }

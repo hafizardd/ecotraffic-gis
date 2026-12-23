@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Swatch } from "@/components/charts/theme";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -88,7 +88,7 @@ function SkeletonRow() {
   );
 }
 
-export default function HistoryTable({
+function HistoryTable({
   rows,
   pending,
   pageSize,
@@ -102,7 +102,10 @@ export default function HistoryTable({
   onToggleOrder: () => void;
 }) {
   const { t, lang } = useLanguage();
-  const skeletonIds = Array.from({ length: pageSize }, (_, i) => `sk-${i + 1}`);
+  const skeletonIds = useMemo(
+    () => Array.from({ length: pageSize }, (_, i) => `sk-${i + 1}`),
+    [pageSize],
+  );
 
   return (
     <Table bordered className="min-w-240 table-fixed">
@@ -191,3 +194,5 @@ export default function HistoryTable({
     </Table>
   );
 }
+
+export default memo(HistoryTable);

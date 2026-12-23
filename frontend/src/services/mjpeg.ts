@@ -1,5 +1,5 @@
 // Length-delimited JPEG parts; allocate each frame once and decode only complete frames.
-import { API_BASE } from "./api";
+import { getApiBase } from "./api";
 
 const decoder = new TextDecoder();
 const MAX_HEADER_BYTES = 8192;
@@ -9,11 +9,12 @@ export async function openMjpegStream(
   cameraId: string,
   signal: AbortSignal,
 ): Promise<ReadableStream<Uint8Array>> {
-  if (!API_BASE) {
+  const apiBase = getApiBase();
+  if (!apiBase) {
     throw new Error("API unavailable");
   }
   const response = await fetch(
-    `${API_BASE}/api/cameras/${encodeURIComponent(cameraId)}/tracked.mjpg`,
+    `${apiBase}/api/cameras/${encodeURIComponent(cameraId)}/tracked.mjpg`,
     { signal, cache: "no-store" },
   );
   if (!response.ok || !response.body) {
