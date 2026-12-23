@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.core.database import get_sync_db
 from app.observability import metrics
 from app.observability.logging import configure_logging
-from app.tracking.client.capture import open_capture, read_live
+from app.tracking.client.capture import open_live_capture, read_live
 from app.tracking.dependencies import get_tracker
 from app.tracking.service.camera import initial_state, process
 
@@ -39,7 +39,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
     state = initial_state()
     interval = 1.0 / float(settings.TRACK_FPS)
 
-    cap = open_capture(cv2, camera.stream_url, camera.referer)
+    cap = open_live_capture(cv2, camera.stream_url, camera.referer)
     if cap is None:
         metrics.TRACK_ERRORS.labels(camera_id, "open").inc()
         logger.warning("tracking_open_failed", extra={"camera_id": camera_id})
@@ -60,7 +60,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 fresh = get_active_source(get_sync_db, camera_id)
                 url = fresh.stream_url if fresh else camera.stream_url
                 ref = fresh.referer if fresh else camera.referer
-                cap = open_capture(cv2, url, ref)
+                cap = open_live_capture(cv2, url, ref)
                 if cap is None:
                     metrics.TRACK_ERRORS.labels(camera_id, "open").inc()
                     consecutive_misses += 1

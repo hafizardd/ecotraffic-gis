@@ -27,6 +27,26 @@ def open_capture(cv2_module, stream_url: str, referer: str | None):
         return _open_capture_locked(cv2_module, stream_url, referer)
 
 
+def open_live_capture(cv2_module, stream_url: str, referer: str | None):
+    """Open a live stream, prefetching HLS segments in parallel when enabled."""
+    from app.tracking.client.hls_buffer import HlsPrefetchCapture, is_hls_url
+
+    workers = int(getattr(settings, "HLS_PREFETCH_WORKERS", 1))
+    if workers > 1 and is_hls_url(stream_url):
+        capture = HlsPrefetchCapture(
+            cv2_module,
+            stream_url,
+            referer,
+            workers=workers,
+            open_timeout=float(settings.FRAME_CAPTURE_OPEN_TIMEOUT_SECONDS),
+            segment_timeout=float(settings.HLS_SEGMENT_TIMEOUT_SECONDS),
+        )
+        if capture.start():
+            return capture
+        return None
+    return open_capture(cv2_module, stream_url, referer)
+
+
 def _open_capture_locked(cv2_module, stream_url: str, referer: str | None):
     env_key = "OPENCV_FFMPEG_CAPTURE_OPTIONS"
     previous = os.environ.get(env_key)

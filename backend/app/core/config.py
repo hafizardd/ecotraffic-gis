@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     FRAME_CAPTURE_READ_TIMEOUT_SECONDS: int = Field(default=10, gt=0)
     FRAME_FFMPEG_TIMEOUT_SECONDS: int = Field(default=30, gt=0)
     INFERENCE_FRAME_MAX_BYTES: int = Field(default=2_000_000, gt=0)
+    # Parallel HLS segment prefetching bypasses per-connection throttling from
+    # the upstream CCTV server (1 connection ~2.3 Mbps vs 3 connections ~6 Mbps).
+    HLS_PREFETCH_WORKERS: int = Field(default=3, ge=1)
+    HLS_SEGMENT_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
+
+    # Short-TTL in-memory cache for read-only dashboard JSON endpoints.
+    DASHBOARD_CACHE_TTL_SECONDS: float = Field(default=15.0, ge=0)
+    DASHBOARD_CACHE_MAX_ENTRIES: int = Field(default=256, gt=0)
 
     EMISSION_AGGREGATION_WINDOW_SECONDS: int = Field(default=60, gt=0)
     LATEST_EMISSION_STATE_TTL_SECONDS: int = Field(default=3600, gt=0)
