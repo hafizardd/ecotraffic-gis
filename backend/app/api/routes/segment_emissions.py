@@ -5,15 +5,15 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cameras.model import Camera
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.camera import Camera
+from app.live.domain import FreshnessPolicy, classify_freshness
 from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from app.schemas.segment_emission import SegmentEmissionMapItem, SegmentEmissionResponse
-from app.services.data_freshness import FreshnessPolicy, classify_freshness
 from app.services.segment_estimate import (
     UNAVAILABLE,
     DisplayFact,

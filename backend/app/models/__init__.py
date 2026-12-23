@@ -1,4 +1,4 @@
-from app.models.camera import Camera
+from app.cameras.model import Camera
 from app.models.camera_road_segment import CameraRoadSegment
 from app.models.emission import Emission
 from app.models.emission_aggregate import EmissionAggregate

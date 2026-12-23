@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cameras.model import Camera
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.camera import Camera
+from app.live.domain import FreshnessPolicy, classify_freshness
 from app.models.emission import Emission
 from app.models.emission_aggregate import EmissionAggregate
 from app.schemas.emission import (
@@ -15,7 +16,6 @@ from app.schemas.emission import (
     EmissionSummaryResponse,
     VehicleSummary,
 )
-from app.services.data_freshness import FreshnessPolicy, classify_freshness
 from app.services.emission_aggregation import EMISSION_RATE_FIELDS
 
 router = APIRouter(tags=["emissions"])

@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse
 from app.api.routes import (
     analytics_emissions,
     bangjo,
-    cameras,
     emissions,
     segment_emissions,
 )
@@ -19,7 +18,10 @@ from app.api.routes.websocket import (
     redis_subscriber,
 )
 from app.api.routes.websocket import router as websocket_router
+from app.cameras.handler import router as cameras_router
 from app.core.config import settings
+from app.core.errors import AppError
+from app.core.redis import close_redis
 from app.observability.browser import router as telemetry_router
 from app.observability.http import MetricsMiddleware
 from app.observability.logging import configure_logging
@@ -72,6 +74,7 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
         live_hub.unbind_broadcaster()
+        await close_redis()
 
 
 app = FastAPI(
@@ -94,12 +97,17 @@ app.add_middleware(
 )
 
 app.include_router(telemetry_router)
-app.include_router(cameras.router)
+app.include_router(cameras_router)
 app.include_router(emissions.router)
 app.include_router(analytics_emissions.router)
 app.include_router(segment_emissions.router)
 app.include_router(bangjo.router)
 app.include_router(websocket_router)
+
+
+@app.exception_handler(AppError)
+async def app_error_handler(request: Request, exc: AppError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
 @app.exception_handler(Exception)

@@ -13,6 +13,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.cameras.model import Camera
 from app.core.database import Base
 
 
@@ -36,7 +37,7 @@ class EmissionAggregate(Base):
     )
     camera_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("cameras.id", ondelete="CASCADE"),
+        ForeignKey(Camera.id, ondelete="CASCADE"),
         nullable=False,
     )
     period_start: Mapped[datetime] = mapped_column(

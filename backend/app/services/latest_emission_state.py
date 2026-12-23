@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from app.services.data_freshness import (
+from app.live.domain import (
     FreshnessPolicy,
     add_freshness,
     parse_observed_at,

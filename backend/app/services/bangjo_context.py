@@ -13,13 +13,13 @@ from datetime import UTC, datetime, timedelta, timezone
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cameras.model import Camera
 from app.core.config import settings
-from app.models.camera import Camera
+from app.live.domain import FreshnessPolicy, classify_freshness
 from app.models.road_segment import RoadSegment
 from app.models.segment_emission import SegmentEmission
 from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from app.services.bangjo_retrieval import SEGMENT_ID
-from app.services.data_freshness import FreshnessPolicy, classify_freshness
 from app.services.emission_analytics import VEHICLE_KEYS, rate, source_mode_expression
 from app.services.segment_estimate import OBSERVED, build_display_fact
 from cv.proposal_emission_factors import POLLUTANTS

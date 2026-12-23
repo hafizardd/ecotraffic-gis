@@ -183,7 +183,9 @@ def test_prefork_metrics_visible_in_parent(tmp_path):
 
 @pytest.mark.asyncio
 async def test_mjpeg_error_and_cleanup(monkeypatch):
-    from app.api.routes import cameras
+    from app.cameras import handler, service
+    from app.cameras.repository import CameraRepository
+    from app.live.repository.reader import RedisLiveRepository
 
     class DB:
         async def execute(self, query):
@@ -192,26 +194,24 @@ async def test_mjpeg_error_and_cleanup(monkeypatch):
             )
 
     class Redis:
-        calls, closed = 0, False
+        calls = 0
 
-        def mget(self, keys):
+        async def mget(self, keys):
             self.calls += 1
             if self.calls == 1:
                 raise RuntimeError("unavailable")
             return [b"jpeg", b"1000.25"]
 
-        def close(self):
-            self.closed = True
-
-    redis = Redis()
-    monkeypatch.setattr(cameras.redis.Redis, "from_url", lambda *a, **k: redis)
+    cameras = service.CameraService(
+        CameraRepository(DB()), RedisLiveRepository(Redis()), None
+    )
 
     async def no_sleep(_):
         pass
 
-    monkeypatch.setattr(cameras.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(service.asyncio, "sleep", no_sleep)
     before = value("eco_video_errors_total", {"kind": "mjpeg", "reason": "redis"})
-    response = await cameras.get_tracked_stream("camera-1", DB())
+    response = await handler.get_tracked_stream("camera-1", cameras)
     frame = await anext(response.body_iterator)
     assert b"jpeg" in frame
     assert (
@@ -219,7 +219,7 @@ async def test_mjpeg_error_and_cleanup(monkeypatch):
         == before + 1
     )
     await response.body_iterator.aclose()
-    assert redis.closed and value("eco_video_active", {"kind": "mjpeg"}) == 0
+    assert value("eco_video_active", {"kind": "mjpeg"}) == 0
 
 
 def test_database_query_metrics_success_and_failure():

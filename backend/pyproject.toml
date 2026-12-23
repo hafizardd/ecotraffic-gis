@@ -25,7 +25,13 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.2.0", "pytest-asyncio>=0.23.6", "ruff>=0.17.7", "ty>=1.5.0"]
+dev = [
+    "import-linter>=2.18",
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.23.6",
+    "ruff>=0.17.7",
+    "ty>=1.5.0",
+]
 # YOLO + ByteTrack runtime for the tracker.
 cv = [
     "torch==2.8.0",
@@ -76,3 +82,36 @@ exclude = ["tests", "migrations"]
 [tool.ty.analysis]
 # Only installed on the Hugging Face Space.
 allowed-unresolved-imports = ["gradio", "spaces", "huggingface_hub"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+# Every feature uses the same file names, and imports only point downwards.
+[[tool.importlinter.contracts]]
+name = "Feature layers"
+type = "layers"
+exhaustive = true
+containers = ["app.cameras", "app.live"]
+layers = [
+    "(handler) | (worker)",
+    "(dependencies)",
+    "(service)",
+    "(repository) | (client)",
+    "(domain)",
+    "(schema) | (model)",
+]
+
+[[tool.importlinter.contracts]]
+name = "Handlers only talk to services"
+type = "forbidden"
+source_modules = ["app.*.handler"]
+forbidden_modules = ["app.*.repository", "app.*.client", "app.*.model"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Domain rules do no I/O"
+type = "forbidden"
+source_modules = ["app.*.domain"]
+forbidden_modules = ["app.*.repository", "app.*.client", "app.*.service", "sqlalchemy", "redis", "httpx"]
+allow_indirect_imports = true

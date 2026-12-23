@@ -87,7 +87,7 @@ def source_mode_expression():
 
 def source_scope(mode):
     """Source provenance is independent from observation quality and date."""
-    from app.models.camera import Camera
+    from app.cameras.model import Camera
     from app.models.camera_road_segment import CameraRoadSegment
 
     active_segments = (
@@ -136,7 +136,7 @@ def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
     if filters.source_mode:
         stmt = stmt.where(source_scope(filters.source_mode))
     if latest:
-        from app.models.camera import Camera
+        from app.cameras.model import Camera
         from app.models.camera_road_segment import CameraRoadSegment
 
         stmt = stmt.where(

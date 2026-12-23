@@ -2,7 +2,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
-from app.services.data_freshness import FreshnessPolicy
+from app.live.domain import FreshnessPolicy
 from app.services.emission_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,

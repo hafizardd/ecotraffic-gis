@@ -1,7 +1,9 @@
 import os
 from collections.abc import AsyncGenerator
 from contextlib import contextmanager
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
@@ -130,3 +132,8 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
+
+
+# scope="function" returns the connection before the response body is sent, so a
+# video stream never holds one for as long as somebody is watching.
+DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]

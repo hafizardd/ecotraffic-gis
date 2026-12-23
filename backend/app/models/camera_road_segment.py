@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, UniqueConst
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.cameras.model import Camera
 from app.core.database import Base
 
 
@@ -25,7 +26,7 @@ class CameraRoadSegment(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     camera_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), ForeignKey(Camera.id, ondelete="CASCADE"), nullable=False
     )
     road_segment_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.camera import Camera
+from app.cameras.model import Camera
 from app.models.camera_road_segment import CameraRoadSegment
 from app.models.road_segment import RoadSegment
 

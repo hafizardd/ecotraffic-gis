@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.cctv import CAMERAS
+from app.cameras.domain import CAMERAS
 
 logger = logging.getLogger(__name__)
 GEOJSON_PATH = (

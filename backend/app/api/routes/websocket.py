@@ -16,12 +16,12 @@ from fastapi import (
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.cameras.model import Camera
 from app.core.config import settings
 from app.core.database import get_session_factory
-from app.models.camera import Camera
+from app.live.domain import FreshnessPolicy, add_freshness
 from app.models.emission import Emission
 from app.models.road_segment import RoadSegment
-from app.services.data_freshness import FreshnessPolicy, add_freshness
 from app.services.latest_emission_state import AsyncLatestEmissionStateStore
 from app.services.live_hub import live_hub
 from app.services.segment_latest_state import SegmentLatestStateStore

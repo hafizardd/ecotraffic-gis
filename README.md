@@ -62,7 +62,7 @@ Set the database/Redis URLs in `backend/.env` for the Compose network (`postgres
 docker compose up -d postgres redis backend
 docker compose exec postgres psql -U postgres -d ecotraffic -c "CREATE EXTENSION IF NOT EXISTS postgis;"
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.core.seed
+docker compose exec backend python -m app.seed
 ```
 
 3. Run the full live stack (tracker + segment worker + frontend):
@@ -85,7 +85,7 @@ $env:DATABASE_URL_SYNC="postgresql+psycopg2://postgres:password@localhost:5432/e
 $env:REDIS_URL="redis://localhost:6379/0"
 $env:EMBEDDED_TRACKER="true"
 uv run python -m alembic upgrade head
-uv run python -m app.core.seed
+uv run python -m app.seed
 uv run python -m uvicorn app.main:app --port 8000
 ```
 

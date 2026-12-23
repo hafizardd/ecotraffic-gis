@@ -1,15 +1,12 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
+from app.cameras.model import Camera
 from app.core.database import Base
-
-if TYPE_CHECKING:
-    from app.models.camera import Camera
 
 
 class Emission(Base):
@@ -27,7 +24,7 @@ class Emission(Base):
     )
     camera_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("cameras.id", ondelete="CASCADE"),
+        ForeignKey(Camera.id, ondelete="CASCADE"),
         nullable=False,
     )
     timestamp: Mapped[datetime] = mapped_column(
@@ -65,13 +62,6 @@ class Emission(Base):
         Float,
         nullable=False,
         comment="How long the detection cycle took in seconds",
-    )
-
-    # Relationship - back to parent camera
-    camera: Mapped["Camera"] = relationship(
-        "Camera",
-        back_populates="emissions",
-        lazy="noload",
     )
 
     def __repr__(self) -> str:

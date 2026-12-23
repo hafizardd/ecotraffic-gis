@@ -30,7 +30,7 @@ docker compose exec postgres psql -U postgres -d ecotraffic -c "CREATE EXTENSION
 
 ```bash
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.core.seed
+docker compose exec backend python -m app.seed
 ```
 
 5. For live data, start the live profile and let the tracker and segment worker run:
@@ -56,7 +56,7 @@ git pull origin <branch>
 docker compose up -d postgres redis backend
 docker compose exec backend alembic heads          # expect one head
 docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.core.seed
+docker compose exec backend python -m app.seed
 docker compose up --build
 ```
 

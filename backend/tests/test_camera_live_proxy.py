@@ -5,20 +5,22 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.api.routes import cameras
+from app.cameras import domain
+from app.cameras.repository import CameraRepository
+from app.cameras.service import CameraService
 
 
 def test_safe_live_filename_accepts_hls_segments():
-    assert cameras._safe_live_filename("chunklist.m3u8") == "chunklist.m3u8"
-    assert cameras._safe_live_filename("seg-123.ts") == "seg-123.ts"
-    assert cameras._safe_live_filename("https://up.example/x/seg.m4s?k=1") == "seg.m4s"
+    assert domain.safe_live_filename("chunklist.m3u8") == "chunklist.m3u8"
+    assert domain.safe_live_filename("seg-123.ts") == "seg-123.ts"
+    assert domain.safe_live_filename("https://up.example/x/seg.m4s?k=1") == "seg.m4s"
 
 
 def test_safe_live_filename_rejects_traversal_and_unknown_ext():
-    assert cameras._safe_live_filename("../etc/passwd") is None
-    assert cameras._safe_live_filename("a/b.ts") == "b.ts"  # basename only
-    assert cameras._safe_live_filename("evil.exe") is None
-    assert cameras._safe_live_filename("") is None
+    assert domain.safe_live_filename("../etc/passwd") is None
+    assert domain.safe_live_filename("a/b.ts") == "b.ts"  # basename only
+    assert domain.safe_live_filename("evil.exe") is None
+    assert domain.safe_live_filename("") is None
 
 
 def test_rewrite_playlist_points_segments_at_proxy():
@@ -28,7 +30,7 @@ def test_rewrite_playlist_points_segments_at_proxy():
         "chunklist.m3u8\n"
         '#EXT-X-KEY:METHOD=AES-128,URI="key.key"\n'
     )
-    body = cameras._rewrite_playlist(upstream, "atcs_balaikota_timur")
+    body = domain.rewrite_playlist(upstream, "atcs_balaikota_timur")
     assert "/api/cameras/atcs_balaikota_timur/live/chunklist.m3u8" in body
     assert 'URI="/api/cameras/atcs_balaikota_timur/live/key.key"' in body
     assert "chunklist.m3u8\n" not in body.replace(
@@ -37,7 +39,7 @@ def test_rewrite_playlist_points_segments_at_proxy():
 
 
 def test_rewrite_playlist_rewrites_media_segments():
-    body = cameras._rewrite_playlist(
+    body = domain.rewrite_playlist(
         "#EXTM3U\n#EXTINF:10,\nmedia_w1_123.ts\n",
         "atcs_balaikota_timur",
     )
@@ -45,9 +47,9 @@ def test_rewrite_playlist_rewrites_media_segments():
 
 
 def test_live_allowlist_matches_track_cams(monkeypatch):
-    monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
-    assert cameras._is_live_cam("atcs_balaikota_timur") is True
-    assert cameras._is_live_cam("atcs_mirota") is False
+    monkeypatch.setattr(domain.settings, "TRACK_CAMS", "atcs_balaikota_timur")
+    assert domain.is_live_cam("atcs_balaikota_timur") is True
+    assert domain.is_live_cam("atcs_mirota") is False
 
 
 class _Rows:
@@ -70,7 +72,7 @@ class _CameraDB:
 
 @pytest.mark.asyncio
 async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
-    monkeypatch.setattr(cameras.settings, "TRACK_CAMS", "atcs_balaikota_timur")
+    monkeypatch.setattr(domain.settings, "TRACK_CAMS", "atcs_balaikota_timur")
     moment = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
     camera = SimpleNamespace(
         id=uuid.uuid4(),
@@ -88,7 +90,7 @@ async def test_get_cameras_returns_only_the_tracked_camera(monkeypatch):
     )
     db = _CameraDB([(camera, {"coordinates": [110.37, -7.79]})])
 
-    collection = await cameras.get_cameras(db)
+    collection = await CameraService(CameraRepository(db), None, None).list_cameras()
 
     assert len(collection.features) == 1
     assert collection.features[0].properties.camera_id == "atcs_balaikota_timur"

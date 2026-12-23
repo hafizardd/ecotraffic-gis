@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from app.services.data_freshness import (
+from app.live.domain import (
     FreshnessPolicy,
     FreshnessStatus,
     classify_freshness,

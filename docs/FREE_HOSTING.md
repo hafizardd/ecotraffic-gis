@@ -26,7 +26,7 @@ This guide deploys **EcoTraffic GIS** for **$0/month** with no credit card requi
    ```bash
    cd backend
    DATABASE_URL="<async-url>" DATABASE_URL_SYNC="<sync-url>" alembic upgrade head
-   DATABASE_URL="<async-url>" DATABASE_URL_SYNC="<sync-url>" python -m app.core.seed
+   DATABASE_URL="<async-url>" DATABASE_URL_SYNC="<sync-url>" python -m app.seed
    ```
 
 ---

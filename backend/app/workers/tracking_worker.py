@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 
 import redis
 
+from app.cameras.repository import SyncCameraRepository
 from app.core.config import settings
 from app.core.database import get_sync_db
 from app.models.camera_road_segment import CameraRoadSegment
@@ -29,7 +30,6 @@ from app.models.road_segment import RoadSegment
 from app.models.segment_traffic_observation import SegmentTrafficObservationRecord
 from app.observability import metrics
 from app.observability.logging import configure_logging
-from app.services.camera_management import get_active_camera_source
 from app.services.emission_aggregation import (
     EmissionObservation,
     EmissionWindowAggregator,
@@ -80,7 +80,7 @@ def _load_segment_mappings_cached() -> list[CameraSegmentMapping]:
         return _segment_mappings_cache[1]
     from sqlalchemy import select
 
-    from app.models.camera import Camera
+    from app.cameras.model import Camera
 
     with get_sync_db() as db:
         rows = db.execute(
@@ -259,7 +259,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
     import cv2
 
     metrics.TRACK_LAST.labels(camera_id).set(0)
-    camera = get_active_camera_source(camera_id)
+    cameras = SyncCameraRepository()
+    camera = cameras.get_active_source(camera_id)
     if camera is None:
         logger.warning("tracking_camera_missing", extra={"camera_id": camera_id})
         return
@@ -322,7 +323,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 if stop.wait(delay):
                     break
                 # Referer can rotate in DB; refresh without restarting the thread.
-                fresh = get_active_camera_source(camera_id)
+                fresh = cameras.get_active_source(camera_id)
                 url = fresh.stream_url if fresh else camera.stream_url
                 ref = fresh.referer if fresh else camera.referer
                 cap = _open_capture(cv2, url, ref)
