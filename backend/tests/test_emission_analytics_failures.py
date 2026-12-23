@@ -7,7 +7,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from app.api.routes import analytics_emissions
+from app.analytics.handler import router
+from app.core.database import get_db
+from app.core.errors import add_app_error_handler
 from app.emissions import repository
 from app.emissions.service import reconciliation
 from app.emissions.service.reconciliation import ReconciliationService
@@ -15,7 +17,7 @@ from app.live.repository.memory import InMemoryLiveHub
 from app.live.repository.writer import InMemoryLiveWriter, RedisLiveWriter
 
 
-def test_database_outage_returns_503(monkeypatch):
+def test_database_outage_returns_503():
     class Unavailable:
         async def execute(self, statement):
             raise OperationalError("SELECT", {}, Exception("database unavailable"))
@@ -23,9 +25,10 @@ def test_database_outage_returns_503(monkeypatch):
     async def unavailable_db():
         yield Unavailable()
 
-    monkeypatch.setattr(analytics_emissions, "get_db", unavailable_db)
     app = FastAPI()
-    app.include_router(analytics_emissions.router)
+    add_app_error_handler(app)
+    app.dependency_overrides[get_db] = unavailable_db
+    app.include_router(router)
     response = TestClient(app).get("/api/analytics/emissions/trend")
     assert response.status_code == 503
     assert response.json()["detail"] == "Emission analytics database unavailable"

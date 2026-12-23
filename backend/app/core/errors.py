@@ -1,4 +1,7 @@
-"""Errors services raise; ``app.main`` turns them into HTTP responses."""
+"""Errors services raise, and the handler that turns them into HTTP responses."""
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 
 class AppError(Exception):
@@ -35,3 +38,9 @@ class UpstreamFailed(AppError):
 
 class Unavailable(AppError):
     status_code = 503
+
+
+def add_app_error_handler(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})

@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 import app.services.bangjo_guardrails as guardrails
 import app.services.bangjo_project_knowledge as project_knowledge
+from app.analytics.domain import VEHICLE_KEYS
 from app.api.routes import bangjo
 from app.api.routes.bangjo import BangJoLLMError, _validate_markdown
 from app.emissions.domain.tier2_factors import POLLUTANTS
@@ -17,7 +18,6 @@ from app.services.bangjo_context import (
     overview_payload,
     verify_context_result,
 )
-from app.services.emission_analytics import VEHICLE_KEYS
 
 
 def test_validate_markdown_accepts_natural_prose():

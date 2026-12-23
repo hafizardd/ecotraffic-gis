@@ -3,6 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.analytics.domain import (
+    AnalyticsFilter,
+    serialize_history,
+    vehicle_composition,
+)
 from app.emissions.domain.reconciliation import (
     pick_observations,
     reconciliation_start,
@@ -14,11 +19,6 @@ from app.emissions.domain.segment_observation import (
 )
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.live.repository.segment_state import SegmentLatestStateStore
-from app.services.emission_analytics import (
-    AnalyticsFilter,
-    serialize_history,
-    vehicle_composition,
-)
 from cv.track_emission import FlowCounter, FlowObservationWindow
 
 BASE = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)

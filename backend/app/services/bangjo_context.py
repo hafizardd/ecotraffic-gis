@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.analytics.domain import VEHICLE_KEYS
 from app.cameras.model import Camera
 from app.core.config import settings
 from app.emissions.domain.display_fact import OBSERVED, DisplayFact
@@ -24,7 +25,6 @@ from app.live.domain import FreshnessPolicy, classify_freshness
 from app.segments.model import RoadSegment
 from app.segments.repository import SegmentRepository
 from app.services.bangjo_retrieval import SEGMENT_ID
-from app.services.emission_analytics import VEHICLE_KEYS
 
 SERIES_WINDOW_HOURS = 24
 WIB = timezone(timedelta(hours=7))

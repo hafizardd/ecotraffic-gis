@@ -7,13 +7,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.analytics.handler import router as analytics_router
 from app.api.routes import (
-    analytics_emissions,
     bangjo,
 )
 from app.cameras.handler import router as cameras_router
 from app.core.config import settings
-from app.core.errors import AppError
+from app.core.errors import add_app_error_handler
 from app.core.redis import close_redis
 from app.emissions.handler import router as emissions_router
 from app.live.handler import manager
@@ -84,6 +84,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+add_app_error_handler(app)
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -97,15 +98,10 @@ app.add_middleware(
 app.include_router(telemetry_router)
 app.include_router(cameras_router)
 app.include_router(emissions_router)
-app.include_router(analytics_emissions.router)
+app.include_router(analytics_router)
 app.include_router(segments_router)
 app.include_router(bangjo.router)
 app.include_router(live_router)
-
-
-@app.exception_handler(AppError)
-async def app_error_handler(request: Request, exc: AppError):
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
 @app.exception_handler(Exception)
