@@ -57,7 +57,7 @@ export default function BangJoPanel({
       // Focusing the field on a phone would cover the panel with the keyboard.
       initialFocus={mobile ? "content" : () => inputRef.current}
       className={cn(
-        "rounded-none! bg-background pt-[env(safe-area-inset-top)] sm:max-w-none!",
+        "rounded-none! bg-background shadow-md pt-[env(safe-area-inset-top)] sm:max-w-none!",
         minimized ? "h-12! w-72! self-end border-t" : "w-full! md:w-100!",
       )}
     >
@@ -145,7 +145,7 @@ export default function BangJoPanel({
             )}
           </div>
           {started && (
-            <div className="px-4 pb-4">
+            <div className="border-t p-4">
               <BangJoQuestions
                 label={t("chat.quick")}
                 questionKeys={QUICK_QUESTION_KEYS}

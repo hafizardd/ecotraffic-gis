@@ -4,11 +4,14 @@ export const EMPTY_VALUE = "—";
 
 // Backend labels can still carry internal identifiers; the UI only shows human names.
 export function stripInternalIds(value: string): string {
-  return value
-    .replace(/\s*\([^)]*(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)[^)]*\)/gi, "")
-    .replace(/\b(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)\b/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  return (
+    value
+      .replace(/\s*\([^)]*(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)[^)]*\)/gi, "")
+      .replace(/\b(?:SEG-\d+|CAM-\d+|atcs_[a-z0-9_]+)\b/gi, "")
+      // Only gaps inside a line: newlines and indents are Markdown structure.
+      .replace(/(?<=\S)[ \t]{2,}/g, " ")
+      .trim()
+  );
 }
 
 export function localeFor(lang: Language): string {

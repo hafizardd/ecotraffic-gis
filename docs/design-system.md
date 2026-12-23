@@ -173,12 +173,12 @@ Rules:
 
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
 - **Sidebar (240px).** It never moves. The content panel slides over it with its right edge anchored, so the labels are wiped away rather than squeezed. Below 1024px it is a drawer.
-- **Pages** size themselves from their own width with container queries, because Bang Jo can take 400px of the window.
+- **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
 - **Live Monitor.** Feed, four live figures and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
 - **Emisi & Tren.** Latest reading with CO₂ leading, the trend with presets and series toggles, mass composition, CO₂ peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
 - **Riwayat.** Period, export and delete in the toolbar, then the table edge to edge.
-- **Bang Jo.** Docked beside the page from 1280px, over it below that, full screen on phones.
+- **Bang Jo.** A 400px panel that slides over the page, full screen on phones. Nothing behind it moves. Answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).
 
 Each figure appears once per view. A bar may repeat the numbers in the list under it, and nothing else may.
 

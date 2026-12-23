@@ -1,6 +1,7 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
+@import "./typeset.css";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @custom-variant dark (&:is([data-theme="dark"] *));
@@ -181,6 +182,12 @@
     user-select: none;
     -webkit-user-select: none;
   }
+}
+
+/* Bang Jo's answers: tighter than an article, at the panel's own size. */
+.typeset-chat {
+  --typeset-leading: 1.6;
+  --typeset-flow: 1em;
 }
 
 /* Reduced motion drops movement and loops but keeps colour and fades. */

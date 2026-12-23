@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 // Only http(s) links survive; javascript:/data: become inert.
 const SAFE_URL = /^https?:\/\//i;
@@ -35,13 +36,16 @@ export default function MarkdownText({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "leading-relaxed *:mb-2 *:last:mb-0 [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-caption [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_table]:block [&_table]:overflow-x-auto [&_table]:text-caption [&_td]:border-b [&_td]:py-1.5 [&_td]:pr-4 [&_th]:border-b [&_th]:py-1.5 [&_th]:pr-4 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5",
-        className,
-      )}
-    >
+    <div className={cn("typeset typeset-chat", className)}>
       <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          table: ({ node: _node, ...props }) => (
+            <div className="typeset-scroll">
+              <table {...props} />
+            </div>
+          ),
+        }}
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed
         skipHtml
