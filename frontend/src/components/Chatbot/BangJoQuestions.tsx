@@ -8,12 +8,10 @@ export default function BangJoQuestions({
   label,
   questionKeys,
   onSelect,
-  disabled = false,
 }: {
   label: string;
   questionKeys: readonly string[];
   onSelect: (text: string) => void;
-  disabled?: boolean;
 }) {
   const { t } = useLanguage();
   return (
@@ -26,7 +24,6 @@ export default function BangJoQuestions({
         <Button
           key={question}
           variant="outline"
-          disabled={disabled}
           className="h-auto max-w-full py-2 text-left font-sans text-caption font-normal tracking-normal whitespace-normal"
           onClick={() => onSelect(question)}
         >

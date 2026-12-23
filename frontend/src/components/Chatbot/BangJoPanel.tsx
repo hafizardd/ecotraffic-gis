@@ -110,10 +110,8 @@ export default function BangJoPanel({
         <>
           <div
             ref={logRef}
-            role="log"
             // With a mouse, dragging here selects text; on a phone it swipes.
             data-drawer-no-drag={mobile ? undefined : ""}
-            aria-label={t("chat.logAria")}
             className="flex flex-1 flex-col gap-6 overflow-y-auto wrap-anywhere overscroll-contain p-4"
           >
             {!started && (
@@ -131,29 +129,37 @@ export default function BangJoPanel({
                 />
               </div>
             )}
-            {messages.map((message) => (
-              <BangJoMessageBubble
-                key={message.id}
-                message={message}
-                onRetry={isTyping ? undefined : onSend}
-              />
-            ))}
-            {isTyping && (
-              <p role="status" className="animate-pulse text-muted-foreground">
-                {t("chat.typing")}
-              </p>
+            {started && (
+              <div
+                role="log"
+                aria-label={t("chat.logAria")}
+                className="flex flex-col gap-6"
+              >
+                {messages.map((message) => (
+                  <BangJoMessageBubble
+                    key={message.id}
+                    message={message}
+                    onRetry={isTyping ? undefined : onSend}
+                  />
+                ))}
+                {isTyping && (
+                  <p
+                    role="status"
+                    className="animate-pulse text-muted-foreground"
+                  >
+                    {t("chat.typing")}
+                  </p>
+                )}
+              </div>
             )}
-          </div>
-          {started && (
-            <div className="border-t p-4">
+            {started && !isTyping && (
               <BangJoQuestions
                 label={t("chat.quick")}
                 questionKeys={QUICK_QUESTION_KEYS}
                 onSelect={onSend}
-                disabled={isTyping}
               />
-            </div>
-          )}
+            )}
+          </div>
           <BangJoComposer
             inputRef={inputRef}
             disabled={isTyping}
