@@ -8,7 +8,7 @@ rejected. Any internal error also fails open.
 
 import re
 
-from app.services.bangjo_project_knowledge import is_meta_query
+from app.bangjo.domain.project_knowledge import is_meta_query
 
 MAX_QUERY_CHARS = 500
 MAX_HISTORY_TURNS = 10

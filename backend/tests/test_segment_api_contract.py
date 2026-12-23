@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.analytics.handler import router as analytics_router
-from app.api.routes import bangjo
+from app.bangjo.handler import router as bangjo_router
 from app.emissions.schema import SegmentEmissionMapItem
 from app.segments.service import _iso
 
@@ -43,7 +43,7 @@ def test_geojson_temporal_fields_serialize_as_iso_strings_or_null():
 def test_removed_multi_camera_routes_return_404():
     app = FastAPI()
     app.include_router(analytics_router)
-    app.include_router(bangjo.router)
+    app.include_router(bangjo_router)
     client = TestClient(app)
 
     for path in (

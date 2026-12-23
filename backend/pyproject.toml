@@ -71,8 +71,6 @@ extend-ignore = ["BLE001", "S110"]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [tool.ruff.lint.per-file-ignores]
-# The nested helpers are only called within their own loop iteration.
-"app/api/routes/bangjo.py" = ["B023"]
 "tests/*" = ["RUF012"]
 
 [tool.ty.src]
@@ -92,7 +90,7 @@ include_external_packages = true
 name = "Feature layers"
 type = "layers"
 exhaustive = true
-containers = ["app.analytics", "app.cameras", "app.emissions", "app.live", "app.segments"]
+containers = ["app.analytics", "app.bangjo", "app.cameras", "app.emissions", "app.live", "app.segments"]
 layers = [
     "(handler) | (worker)",
     "(dependencies)",

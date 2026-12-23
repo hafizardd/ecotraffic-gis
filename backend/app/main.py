@@ -8,9 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.analytics.handler import router as analytics_router
-from app.api.routes import (
-    bangjo,
-)
+from app.bangjo.handler import router as bangjo_router
 from app.cameras.handler import router as cameras_router
 from app.core.config import settings
 from app.core.errors import add_app_error_handler
@@ -100,7 +98,7 @@ app.include_router(cameras_router)
 app.include_router(emissions_router)
 app.include_router(analytics_router)
 app.include_router(segments_router)
-app.include_router(bangjo.router)
+app.include_router(bangjo_router)
 app.include_router(live_router)
 
 
