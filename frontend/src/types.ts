@@ -338,6 +338,17 @@ export interface EmissionHistoryResponse extends AnalyticsResponse<EmissionHisto
   order: "asc" | "desc";
   units: { emissions: string; volume_per_hour: string; vkt_km_h: string };
 }
+export interface EmissionHistoryCursorResponse {
+  from: string | null;
+  to: string | null;
+  data: EmissionHistoryRecord[];
+  next_cursor: string | null;
+  has_more: boolean;
+  page_size: number;
+  sort: string;
+  order: "asc" | "desc";
+  units: { emissions: string; volume_per_hour: string; vkt_km_h: string };
+}
 export interface EmissionHistoryDeleteResponse {
   deleted?: number;
   matched?: number;

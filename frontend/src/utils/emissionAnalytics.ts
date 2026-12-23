@@ -230,29 +230,3 @@ export function needsLogScale(values: (number | null | undefined)[]): boolean {
   }
   return Math.max(...positive) / Math.min(...positive) > 30;
 }
-
-export type HistoryPeriod = "today" | "7d" | "30d" | "custom";
-
-export function historyWindow(
-  period: Exclude<HistoryPeriod, "custom">,
-  nowMs: number,
-): { from: string; to: string } {
-  if (period === "today") {
-    const WIB_OFFSET_MS = 7 * 3600000;
-    const wib = new Date(nowMs + WIB_OFFSET_MS);
-    const startWib = Date.UTC(
-      wib.getUTCFullYear(),
-      wib.getUTCMonth(),
-      wib.getUTCDate(),
-    );
-    return {
-      from: new Date(startWib - WIB_OFFSET_MS).toISOString(),
-      to: new Date(nowMs).toISOString(),
-    };
-  }
-  const days = period === "7d" ? 7 : 30;
-  return {
-    from: new Date(nowMs - days * 86400000).toISOString(),
-    to: new Date(nowMs).toISOString(),
-  };
-}

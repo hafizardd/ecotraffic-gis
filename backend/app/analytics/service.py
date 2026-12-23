@@ -12,14 +12,17 @@ from app.analytics.domain import (
     HISTORY_SORTS,
     VEHICLE_KEYS,
     AnalyticsFilter,
+    decode_history_cursor,
+    encode_history_cursor,
     envelope,
     export_row,
+    metadata_envelope,
     serialize_history,
     vehicle_composition,
 )
 from app.core.config import settings
 from app.core.errors import InvalidInput, TooLarge
-from app.emissions.domain.fact_serializer import UNITS, serialize_fact
+from app.emissions.domain.fact_serializer import UNITS, serialize_fact, utc
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.live.repository import reader as live_store
 from app.live.repository.reader import LiveStore
@@ -171,6 +174,63 @@ async def vehicles(
         "series": series,
         "sample_count": totals["sample_count"] or 0,
         "estimated_sample_count": totals["estimated_sample_count"] or 0,
+    }
+
+
+async def history_cursor(
+    db: AsyncSession,
+    *,
+    start: datetime | None,
+    end: datetime | None,
+    quality_status: str | None,
+    source_mode: str,
+    cursor: str | None,
+    page_size: int,
+    sort: str,
+    order: str,
+) -> dict:
+    if sort != "period_start":
+        raise InvalidInput("Cursor pagination only supports sort=period_start")
+    try:
+        start_utc = utc(start) if start is not None else None
+        end_utc = utc(end) if end is not None else None
+        if start_utc is not None and end_utc is not None and start_utc >= end_utc:
+            raise ValueError("from must be earlier than to")
+        cursor_utc = decode_history_cursor(cursor) if cursor is not None else None
+    except ValueError as exc:
+        raise InvalidInput(str(exc)) from exc
+
+    now = datetime.now(UTC)
+    rows, has_more = await repository.history_cursor(
+        db,
+        source_mode=source_mode,
+        quality_status=quality_status,
+        segment_id=SEGMENT_ID,
+        start=start_utc,
+        end=end_utc,
+        cursor=cursor_utc,
+        order=order,
+        page_size=page_size,
+    )
+    return {
+        **metadata_envelope(
+            start=start_utc,
+            end=end_utc,
+            segment_id=SEGMENT_ID,
+            quality_status=quality_status,
+            source_mode=source_mode,
+        ),
+        "page_size": page_size,
+        "sort": sort,
+        "order": order,
+        "next_cursor": encode_history_cursor(rows[-1]["period_start"])
+        if has_more
+        else None,
+        "has_more": has_more,
+        "data": [
+            serialize_history(row, now, settings.fact_stale_after_seconds)
+            for row in rows
+        ],
     }
 
 

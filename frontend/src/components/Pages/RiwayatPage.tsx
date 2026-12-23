@@ -1,101 +1,121 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { cn } from "cn";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import EmissionBulkDelete from "@/components/Analytics/EmissionBulkDelete";
 import EmissionExport from "@/components/Analytics/EmissionExport";
-import HistoryPagination from "@/components/Analytics/HistoryPagination";
-import RangePicker, {
-  type DateRange,
-} from "@/components/Analytics/RangePicker";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/components/ui/segmented-control";
+import { Spinner } from "@/components/ui/spinner";
 import StateNotice from "@/components/ui/state-notice";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatLocalizedNumber } from "@/i18n/format";
 import { fetchEmissionHistory } from "@/services/api";
 import type { AnalyticsQuery } from "@/types";
-import { historyWindow, type HistoryPeriod } from "@/utils/emissionAnalytics";
 import HistoryTable from "./HistoryTable";
 
-const PERIODS = ["today", "7d", "30d"] as const;
+const HISTORY_PAGE_SIZE = 25;
+const SKELETON_ROWS = 8;
+const ALL_HISTORY_QUERY: AnalyticsQuery = { newest: true };
 
 export default function RiwayatPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const queryClient = useQueryClient();
-  const [period, setPeriod] = useState<HistoryPeriod>("7d");
-  const [anchor, setAnchor] = useState(() => Date.now());
-  const [customRange, setCustomRange] = useState<DateRange | null>(null);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(8);
   const [order, setOrder] = useState<"asc" | "desc">("desc");
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const applied = useMemo(() => {
-    if (period === "custom" && customRange) {
-      return customRange;
-    }
-    return historyWindow(period === "custom" ? "7d" : period, anchor);
-  }, [period, customRange, anchor]);
-
-  const query: AnalyticsQuery = useMemo(
-    () => ({
-      source_mode: "CSV_AND_LIVE",
-      from: applied.from,
-      to: applied.to,
-    }),
-    [applied.from, applied.to],
-  );
-
-  const { data, isFetching, isPlaceholderData, isPending, isError, refetch } =
-    useQuery({
-      queryKey: ["emission-history", query, page, pageSize, order],
-      queryFn: ({ signal }) =>
-        fetchEmissionHistory(query, {
-          page,
-          pageSize,
-          sort: "period_start",
+  const {
+    data,
+    isPending,
+    isFetching,
+    isFetchingNextPage,
+    isError,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: ["emission-history", order],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      fetchEmissionHistory(
+        {},
+        {
+          cursor: pageParam,
+          pageSize: HISTORY_PAGE_SIZE,
           order,
           signal,
-        }),
-      placeholderData: keepPreviousData,
-    });
+        },
+      ),
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more ? lastPage.next_cursor : undefined,
+  });
 
-  const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  // The previous page stays on screen while the next loads; its total may differ.
-  const currentPage = isPlaceholderData ? page : Math.min(page, totalPages);
-  const canEdit = Boolean(data?.total) && !isFetching && !isError;
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (
+      !sentinel ||
+      !hasNextPage ||
+      isFetchingNextPage ||
+      isFetchNextPageError
+    ) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void fetchNextPage();
+        }
+      },
+      {
+        root: sentinel.closest("main"),
+        rootMargin: "200px 0px",
+      },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
-  function choosePeriod(next: Exclude<HistoryPeriod, "custom">) {
-    setPeriod(next);
-    setAnchor(Date.now());
-    setPage(1);
-  }
-  function applyCustom(range: DateRange) {
-    setCustomRange(range);
-    setPeriod("custom");
-    setPage(1);
-  }
+  const rows = data?.pages.flatMap((page) => page.data) ?? [];
+  const canEdit = rows.length > 0 && !isPending && !isError;
+
   function toggleOrder() {
     setOrder((value) => (value === "asc" ? "desc" : "asc"));
-    setPage(1);
   }
   function handleDeleted() {
-    setPage(1);
-    void queryClient.invalidateQueries({ queryKey: ["emission-history"] });
+    void queryClient.resetQueries({ queryKey: ["emission-history"] });
   }
 
-  const rows = data?.data ?? [];
-  // An empty previous period says nothing about the one being loaded.
-  const pending = isPending || (isPlaceholderData && !rows.length);
+  let footerStatus: ReactNode;
+  if (isFetchingNextPage) {
+    footerStatus = (
+      <span role="status" className="inline-flex items-center gap-2">
+        <Spinner aria-hidden="true" />
+        {t("history.loadingMore")}
+      </span>
+    );
+  } else if (isFetchNextPageError) {
+    footerStatus = (
+      <div role="alert" className="flex items-center gap-3">
+        <span className="text-destructive">{t("history.loadMoreError")}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void fetchNextPage()}
+        >
+          {t("action.retry")}
+        </Button>
+      </div>
+    );
+  } else if (hasNextPage) {
+    footerStatus = (
+      <Button variant="outline" size="sm" onClick={() => void fetchNextPage()}>
+        {t("history.loadMore")}
+      </Button>
+    );
+  } else {
+    footerStatus = <span>{t("history.allLoaded")}</span>;
+  }
 
   let body: ReactNode;
   if (isError && !data) {
@@ -113,53 +133,36 @@ export default function RiwayatPage() {
         }
       />
     );
-  } else if (!pending && !rows.length) {
+  } else if (!isPending && !rows.length) {
     body = (
       <StateNotice
         bordered
         title={t("history.emptyTitle")}
         description={t("history.emptyMeta")}
         className="min-h-80"
-        action={
-          period !== "30d" && (
-            <Button variant="outline" onClick={() => choosePeriod("30d")}>
-              {t("history.expand30")}
-            </Button>
-          )
-        }
       />
     );
   } else {
     body = (
-      <section
-        aria-label={t("history.tableAria")}
-        aria-busy={isFetching}
-        className={cn(
-          "transition-opacity duration-150",
-          isPlaceholderData && !pending && "opacity-60",
-        )}
-      >
+      <section aria-label={t("history.tableAria")} aria-busy={isFetching}>
         <HistoryTable
           rows={rows}
-          pending={pending}
-          pageSize={pageSize}
+          pending={isPending}
+          pageSize={SKELETON_ROWS}
           order={order}
           onToggleOrder={toggleOrder}
         />
-        {data ? (
-          <HistoryPagination
-            displayedCount={rows.length}
-            total={total}
-            pageSize={pageSize}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
+        {rows.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b px-4 py-3 text-caption text-muted-foreground tabular-nums md:px-6">
+            <span>
+              {t("history.loadedCount", {
+                count: formatLocalizedNumber(rows.length, lang, 0),
+              })}
+            </span>
+            <div className="flex items-center gap-3">{footerStatus}</div>
+          </div>
         ) : null}
+        <div ref={sentinelRef} aria-hidden="true" className="h-px" />
       </section>
     );
   }
@@ -167,32 +170,12 @@ export default function RiwayatPage() {
   return (
     <>
       <PageHeader title={t("nav.riwayat")}>
-        <SegmentedControl
-          aria-label={t("history.period")}
-          value={period === "custom" ? null : period}
-          onValueChange={(value) => {
-            if (value) {
-              choosePeriod(value);
-            }
-          }}
-        >
-          {PERIODS.map((value) => (
-            <SegmentedControlItem key={value} value={value}>
-              {t(`history.${value}`)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-        <RangePicker
-          value={period === "custom" ? customRange : null}
-          onApply={applyCustom}
-        />
         <div className="flex gap-2 @3xl:ml-auto">
-          <EmissionExport query={query} disabled={!canEdit} />
+          <EmissionExport query={ALL_HISTORY_QUERY} disabled={!canEdit} />
           <EmissionBulkDelete
-            query={query}
-            page={currentPage}
-            pageSize={pageSize}
-            totalPages={totalPages}
+            query={ALL_HISTORY_QUERY}
+            page={1}
+            pageSize={HISTORY_PAGE_SIZE}
             sort="period_start"
             order={order}
             onDeleted={handleDeleted}

@@ -8,8 +8,8 @@ import {
   type SegmentFeatureCollection,
   type AnalyticsQuery,
   type AnalyticsResponse,
+  type EmissionHistoryCursorResponse,
   type EmissionHistoryDeleteResponse,
-  type EmissionHistoryResponse,
   type EmissionTrendPoint,
   type LatestSegmentEmissionsResponse,
   type PollutantComposition,
@@ -213,29 +213,30 @@ export const fetchLatestSegmentEmissions = (
   signal?: AbortSignal,
 ) => analyticsFetch<LatestSegmentEmissionsResponse>("latest", query, signal);
 export interface EmissionHistoryOptions {
-  page?: number;
+  cursor?: string | null;
   pageSize?: number;
-  sort?: string;
   order?: "asc" | "desc";
   signal?: AbortSignal;
 }
 export const fetchEmissionHistory = (
-  query: AnalyticsQuery,
+  query: Partial<AnalyticsQuery> = {},
   options: EmissionHistoryOptions = {},
 ) => {
-  const {
-    page = 1,
-    pageSize = 25,
-    sort = "period_start",
-    order = "desc",
-    signal,
-  } = options;
-  return analyticsFetch<EmissionHistoryResponse>("history", query, signal, {
-    page: String(page),
+  const { cursor, pageSize = 25, order = "desc", signal } = options;
+  const extra: Record<string, string> = {
     page_size: String(pageSize),
-    sort,
+    sort: "period_start",
     order,
-  });
+  };
+  if (cursor) {
+    extra.cursor = cursor;
+  }
+  return analyticsFetch<EmissionHistoryCursorResponse>(
+    "history",
+    query,
+    signal,
+    extra,
+  );
 };
 
 export interface DeleteEmissionHistoryOptions {
