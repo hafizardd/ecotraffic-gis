@@ -99,6 +99,9 @@ def test_json_log_preserves_extras_redacts_credentials():
             "msg": "request_failed",
             "levelname": "ERROR",
             "camera_id": "camera-1",
+            "input_tokens": 120,
+            "max_tokens": 2048,
+            "access_token": "bearer-secret",
             "nested": {"token": "secret"},
         }
     )
@@ -109,6 +112,9 @@ def test_json_log_preserves_extras_redacts_credentials():
         request_id.reset(token)
     assert data["request_id"] == "abc"
     assert data["camera_id"] == "camera-1"
+    assert data["input_tokens"] == 120
+    assert data["max_tokens"] == 2048
+    assert data["access_token"] == "[REDACTED]"
     assert data["nested"]["token"] == "[REDACTED]"
 
 

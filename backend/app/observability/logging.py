@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import traceback
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -11,7 +12,6 @@ _STANDARD = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 _SENSITIVE = (
     "password",
     "secret",
-    "token",
     "authorization",
     "cookie",
     "body",
@@ -19,12 +19,20 @@ _SENSITIVE = (
     "query",
     "url",
 )
+_CREDENTIAL_TOKEN_KEY = re.compile(r"(?:^|_)token(?:$|_)")
+
+
+def _is_sensitive_key(key: object) -> bool:
+    lower = str(key).lower()
+    return any(s in lower for s in _SENSITIVE) or bool(
+        _CREDENTIAL_TOKEN_KEY.search(lower)
+    )
 
 
 def safe(value):
     if isinstance(value, dict):
         return {
-            k: "[REDACTED]" if any(s in str(k).lower() for s in _SENSITIVE) else safe(v)
+            k: "[REDACTED]" if _is_sensitive_key(k) else safe(v)
             for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
@@ -34,7 +42,7 @@ def safe(value):
 
 def _redact_processor(_logger, _method_name, event_dict):
     return {
-        k: "[REDACTED]" if any(s in str(k).lower() for s in _SENSITIVE) else safe(v)
+        k: "[REDACTED]" if _is_sensitive_key(k) else safe(v)
         for k, v in event_dict.items()
     }
 

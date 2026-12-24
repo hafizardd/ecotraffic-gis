@@ -68,8 +68,7 @@ Jangan menaruh secret di variabel `PUBLIC_*`/`NEXT_PUBLIC_*`.
 
 `tools/production-compose` adalah wrapper permanen; tidak perlu mendefinisikan fungsi
 shell setiap login. Script memakai lokasi repository sendiri sehingga dapat dipanggil
-melalui path absolut dari direktori lain. Wrapper lama `tools/vm-compose` memakai
-`compose.vm.yaml`; gunakan wrapper production ini untuk stack observability.
+melalui path absolut dari direktori lain.
 
 `up --build` merekreasi service aplikasi yang berubah; jalankan saat jendela
 rollout yang sesuai. Migrasi/seed database tetap mengikuti prosedur deployment

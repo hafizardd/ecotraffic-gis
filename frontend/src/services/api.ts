@@ -1,6 +1,5 @@
 import { deriveWsUrl, normalizeBaseUrl } from "@/utils/apiConfig";
 import {
-  type BangJoChatFocus,
   type BangJoReply,
   type CameraEmissionsResponse,
   type CameraFeatureCollection,
@@ -124,7 +123,6 @@ export async function fetchCameraEmissions(
 
 export async function fetchBangJoReply(
   message: string,
-  focus: BangJoChatFocus,
   history: { role: string; content: string }[],
   language?: "id" | "en",
   signal?: AbortSignal,
@@ -135,7 +133,6 @@ export async function fetchBangJoReply(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message,
-      ...focus,
       history,
       language: language ?? "id",
     }),

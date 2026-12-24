@@ -73,7 +73,6 @@ export default function useBangJoChat() {
       try {
         return await fetchBangJoReply(
           content,
-          { road_segment_id: null },
           history,
           lang,
           controller.signal,

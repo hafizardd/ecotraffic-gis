@@ -12,7 +12,6 @@ for env_file in backend/.env frontend/.env observability/.env; do
 done
 
 # Keep the existing project directory/name so deployments reuse their volumes.
-# This overlay replaces compose.vm.yaml; do not combine both frontend commands.
 exec sudo docker compose \
   --env-file "$repo_dir/backend/.env" \
   --env-file "$repo_dir/observability/.env" \
