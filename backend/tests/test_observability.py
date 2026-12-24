@@ -200,8 +200,10 @@ async def test_mjpeg_error_and_cleanup(monkeypatch):
                 raise RuntimeError("unavailable")
             return [b"jpeg", b"1000.25"]
 
+    real_sleep = asyncio.sleep
+
     async def no_sleep(_):
-        pass
+        await real_sleep(0)
 
     monkeypatch.setattr(service.asyncio, "sleep", no_sleep)
     before = value("eco_video_errors_total", {"kind": "mjpeg", "reason": "redis"})

@@ -1,18 +1,30 @@
 """Run YOLO on the monitored part of a frame, prepared like its training images."""
 
 import logging
-import os
+import threading
 from collections.abc import Callable
 from typing import Any
 
 import cv2
 import numpy as np
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
 # Takes a prepared BGR image, a confidence and an IoU threshold; returns one
 # (x1, y1, x2, y2, confidence, class) row per detection, in that image's pixels.
 Network = Callable[[np.ndarray, float, float], np.ndarray]
+
+_thread_local = threading.local()
+
+
+def _clahe():
+    instance = getattr(_thread_local, "clahe", None)
+    if instance is None:
+        instance = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        _thread_local.clahe = instance
+    return instance
 
 
 def prepare(
@@ -26,10 +38,8 @@ def prepare(
     x1, y1, x2, y2 = crop
     image = cv2.resize(frame[y1:y2, x1:x2], (size, size), interpolation=cv2.INTER_AREA)
     lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
-    lightness = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(lab[..., 0])
-    return cv2.cvtColor(
-        np.dstack((lightness, lab[..., 1], lab[..., 2])), cv2.COLOR_LAB2BGR
-    )
+    lab[..., 0] = _clahe().apply(lab[..., 0])
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
 def to_frame(
@@ -93,14 +103,15 @@ def _openvino_network(model: Any, size: int) -> Network:
         "CPU",
         {
             "PERFORMANCE_HINT": "LATENCY",
-            "INFERENCE_NUM_THREADS": int(os.getenv("TORCH_NUM_THREADS", "2")),
+            "INFERENCE_NUM_THREADS": int(settings.TORCH_NUM_THREADS),
         },
     )
     request = compiled.create_infer_request()
+    input_buffer = np.empty((1, 3, size, size), dtype=np.float32)
 
     def run(image: np.ndarray, conf: float, iou: float) -> np.ndarray:
-        pixels = np.ascontiguousarray(image[..., ::-1].transpose(2, 0, 1)[None])
-        request.infer([pixels.astype(np.float32) / 255])
+        np.divide(image[..., ::-1].transpose(2, 0, 1), 255.0, out=input_buffer[0])
+        request.infer([input_buffer])
         prediction = torch.from_numpy(request.get_output_tensor(0).data.copy())
         # Class-agnostic: one vehicle seen as both car and truck is still one vehicle.
         return non_max_suppression(prediction, conf, iou, agnostic=True)[0].numpy()

@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import subprocess
 from collections.abc import AsyncIterator
 from functools import cache
 
@@ -24,6 +23,12 @@ def get_http_client() -> httpx.AsyncClient:
         follow_redirects=True,
         headers={"User-Agent": "EcoTrafficGIS/1.0"},
     )
+
+
+async def close_http_client() -> None:
+    if get_http_client.cache_info().currsize:
+        await get_http_client().aclose()
+    get_http_client.cache_clear()
 
 
 class CctvError(RuntimeError):
@@ -100,21 +105,31 @@ async def capture_jpeg(stream_url: str, referer: str | None) -> bytes | None:
             "-",
         ]
     )
+    proc: asyncio.subprocess.Process | None = None
     try:
-        completed = await asyncio.to_thread(
-            subprocess.run,
-            command,
-            capture_output=True,
-            timeout=timeout,
-            check=False,
+        proc = await asyncio.create_subprocess_exec(
+            *command,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.CancelledError:
+        if proc is not None and proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        raise
+    except TimeoutError:
+        if proc is not None and proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        return None
     except Exception:
         return None
-    if completed.returncode != 0 or not completed.stdout:
+    if proc.returncode != 0 or not stdout:
         return None
-    if len(completed.stdout) > int(settings.INFERENCE_FRAME_MAX_BYTES):
+    if len(stdout) > int(settings.INFERENCE_FRAME_MAX_BYTES):
         return None
-    return bytes(completed.stdout)  # ty: ignore[invalid-argument-type]
+    return stdout
 
 
 def _headers(referer: str | None) -> dict[str, str]:

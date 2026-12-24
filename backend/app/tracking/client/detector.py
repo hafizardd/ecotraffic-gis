@@ -191,13 +191,32 @@ def parse_tracks(detector: Detector, frame: np.ndarray, result: Any) -> list[dic
     return [track for track in tracks if track is not None]
 
 
-def annotate(detector: Detector, frame: np.ndarray, result: Any) -> np.ndarray:
+def annotate(
+    detector: Detector,
+    frame: np.ndarray,
+    result: Any,
+    *,
+    roi_poly: np.ndarray | None = None,
+    use_cached_roi: bool = False,
+) -> np.ndarray:
     """Filled ROI + dimmed outside boxes, IDs on labels."""
-    roi_poly = _roi_polygon(detector.camera_id, frame)
+    if not use_cached_roi:
+        roi_poly = _roi_polygon(detector.camera_id, frame)
     annotated_frame = frame.copy()
     if roi_poly is not None:
         _draw_roi(annotated_frame, roi_poly)
-    for detection in _detections(detector, result, roi_poly):
+    detections = list(_detections(detector, result, roi_poly))
+    dimmed = [d for d in detections if d.coords is not None and not d.inside]
+    if dimmed:
+        # Draw all dimmed boxes onto one shared overlay instead of copying the
+        # full-resolution frame once per out-of-ROI vehicle.
+        overlay = annotated_frame.copy()
+        for detection in dimmed:
+            assert detection.coords is not None
+            x1, y1, x2, y2 = detection.coords
+            cv2.rectangle(overlay, (x1, y1), (x2, y2), (128, 128, 128), 2)
+        cv2.addWeighted(overlay, 0.35, annotated_frame, 0.65, 0, annotated_frame)
+    for detection in detections:
         if detection.coords is not None:
             _draw_box(
                 annotated_frame,
@@ -206,6 +225,8 @@ def annotate(detector: Detector, frame: np.ndarray, result: Any) -> np.ndarray:
                 detection.confidence,
                 dimmed=not detection.inside,
                 track_id=_box_track_id(detection.box),
+                coords=detection.coords,
+                blend_dimmed=False,
             )
     return annotated_frame
 
@@ -342,19 +363,21 @@ def _draw_box(
     *,
     dimmed: bool = False,
     track_id: int | None = None,
+    coords: tuple[int, int, int, int] | None = None,
+    blend_dimmed: bool = True,
 ) -> None:
     """Draw a bounding box + label onto the frame in-place."""
-    x1, y1, x2, y2 = map(int, box.xyxy[0])
+    x1, y1, x2, y2 = coords if coords is not None else map(int, box.xyxy[0])
     color = BOX_COLORS.get(label, (255, 255, 255)) if not dimmed else (128, 128, 128)
     text = f"{label} {conf:.2f}"
     if track_id is not None:
         text = f"#{track_id} {text}"
 
-    if dimmed:
+    if dimmed and blend_dimmed:
         overlay = frame.copy()
         cv2.rectangle(overlay, (x1, y1), (x2, y2), color, 2)
         cv2.addWeighted(overlay, 0.35, frame, 0.65, 0, frame)
-    else:
+    elif not dimmed:
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
     cv2.putText(
         frame,

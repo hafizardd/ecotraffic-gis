@@ -23,6 +23,7 @@ from app.cameras.schema import (
     GeoJSONPoint,
 )
 from app.core.config import settings
+from app.core.database import get_session_factory
 from app.core.errors import Forbidden, NotFound, Unavailable
 from app.live.domain import FreshnessPolicy, classify_freshness
 from app.live.repository import reader as live_store
@@ -31,6 +32,113 @@ from app.observability import metrics
 from app.tracking.domain.rois import resolve, to_normalized
 
 logger = logging.getLogger(__name__)
+
+_snapshot_locks: dict[str, asyncio.Lock] = {}
+
+
+def _snapshot_lock(camera_id: str) -> asyncio.Lock:
+    lock = _snapshot_locks.get(camera_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _snapshot_locks[camera_id] = lock
+    return lock
+
+
+class _FrameBroadcaster:
+    """Single poller per camera so N MJPEG viewers share one Redis poll and header."""
+
+    def __init__(self, live: LiveStore, camera_id: str) -> None:
+        self._live = live
+        self._camera_id = camera_id
+        self._event = asyncio.Event()
+        self._latest_part: bytes | None = None
+        self._latest_published: bytes | None = None
+        self._seq = 0
+        self._viewers = 0
+        self._task: asyncio.Task[None] | None = None
+
+    async def stream(self) -> AsyncIterator[bytes]:
+        started = time.monotonic()
+        first = True
+        seen_seq = -1
+        self._viewers += 1
+        self._ensure_task()
+        metrics.STREAMS.labels("mjpeg").inc()
+        try:
+            while True:
+                if self._seq == seen_seq or self._latest_part is None:
+                    event = self._event
+                    await event.wait()
+                    continue
+                seen_seq = self._seq
+                part = self._latest_part
+                if first:
+                    metrics.VIDEO_FIRST.observe(time.monotonic() - started)
+                    first = False
+                yield part
+        finally:
+            metrics.STREAMS.labels("mjpeg").dec()
+            self._viewers -= 1
+            if self._viewers == 0:
+                _broadcasters.pop((id(self._live), self._camera_id), None)
+                if self._task is not None:
+                    task = self._task
+                    self._task = None
+                    task.cancel()
+
+    def _ensure_task(self) -> None:
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._poll())
+
+    async def _poll(self) -> None:
+        interval = 1.0 / float(settings.STREAM_FPS)
+        last_warning = float("-inf")
+        try:
+            while self._viewers > 0:
+                try:
+                    payload, published_at = await live_store.get_snapshot(
+                        self._live, self._camera_id
+                    )
+                except Exception:
+                    metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
+                    if time.monotonic() - last_warning >= 30:
+                        logger.warning(
+                            "video_redis_unavailable",
+                            extra={"camera_id": self._camera_id},
+                            exc_info=True,
+                        )
+                        last_warning = time.monotonic()
+                    await asyncio.sleep(interval)
+                    continue
+                if payload is None:
+                    metrics.VIDEO_MISSING.inc()
+                elif (
+                    published_at is not None and published_at != self._latest_published
+                ):
+                    self._latest_published = published_at
+                    part = mjpeg_part(payload, published_at, time.time())
+                    metrics.VIDEO_FRAMES.inc()
+                    metrics.VIDEO_BYTES.labels("mjpeg").inc(len(payload))
+                    self._latest_part = part
+                    self._seq += 1
+                    previous = self._event
+                    self._event = asyncio.Event()
+                    previous.set()
+                await asyncio.sleep(interval)
+        except asyncio.CancelledError:
+            pass
+
+
+_broadcasters: dict[tuple[int, str], _FrameBroadcaster] = {}
+
+
+def _broadcaster(live: LiveStore, camera_id: str) -> _FrameBroadcaster:
+    key = (id(live), camera_id)
+    hub = _broadcasters.get(key)
+    if hub is None:
+        hub = _FrameBroadcaster(live, camera_id)
+        _broadcasters[key] = hub
+    return hub
 
 
 async def list_cameras(db: AsyncSession) -> CameraFeatureCollection:
@@ -55,11 +163,17 @@ async def get_camera(db: AsyncSession, camera_id: str) -> CameraProperties:
 
 
 async def live_playlist(
-    db: AsyncSession, http: httpx.AsyncClient, camera_id: str
+    db: AsyncSession | None, http: httpx.AsyncClient, camera_id: str
 ) -> str:
-    camera = await _live_source(db, camera_id)
+    if db is not None:
+        camera = await _live_source(db, camera_id)
+        stream_url, referer = camera.stream_url, camera.referer
+    else:
+        async with get_session_factory()() as session:
+            camera = await _live_source(session, camera_id)
+            stream_url, referer = camera.stream_url, camera.referer
     try:
-        playlist = await client.fetch_playlist(http, camera.stream_url, camera.referer)
+        playlist = await client.fetch_playlist(http, stream_url, referer)
     except CctvError as exc:
         raise Unavailable(f"Upstream stream unavailable for '{camera_id}'.") from exc
     if not playlist:
@@ -69,11 +183,15 @@ async def live_playlist(
 
 
 async def live_child_playlist(
-    db: AsyncSession, http: httpx.AsyncClient, camera_id: str, filename: str
+    db: AsyncSession | None, http: httpx.AsyncClient, camera_id: str, filename: str
 ) -> str:
     # The master playlist is rewritten, but its child media playlist also
     # contains relative segment names and must be rewritten here.
-    url, referer = await _live_file(db, camera_id, filename)
+    if db is not None:
+        url, referer = await _live_file(db, camera_id, filename)
+    else:
+        async with get_session_factory()() as session:
+            url, referer = await _live_file(session, camera_id, filename)
     try:
         playlist = await client.fetch_playlist(http, url, referer)
     except CctvError as exc:
@@ -99,41 +217,50 @@ async def live_segment(
 async def tracked_stream(
     db: AsyncSession, live: LiveStore, camera_id: str
 ) -> AsyncIterator[bytes]:
-    """MJPEG parts for one viewer.
-
-    The tracking worker (one per camera, independent of viewers) publishes the
-    latest annotated JPEG. This only polls it - it never runs YOLO. Multiple
-    clients share the same tracker.
-    """
+    """MJPEG parts for one viewer, sharing one poller per camera."""
     await _active_camera(db, camera_id)
-    return _tracked_frames(live, camera_id)
+    return _broadcaster(live, camera_id).stream()
 
 
-async def snapshot(db: AsyncSession, live: LiveStore, camera_id: str) -> bytes:
-    """Latest tracking JPEG, with on-demand ffmpeg fallback when tracker stalls.
-
-    The fallback is cached so concurrent poster loads share one capture.
-    """
-    try:
-        payload, _ = await live_store.get_snapshot(live, camera_id)
-        if payload is None:
-            payload = await live_store.get_ondemand_snapshot(live, camera_id)
-    except Exception as exc:
-        raise Unavailable("Snapshot store unavailable.") from exc
+async def snapshot(db: AsyncSession | None, live: LiveStore, camera_id: str) -> bytes:
+    """Latest tracking JPEG, with single-flight on-demand ffmpeg fallback."""
+    payload = await _cached_snapshot(live, camera_id)
     if payload is not None:
         return payload
 
     if not is_live_cam(camera_id, settings.track_cams_list):
         raise NotFound(f"No tracking snapshot for '{camera_id}'.")
-    camera = await _active_camera(db, camera_id)
-    jpeg = await client.capture_jpeg(camera.stream_url, camera.referer)
-    if jpeg is None:
-        raise Unavailable(f"Snapshot capture failed for '{camera_id}'.")
+
+    if db is not None:
+        camera = await _active_camera(db, camera_id)
+        stream_url, referer = camera.stream_url, camera.referer
+    else:
+        async with get_session_factory()() as session:
+            camera = await _active_camera(session, camera_id)
+            stream_url, referer = camera.stream_url, camera.referer
+
+    async with _snapshot_lock(camera_id):
+        payload = await _cached_snapshot(live, camera_id)
+        if payload is not None:
+            return payload
+        jpeg = await client.capture_jpeg(stream_url, referer)
+        if jpeg is None:
+            raise Unavailable(f"Snapshot capture failed for '{camera_id}'.")
+        try:
+            await live_store.save_ondemand_snapshot(live, camera_id, jpeg)
+        except Exception:
+            pass
+        return jpeg
+
+
+async def _cached_snapshot(live: LiveStore, camera_id: str) -> bytes | None:
     try:
-        await live_store.save_ondemand_snapshot(live, camera_id, jpeg)
-    except Exception:
-        pass
-    return jpeg
+        payload, _ = await live_store.get_snapshot(live, camera_id)
+        if payload is None:
+            payload = await live_store.get_ondemand_snapshot(live, camera_id)
+        return payload
+    except Exception as exc:
+        raise Unavailable("Snapshot store unavailable.") from exc
 
 
 def roi(camera_id: str) -> dict:
@@ -160,47 +287,6 @@ async def _live_file(
 ) -> tuple[str, str | None]:
     camera = await _live_source(db, camera_id)
     return f"{upstream_base(camera.stream_url)}/{filename}", camera.referer
-
-
-async def _tracked_frames(live: LiveStore, camera_id: str) -> AsyncIterator[bytes]:
-    interval = 1.0 / float(settings.STREAM_FPS)
-    started = time.monotonic()
-    first = True
-    last_warning = float("-inf")
-    metrics.STREAMS.labels("mjpeg").inc()
-    try:
-        last_published: bytes | None = None
-        while True:
-            try:
-                payload, published_at = await live_store.get_snapshot(live, camera_id)
-            except Exception:
-                metrics.VIDEO_ERRORS.labels("mjpeg", "redis").inc()
-                if time.monotonic() - last_warning >= 30:
-                    logger.warning(
-                        "video_redis_unavailable",
-                        extra={"camera_id": camera_id},
-                        exc_info=True,
-                    )
-                    last_warning = time.monotonic()
-                await asyncio.sleep(interval)
-                continue
-            if payload is None:
-                metrics.VIDEO_MISSING.inc()
-            if (
-                payload is not None
-                and published_at is not None
-                and published_at != last_published
-            ):
-                last_published = published_at
-                if first:
-                    metrics.VIDEO_FIRST.observe(time.monotonic() - started)
-                    first = False
-                metrics.VIDEO_FRAMES.inc()
-                metrics.VIDEO_BYTES.labels("mjpeg").inc(len(payload))
-                yield mjpeg_part(payload, published_at, time.time())
-            await asyncio.sleep(interval)
-    finally:
-        metrics.STREAMS.labels("mjpeg").dec()
 
 
 def _camera_properties(camera: Camera, now: datetime) -> CameraProperties:

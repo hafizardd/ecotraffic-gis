@@ -39,7 +39,11 @@ class MetricsMiddleware:
             if message["type"] == "http.response.start":
                 status = message["status"]
                 headers = list(message.get("headers", []))
-                content_type = dict(headers).get(b"content-type", b"")
+                content_type = b""
+                for name, value in headers:
+                    if name == b"content-type":
+                        content_type = value
+                        break
                 streaming = (
                     b"multipart/" in content_type
                     or "/live/" in scope["path"]

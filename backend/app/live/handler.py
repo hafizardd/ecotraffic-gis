@@ -83,7 +83,8 @@ async def send_initial_state(websocket: WebSocket, live: LiveStoreDep) -> None:
             payloads = await service.initial_state(db, live)
         for payload in payloads:
             await asyncio.wait_for(
-                websocket.send_text(json.dumps(payload)), timeout=2.0
+                websocket.send_text(json.dumps(payload, separators=(",", ":"))),
+                timeout=2.0,
             )
     except Exception as e:
         logger.error("send_initial_state failed: %s", e)
@@ -123,7 +124,7 @@ async def internal_broadcast(
         raise HTTPException(status_code=403, detail="Invalid internal secret.")
 
     for item in payload.items:
-        await manager.broadcast(json.dumps(item))
+        await manager.broadcast(json.dumps(item, separators=(",", ":")))
     return {
         "broadcasted": len(payload.items),
         "clients": len(manager.active_connections),
