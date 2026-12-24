@@ -198,13 +198,22 @@ def annotate(
     *,
     roi_poly: np.ndarray | None = None,
     use_cached_roi: bool = False,
+    max_width: int | None = None,
 ) -> np.ndarray:
-    """Filled ROI + dimmed outside boxes, IDs on labels."""
+    """Filled ROI + dimmed outside boxes, IDs on labels.
+
+    ``max_width`` shrinks the frame before drawing, which is far cheaper than after.
+    """
     if not use_cached_roi:
         roi_poly = _roi_polygon(detector.camera_id, frame)
-    annotated_frame = frame.copy()
+    canvas = frame if max_width is None else shrink(frame, max_width)
+    annotated_frame = frame.copy() if canvas is frame else canvas
+    scale = canvas.shape[1] / frame.shape[1]
+    thickness = max(1, round(2 * scale))
     if roi_poly is not None:
-        _draw_roi(annotated_frame, roi_poly)
+        _draw_roi(
+            annotated_frame, np.rint(roi_poly * scale).astype(np.int32), thickness
+        )
     detections = list(_detections(detector, result, roi_poly))
     dimmed = [d for d in detections if d.coords is not None and not d.inside]
     if dimmed:
@@ -213,8 +222,8 @@ def annotate(
         overlay = annotated_frame.copy()
         for detection in dimmed:
             assert detection.coords is not None
-            x1, y1, x2, y2 = detection.coords
-            cv2.rectangle(overlay, (x1, y1), (x2, y2), (128, 128, 128), 2)
+            x1, y1, x2, y2 = _scaled(detection.coords, scale)
+            cv2.rectangle(overlay, (x1, y1), (x2, y2), (128, 128, 128), thickness)
         cv2.addWeighted(overlay, 0.35, annotated_frame, 0.65, 0, annotated_frame)
     for detection in detections:
         if detection.coords is not None:
@@ -225,8 +234,9 @@ def annotate(
                 detection.confidence,
                 dimmed=not detection.inside,
                 track_id=_box_track_id(detection.box),
-                coords=detection.coords,
+                coords=_scaled(detection.coords, scale),
                 blend_dimmed=False,
+                scale=scale,
             )
     return annotated_frame
 
@@ -346,13 +356,20 @@ def _box_track_id(box) -> int | None:
         return None
 
 
-def _draw_roi(frame: np.ndarray, roi_poly) -> None:
+def _scaled(
+    coords: tuple[int, int, int, int], scale: float
+) -> tuple[int, int, int, int]:
+    x1, y1, x2, y2 = coords
+    return round(x1 * scale), round(y1 * scale), round(x2 * scale), round(y2 * scale)
+
+
+def _draw_roi(frame: np.ndarray, roi_poly, thickness: int) -> None:
     """Fill ROI polygon with FILL alpha + green border, in-place."""
     overlay = frame.copy()
     cv2.fillPoly(overlay, [roi_poly], (0, 255, 0))
     alpha = FILL[3] / 255.0
     cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
-    cv2.polylines(frame, [roi_poly], True, (0, 255, 0), 2)
+    cv2.polylines(frame, [roi_poly], True, (0, 255, 0), thickness)
 
 
 def _draw_box(
@@ -365,26 +382,28 @@ def _draw_box(
     track_id: int | None = None,
     coords: tuple[int, int, int, int] | None = None,
     blend_dimmed: bool = True,
+    scale: float = 1.0,
 ) -> None:
     """Draw a bounding box + label onto the frame in-place."""
     x1, y1, x2, y2 = coords if coords is not None else map(int, box.xyxy[0])
     color = BOX_COLORS.get(label, (255, 255, 255)) if not dimmed else (128, 128, 128)
+    thickness = max(1, round(2 * scale))
     text = f"{label} {conf:.2f}"
     if track_id is not None:
         text = f"#{track_id} {text}"
 
     if dimmed and blend_dimmed:
         overlay = frame.copy()
-        cv2.rectangle(overlay, (x1, y1), (x2, y2), color, 2)
+        cv2.rectangle(overlay, (x1, y1), (x2, y2), color, thickness)
         cv2.addWeighted(overlay, 0.35, frame, 0.65, 0, frame)
     elif not dimmed:
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, thickness)
     cv2.putText(
         frame,
         text,
-        (x1, y1 - 10),
+        (x1, y1 - round(10 * scale)),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.6,
+        0.6 * scale,
         color,
-        2,
+        2,  # Not scaled: thinner strokes make small labels unreadable.
     )

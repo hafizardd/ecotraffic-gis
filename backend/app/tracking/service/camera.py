@@ -29,7 +29,6 @@ from app.tracking.client.detector import (
     _roi_polygon,
     annotate,
     parse_tracks,
-    shrink,
     track,
 )
 from app.tracking.domain.flow import (
@@ -210,15 +209,13 @@ def process(
     state = _record_emission(
         tracker, state, occupancy, flow_exits, instant_emission, captured_at
     )
-    annotated = shrink(
-        annotate(
-            tracker.detector,
-            frame,
-            result,
-            roi_poly=_roi_polygon(camera_id, frame),
-            use_cached_roi=True,
-        ),
-        settings.STREAM_MAX_WIDTH,
+    annotated = annotate(
+        tracker.detector,
+        frame,
+        result,
+        roi_poly=_roi_polygon(camera_id, frame),
+        use_cached_roi=True,
+        max_width=settings.STREAM_MAX_WIDTH,
     )
     try:
         writer.save_snapshot(tracker.live, camera_id, annotated, time.time())
