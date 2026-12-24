@@ -26,19 +26,26 @@ from app.segments.model import RoadSegment
 logger = logging.getLogger(__name__)
 
 
-def reconcile(open_db: SyncSessions, live: LivePublisher) -> dict:
+def reconcile(
+    open_db: SyncSessions,
+    live: LivePublisher,
+    *,
+    open_read_db: SyncSessions | None = None,
+) -> dict:
     """Turn closed observation windows into ledger rows. Safe to call from any process."""
     with repository.reconciliation_lock() as owned:
         if not owned:
             return {"calculated": 0, "skipped": 0, "reasons": {"locked": 1}}
-        return _reconcile(open_db, live)
+        return _reconcile(open_db, live, open_read_db or open_db)
 
 
-def _reconcile(open_db: SyncSessions, live: LivePublisher) -> dict:
+def _reconcile(
+    open_db: SyncSessions, live: LivePublisher, open_read_db: SyncSessions
+) -> dict:
     outcomes = Counter(
         outcome
-        for segment in segment_repository.list_mapped(open_db)
-        for outcome in _outcomes(open_db, live, segment)
+        for segment in segment_repository.list_mapped(open_read_db)
+        for outcome in _outcomes(open_db, open_read_db, live, segment)
     )
     return {
         "calculated": outcomes["calculated"],
@@ -52,10 +59,13 @@ def _reconcile(open_db: SyncSessions, live: LivePublisher) -> dict:
 
 
 def _outcomes(
-    open_db: SyncSessions, live: LivePublisher, segment: RoadSegment
+    open_db: SyncSessions,
+    open_read_db: SyncSessions,
+    live: LivePublisher,
+    segment: RoadSegment,
 ) -> Iterator[str]:
     try:
-        yield from _reconcile_segment(open_db, live, segment)
+        yield from _reconcile_segment(open_db, open_read_db, live, segment)
     except Exception:
         logger.exception(
             "segment_emission_calculation_failed",
@@ -65,13 +75,16 @@ def _outcomes(
 
 
 def _reconcile_segment(
-    open_db: SyncSessions, live: LivePublisher, segment: RoadSegment
+    open_db: SyncSessions,
+    open_read_db: SyncSessions,
+    live: LivePublisher,
+    segment: RoadSegment,
 ) -> Iterator[str]:
     """Yield "calculated" per stored window, and a reason for anything unusual."""
     seconds = settings.SEGMENT_OBSERVATION_WINDOW_SECONDS
     closed_end = window_start(datetime.now(UTC), seconds)
     last_start, earliest, next_observation = repository.load_reconciliation_bounds(
-        open_db, segment.id, seconds
+        open_read_db, segment.id, seconds
     )
     if earliest is None:
         yield "no_records"
@@ -87,7 +100,7 @@ def _reconcile_segment(
         return window_start(record.captured_at, seconds)
 
     records, existing_signatures = repository.load_reconciliation_batch(
-        open_db, segment.id, start, end
+        open_read_db, segment.id, start, end
     )
     pending_results: list[dict] = []
     pending_outcomes: list[str] = []
@@ -125,7 +138,7 @@ def _reconcile_segment(
     yield from pending_outcomes
 
     # Retry Redis on every tick, including ticks without new facts.
-    latest = repository.latest_live(open_db, segment.id)
+    latest = repository.latest_live(open_read_db, segment.id)
     if latest:
         _publish(live, segment, latest)
 

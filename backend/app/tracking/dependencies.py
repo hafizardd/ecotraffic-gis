@@ -1,6 +1,6 @@
 from app.cameras.domain import CameraSource
 from app.core.config import settings
-from app.core.database import get_sync_db
+from app.core.database import get_sync_db, get_sync_read_db
 from app.live.dependencies import get_live_publisher
 from app.tracking.client.detector import load_detector
 from app.tracking.service.camera import BackgroundDbWriter, Tracker
@@ -20,5 +20,6 @@ def get_tracker(camera: CameraSource) -> Tracker:
         detector,
         get_live_publisher(),
         get_sync_db,
+        open_read_db=get_sync_read_db,
         db_writer=BackgroundDbWriter(),
     )
