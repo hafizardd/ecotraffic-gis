@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from geoalchemy2 import Geometry
-from sqlalchemy import Boolean, DateTime, Index, Integer, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,10 +11,7 @@ from app.core.database import Base
 
 class Camera(Base):
     __tablename__ = "cameras"
-    __table_args__ = (
-        UniqueConstraint("camera_id", name="uq_cameras_camera_id"),
-        Index("ix_cameras_next_sample_at", "next_sample_at"),
-    )
+    __table_args__ = (UniqueConstraint("camera_id", name="uq_cameras_camera_id"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
