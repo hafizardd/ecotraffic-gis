@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 
 import redis.asyncio as aioredis
-from sqlalchemy import Float, Row, RowMapping, cast, func, select
+from sqlalchemy import Float, Integer, Row, RowMapping, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics.domain import VEHICLE_KEYS
@@ -28,10 +28,17 @@ async def tracked_camera(db: AsyncSession) -> Camera | None:
 
 async def facts_since(
     db: AsyncSession, segment_id: uuid.UUID, start: datetime
-) -> list[SegmentEmission]:
-    """Every stored fact for the segment from ``start`` on, oldest first."""
+) -> list[RowMapping]:
+    """Projected fields for every stored fact from ``start`` on, oldest first."""
     result = await db.execute(
-        select(SegmentEmission)
+        select(
+            SegmentEmission.period_start,
+            SegmentEmission.pollutant_totals_g_h,
+            SegmentEmission.volume_per_hour,
+            SegmentEmission.ahp_metadata["calculation_metadata"].label(
+                "calculation_metadata"
+            ),
+        )
         .where(
             SegmentEmission.road_segment_id == segment_id,
             SegmentEmission.period_start >= start,
@@ -39,7 +46,7 @@ async def facts_since(
         )
         .order_by(SegmentEmission.period_start)
     )
-    return list(result.scalars().all())
+    return list(result.mappings().all())
 
 
 async def history_means(db: AsyncSession, segment_id: uuid.UUID) -> RowMapping:
@@ -73,6 +80,41 @@ async def history_means(db: AsyncSession, segment_id: uuid.UUID) -> RowMapping:
         )
     )
     return result.mappings().one()
+
+
+async def hourly_interval_counts_since(
+    db: AsyncSession, segment_id: uuid.UUID, start: datetime
+) -> list[RowMapping]:
+    """Aggregate interval crossings per WIB hour directly in SQL."""
+    hour_wib = func.date_trunc(
+        "hour",
+        func.timezone("Asia/Jakarta", SegmentTrafficObservationRecord.captured_at),
+    ).label("hour_wib")
+    raw_counts = SegmentTrafficObservationRecord.raw_detected_count
+    result = await db.execute(
+        select(
+            hour_wib,
+            func.sum(
+                func.coalesce(
+                    SegmentTrafficObservationRecord.observation_duration_seconds, 0.0
+                )
+            ).label("duration_seconds"),
+            *[
+                func.sum(func.coalesce(cast(raw_counts[key].astext, Integer), 0)).label(
+                    key
+                )
+                for key in VEHICLE_KEYS
+            ],
+        )
+        .where(
+            SegmentTrafficObservationRecord.road_segment_id == segment_id,
+            SegmentTrafficObservationRecord.captured_at >= start,
+            SegmentTrafficObservationRecord.vehicle_count_semantics == "interval_count",
+        )
+        .group_by(hour_wib)
+        .order_by(hour_wib)
+    )
+    return list(result.mappings().all())
 
 
 async def interval_counts_since(

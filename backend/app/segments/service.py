@@ -1,5 +1,3 @@
-import uuid
-from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -109,14 +107,8 @@ def _measured(emission: SegmentEmission, now: datetime) -> dict:
 async def diagnostics(db: AsyncSession) -> dict:
     segments = await repository.list_all(db)
     mapped = await repository.list_mapped_ids(db)
-    latest_observation = _latest(
-        (item.road_segment_id, item.captured_at)
-        for item in await emission_repository.list_all_observations(db)
-    )
-    latest_calculation = _latest(
-        (item.road_segment_id, item.calculated_at)
-        for item in await emission_repository.list_all_segment_emissions(db)
-    )
+    latest_observation = await emission_repository.latest_observation_times(db)
+    latest_calculation = await emission_repository.latest_calculation_times(db)
     return {
         "total_segments": len(segments),
         "segments_with_active_mappings": len(mapped),
@@ -134,10 +126,3 @@ async def diagnostics(db: AsyncSession) -> dict:
             str(k): v for k, v in latest_calculation.items()
         },
     }
-
-
-def _latest(
-    moments: Iterable[tuple[uuid.UUID, datetime]],
-) -> dict[uuid.UUID, datetime]:
-    # Sorted by time, so the last one written per segment is its newest.
-    return dict(sorted(moments, key=lambda item: item[1]))

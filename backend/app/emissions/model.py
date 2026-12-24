@@ -78,7 +78,7 @@ class Emission(Base):
         return (
             f"<Emission camera={self.camera_id} "
             f"ts={self.timestamp} "
-            f"co2={self.total_co2_g_per_min}g/min>"
+            f"co2={self.total_co2_g_per_min}g/min "
             f"nox={self.total_nox_g_per_min}g/min>"
         )
 
@@ -190,7 +190,7 @@ class SegmentTrafficObservationRecord(Base):
     vehicle_count_semantics: Mapped[str] = mapped_column(String(40), nullable=False)
     raw_detected_count: Mapped[dict] = mapped_column(JSONB, nullable=False)
     ingested_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default="now()"
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 
 

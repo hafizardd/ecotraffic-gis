@@ -36,13 +36,22 @@ def _emissions_kg_h(totals: dict | None) -> dict:
     }
 
 
-def hourly_point(emission: SegmentEmission) -> dict:
-    metadata = emission.ahp_metadata or {}
-    calc_meta = metadata.get("calculation_metadata") or {}
+def hourly_point(emission: SegmentEmission | Mapping) -> dict:
+    if isinstance(emission, Mapping):
+        calc_meta = emission.get("calculation_metadata") or {}
+        period_start = emission["period_start"]
+        totals = emission["pollutant_totals_g_h"]
+        volume = emission["volume_per_hour"]
+    else:
+        metadata = emission.ahp_metadata or {}
+        calc_meta = metadata.get("calculation_metadata") or {}
+        period_start = emission.period_start
+        totals = emission.pollutant_totals_g_h
+        volume = emission.volume_per_hour
     return {
-        "hour": emission.period_start.isoformat(),
-        "emissions_kg_h": _emissions_kg_h(emission.pollutant_totals_g_h),
-        "volume_per_hour": emission.volume_per_hour,
+        "hour": period_start.isoformat(),
+        "emissions_kg_h": _emissions_kg_h(totals),
+        "volume_per_hour": volume,
         "is_interpolated": bool(calc_meta.get("is_interpolated")),
         "interpolation_method": calc_meta.get("interpolation_method"),
     }
@@ -99,6 +108,45 @@ def live_now(state: dict | None) -> dict | None:
 
 def midnight_wib(now: datetime) -> datetime:
     return now.astimezone(WIB).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def today_counts_from_hourly(rows: Collection[Mapping], now: datetime) -> dict | None:
+    """Format SQL-aggregated WIB hourly crossing counts for Bang Jo context."""
+    if not rows:
+        return None
+    totals = {key: 0 for key in VEHICLE_KEYS}
+    per_hour: list[dict] = []
+    duration_total = 0.0
+    for row in rows:
+        duration_total += float(row.get("duration_seconds") or 0.0)
+        counts = {
+            key: int(row.get(key) or 0)
+            for key in VEHICLE_KEYS
+            if int(row.get(key) or 0) > 0
+        }
+        for key, value in counts.items():
+            totals[key] += value
+        if counts:
+            hour_value = row["hour_wib"]
+            hour_label = (
+                f"{hour_value.hour:02d}:00"
+                if isinstance(hour_value, datetime)
+                else str(hour_value)
+            )
+            per_hour.append(
+                {"jam_wib": hour_label, "total": sum(counts.values()), **counts}
+            )
+    nonzero_totals = {key: value for key, value in totals.items() if value > 0}
+    busiest = max(per_hour, key=lambda item: item["total"]) if per_hour else None
+    return {
+        "tanggal_wib": midnight_wib(now).date().isoformat(),
+        "kendaraan_terhitung": nonzero_totals or totals,
+        "total_kendaraan": sum(totals.values()),
+        "menit_teramati": round(duration_total / 60, 1),
+        "per_jam_wib": per_hour,
+        "jam_tersibuk_wib": busiest["jam_wib"] if busiest else None,
+        "catatan": "jumlah kendaraan unik yang melintas sejak 00:00 WIB selama kamera aktif",
+    }
 
 
 def today_counts(

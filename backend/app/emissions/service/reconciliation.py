@@ -70,8 +70,7 @@ def _reconcile_segment(
     """Yield "calculated" per stored window, and a reason for anything unusual."""
     seconds = settings.SEGMENT_OBSERVATION_WINDOW_SECONDS
     closed_end = window_start(datetime.now(UTC), seconds)
-    last_start = repository.last_live_period_start(open_db, segment.id)
-    earliest = repository.first_observation_at(open_db, segment.id)
+    last_start, earliest = repository.load_reconciliation_bounds(open_db, segment.id)
     if earliest is None:
         yield "no_records"
         return
@@ -92,48 +91,68 @@ def _reconcile_segment(
     def window_of(record: SegmentTrafficObservationRecord) -> datetime:
         return window_start(record.captured_at, seconds)
 
-    records = repository.list_observations(open_db, segment.id, start, end)
-    existing = {
-        e.period_start: e
-        for e in repository.list_segment_emissions(open_db, segment.id, start, end)
-    }
+    records, existing_signatures = repository.load_reconciliation_batch(
+        open_db, segment.id, start, end
+    )
+    pending_results: list[dict] = []
+    pending_outcomes: list[str] = []
     for period_start, window in groupby(sorted(records, key=window_of), key=window_of):
-        yield from _reconcile_window(
-            open_db, segment, period_start, list(window), existing.get(period_start)
+        prepared, note = _prepare_window(
+            segment,
+            period_start,
+            list(window),
+            existing_signatures.get(period_start),
+            seconds,
         )
+        if prepared is None:
+            continue
+        pending_results.append(prepared)
+        pending_outcomes.append("calculated")
+        if note:
+            pending_outcomes.append(note)
+
+    if pending_results:
+        repository.save_segment_emissions(open_db, segment.id, pending_results)
+        for result in pending_results:
+            logger.info(
+                "segment_flow_calculated",
+                extra={
+                    "segment_id": segment.road_segment_id,
+                    "period_start": result["period_start"].isoformat(),
+                    "vehicle_count_semantics": result["vehicle_count_semantics"],
+                    "flow_count": result["raw_counts"],
+                    "volume_per_hour": result["volume_per_hour"],
+                    "vkt_km_h": result["vkt_km_h"],
+                    "calculation_mode": result["calculation_mode"],
+                    "calculation_version": 2,
+                },
+            )
+    yield from pending_outcomes
+
     # Retry Redis on every tick, including ticks without new facts.
     latest = repository.latest_live(open_db, segment.id)
     if latest:
         _publish(live, segment, latest)
 
 
-def _reconcile_window(
-    open_db: SyncSessions,
+def _prepare_window(
     segment: RoadSegment,
     period_start: datetime,
     window: list[SegmentTrafficObservationRecord],
-    previous: SegmentEmission | None,
-) -> Iterator[str]:
+    previous_signature: str | None,
+    seconds: int,
+) -> tuple[dict | None, str | None]:
     observations, note = pick_observations(window, segment.road_segment_id)
     signature = observation_signature(observations)
-    if (
-        previous
-        and (previous.ahp_metadata or {})
-        .get("calculation_metadata", {})
-        .get("observation_signature")
-        == signature
-    ):
-        return
-    seconds = settings.SEGMENT_OBSERVATION_WINDOW_SECONDS
+    if previous_signature == signature:
+        return None, None
     result = calculate_segment_emission(
         observations,
         period_start=period_start,
         period_end=period_start + timedelta(seconds=seconds),
         road_length_km=segment.length_km,
     )
-    repository.save_segment_emission(
-        open_db,
-        segment.id,
+    return (
         {
             **result,
             "calculated_at": datetime.now(UTC),
@@ -143,23 +162,8 @@ def _reconcile_window(
                 "selection_note": note,
             },
         },
+        note,
     )
-    yield "calculated"
-    logger.info(
-        "segment_flow_calculated",
-        extra={
-            "segment_id": segment.road_segment_id,
-            "period_start": period_start.isoformat(),
-            "vehicle_count_semantics": result["vehicle_count_semantics"],
-            "flow_count": result["raw_counts"],
-            "volume_per_hour": result["volume_per_hour"],
-            "vkt_km_h": result["vkt_km_h"],
-            "calculation_mode": result["calculation_mode"],
-            "calculation_version": 2,
-        },
-    )
-    if note:
-        yield note
 
 
 def _publish(

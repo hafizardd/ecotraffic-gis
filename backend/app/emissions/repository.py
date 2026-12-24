@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import SyncSessions, get_sync_engine
 from app.emissions.domain.camera_aggregation import AggregatedEmission
 from app.emissions.domain.segment_observation import SegmentTrafficObservation
+from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
 from app.emissions.model import (
     Emission,
     EmissionAggregate,
@@ -93,36 +94,66 @@ async def latest_aggregate(
     return result.scalar_one_or_none()
 
 
-async def latest_observed_facts(db: AsyncSession) -> dict[str, SegmentEmission]:
-    """Newest non-SYNTHETIC fact per road segment that has one."""
+async def latest_observed_facts(
+    db: AsyncSession, road_segment_id: str | None = None
+) -> dict[str, SegmentEmission]:
+    """Newest non-SYNTHETIC fact per road segment (or for one segment)."""
     statement = (
         select(RoadSegment.road_segment_id, SegmentEmission)
         .join(SegmentEmission, SegmentEmission.road_segment_id == RoadSegment.id)
         .where(source_mode_expression().notin_(["SYNTHETIC"]))
-        .distinct(RoadSegment.road_segment_id)
+        .distinct(SegmentEmission.road_segment_id)
         .order_by(
-            RoadSegment.road_segment_id,
+            SegmentEmission.road_segment_id,
             SegmentEmission.period_end.desc(),
             SegmentEmission.calculation_version.desc(),
             SegmentEmission.calculated_at.desc(),
         )
     )
+    if road_segment_id is not None:
+        statement = statement.where(RoadSegment.road_segment_id == road_segment_id)
     return {
         segment_id: emission
         for segment_id, emission in (await db.execute(statement)).all()
     }
 
 
-async def list_segment_history(
+def _json_sum_expression(column, keys: tuple[str, ...]):
+    """Sum numeric keys from a plain JSON or JSONB object without lateral joins."""
+    terms = [func.coalesce(cast(column[key].astext, Float), 0.0) for key in keys]
+    total = terms[0]
+    for term in terms[1:]:
+        total = total + term
+    return total
+
+
+async def list_hourly_segment_history(
     db: AsyncSession,
     segment_id: str | None,
     start: datetime | None,
     end: datetime | None,
-) -> list[tuple[str, SegmentEmission]]:
+) -> list[dict[str, Any]]:
+    """Aggregate hourly segment emission and volume means directly in SQL."""
+    bucket_start = func.date_trunc("hour", SegmentEmission.period_end).label(
+        "bucket_start"
+    )
+    total_emission = _json_sum_expression(
+        SegmentEmission.pollutant_totals_g_h, POLLUTANTS
+    )
+    total_volume = _json_sum_expression(
+        SegmentEmission.volume_per_hour, VEHICLE_CATEGORIES
+    )
     stmt = (
-        select(RoadSegment.road_segment_id, SegmentEmission)
+        select(
+            bucket_start,
+            RoadSegment.road_segment_id.label("segment_id"),
+            func.avg(total_emission).label("avg_total_emission_g_h"),
+            func.avg(total_volume).label("avg_volume_per_hour"),
+            func.count().label("sample_count"),
+        )
         .join(SegmentEmission, SegmentEmission.road_segment_id == RoadSegment.id)
-        .order_by(SegmentEmission.period_end)
+        .group_by(bucket_start, RoadSegment.road_segment_id)
+        .order_by(bucket_start, RoadSegment.road_segment_id)
     )
     if segment_id:
         stmt = stmt.where(RoadSegment.road_segment_id == segment_id)
@@ -130,20 +161,41 @@ async def list_segment_history(
         stmt = stmt.where(SegmentEmission.period_end >= start)
     if end:
         stmt = stmt.where(SegmentEmission.period_end <= end)
-    rows = (await db.execute(stmt)).all()
-    return [(road_segment_id, emission) for road_segment_id, emission in rows]
+    rows = (await db.execute(stmt)).mappings().all()
+    return [
+        {
+            "bucket_start": (
+                row["bucket_start"].isoformat()
+                if isinstance(row["bucket_start"], datetime)
+                else row["bucket_start"]
+            ),
+            "segment_id": row["segment_id"],
+            "avg_total_emission_g_h": float(row["avg_total_emission_g_h"] or 0.0),
+            "avg_volume_per_hour": float(row["avg_volume_per_hour"] or 0.0),
+            "sample_count": int(row["sample_count"]),
+        }
+        for row in rows
+    ]
 
 
-async def list_all_observations(
-    db: AsyncSession,
-) -> list[SegmentTrafficObservationRecord]:
-    result = await db.execute(select(SegmentTrafficObservationRecord))
-    return list(result.scalars().all())
+async def latest_observation_times(db: AsyncSession) -> dict[uuid.UUID, datetime]:
+    result = await db.execute(
+        select(
+            SegmentTrafficObservationRecord.road_segment_id,
+            func.max(SegmentTrafficObservationRecord.captured_at),
+        ).group_by(SegmentTrafficObservationRecord.road_segment_id)
+    )
+    return {segment_id: captured_at for segment_id, captured_at in result.all()}
 
 
-async def list_all_segment_emissions(db: AsyncSession) -> list[SegmentEmission]:
-    result = await db.execute(select(SegmentEmission))
-    return list(result.scalars().all())
+async def latest_calculation_times(db: AsyncSession) -> dict[uuid.UUID, datetime]:
+    result = await db.execute(
+        select(
+            SegmentEmission.road_segment_id,
+            func.max(SegmentEmission.calculated_at),
+        ).group_by(SegmentEmission.road_segment_id)
+    )
+    return {segment_id: calculated_at for segment_id, calculated_at in result.all()}
 
 
 def save_aggregates(
@@ -263,24 +315,92 @@ def latest_live(open_db: SyncSessions, segment_id: uuid.UUID) -> SegmentEmission
         ).scalar_one_or_none()
 
 
+def load_reconciliation_bounds(
+    open_db: SyncSessions, segment_id: uuid.UUID
+) -> tuple[datetime | None, datetime | None]:
+    """Read last live period_start and earliest observation in one round-trip."""
+    last_live_subq = (
+        select(func.max(SegmentEmission.period_start))
+        .where(
+            SegmentEmission.road_segment_id == segment_id,
+            SegmentEmission.calculation_version == 2,
+            SegmentEmission.ahp_metadata["source_mode"].astext == "LIVE",
+        )
+        .scalar_subquery()
+    )
+    earliest_subq = (
+        select(func.min(SegmentTrafficObservationRecord.captured_at))
+        .where(SegmentTrafficObservationRecord.road_segment_id == segment_id)
+        .scalar_subquery()
+    )
+    with open_db() as db:
+        last_start, earliest = db.execute(select(last_live_subq, earliest_subq)).one()
+    return last_start, earliest
+
+
+def load_reconciliation_batch(
+    open_db: SyncSessions, segment_id: uuid.UUID, start: datetime, end: datetime
+) -> tuple[list[SegmentTrafficObservationRecord], dict[datetime, str | None]]:
+    """Fetch window observations and only the existing observation signatures."""
+    signature_expr = SegmentEmission.ahp_metadata["calculation_metadata"][
+        "observation_signature"
+    ].astext
+    with open_db() as db:
+        records = list(
+            db.execute(
+                select(SegmentTrafficObservationRecord).where(
+                    SegmentTrafficObservationRecord.road_segment_id == segment_id,
+                    SegmentTrafficObservationRecord.captured_at >= start,
+                    SegmentTrafficObservationRecord.captured_at < end,
+                )
+            )
+            .scalars()
+            .all()
+        )
+        existing_rows = db.execute(
+            select(
+                SegmentEmission.period_start,
+                signature_expr.label("signature"),
+            ).where(
+                SegmentEmission.road_segment_id == segment_id,
+                SegmentEmission.period_start >= start,
+                SegmentEmission.period_start < end,
+                SegmentEmission.calculation_version == 2,
+            )
+        ).all()
+    return records, {period_start: sig for period_start, sig in existing_rows}
+
+
+def save_segment_emissions(
+    open_db: SyncSessions, segment_id: uuid.UUID, results: Iterable[dict]
+) -> int:
+    """Bulk upsert segment emission windows in one transaction."""
+    rows = [
+        {"id": uuid.uuid4(), **_segment_emission_values(segment_id, result)}
+        for result in results
+    ]
+    if not rows:
+        return 0
+    statement = insert(SegmentEmission).values(rows)
+    update_values = {
+        column: getattr(statement.excluded, column)
+        for column in rows[0]
+        if column
+        not in {"id", "road_segment_id", "period_start", "calculation_version"}
+    }
+    statement = statement.on_conflict_do_update(
+        constraint="uq_segment_emission_period_version",
+        set_=update_values,
+    )
+    with open_db() as db:
+        db.execute(statement)
+    return len(rows)
+
+
 def save_segment_emission(
     open_db: SyncSessions, segment_id: uuid.UUID, result: dict
 ) -> None:
-    values = _segment_emission_values(segment_id, result)
-    with open_db() as db:
-        existing = db.execute(
-            select(SegmentEmission).where(
-                SegmentEmission.road_segment_id == segment_id,
-                SegmentEmission.period_start == values["period_start"],
-                SegmentEmission.calculation_version == values["calculation_version"],
-            )
-        ).scalar_one_or_none()
-        if existing is None:
-            db.add(SegmentEmission(**values))
-        else:
-            for key, value in values.items():
-                if key != "road_segment_id":
-                    setattr(existing, key, value)
+    save_segment_emissions(open_db, segment_id, (result,))
 
 
 @contextmanager

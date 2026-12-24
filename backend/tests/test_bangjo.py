@@ -515,14 +515,14 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
         **{f"{key}_vkt": 27 for key in VEHICLE_KEYS},
         **{pollutant.lower(): 1.5 for pollutant in POLLUTANTS},
     }
-    series_row = SimpleNamespace(
-        period_start=moment,
-        pollutant_totals_g_h={"CO2": 1000.0},
-        volume_per_hour={"car": 10},
-        ahp_metadata={"calculation_metadata": {"is_interpolated": True}},
-    )
+    series_row = {
+        "period_start": moment,
+        "pollutant_totals_g_h": {"CO2": 1000.0},
+        "volume_per_hour": {"car": 10},
+        "calculation_metadata": {"is_interpolated": True},
+    }
 
-    async def fake_fact(db, road_segment_id):
+    async def fake_fact(db, road_segment_id, *, known_segment=None):
         return display
 
     monkeypatch.setattr(contexts.display_fact, "get", fake_fact)
@@ -545,24 +545,25 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
             _FakeResult(rows=[segment]),
             _FakeResult(rows=[camera]),
             _FakeResult(mapping=[history]),
-            _FakeResult(rows=[series_row]),
+            _FakeResult(mapping=[series_row]),
             _FakeResult(
-                rows=[
-                    (
-                        today_start + timedelta(hours=7, minutes=1),
-                        {"car": 3, "motorcycle": 10},
-                        60.0,
-                    ),
-                    (
-                        today_start + timedelta(hours=7, minutes=2),
-                        {"car": 1, "motorcycle": 4},
-                        60.0,
-                    ),
-                    (
-                        today_start + timedelta(hours=8, minutes=1),
-                        {"car": 2, "motorcycle": 1},
-                        60.0,
-                    ),
+                mapping=[
+                    {
+                        "hour_wib": today_start + timedelta(hours=7),
+                        "duration_seconds": 120.0,
+                        "car": 4,
+                        "motorcycle": 14,
+                        "bus": 0,
+                        "truck": 0,
+                    },
+                    {
+                        "hour_wib": today_start + timedelta(hours=8),
+                        "duration_seconds": 60.0,
+                        "car": 2,
+                        "motorcycle": 1,
+                        "bus": 0,
+                        "truck": 0,
+                    },
                 ]
             ),
         ]
