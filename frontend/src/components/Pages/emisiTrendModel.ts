@@ -109,11 +109,9 @@ export function buildTrendChartModel(
     0,
   );
 
-  const chartData = useLog
+  const chartData: EmissionTrendPoint[] = useLog
     ? trendData.map((point) => {
-        const next: Record<string, string | number | null> = {
-          timestamp: point.timestamp,
-        };
+        const next: EmissionTrendPoint = { ...point };
         for (const item of series) {
           const value = trendValue(point, item.key);
           next[`${item.key}_kg_h`] = value != null && value > 0 ? value : null;

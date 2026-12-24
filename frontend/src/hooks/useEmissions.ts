@@ -12,11 +12,9 @@ import {
   type RealtimeSegmentEmission,
   type SegmentUpdateData,
 } from "@/types";
+import { isNewerSegment } from "@/utils/emissionAnalytics";
 import {
-  isNewerSegment,
-  validRealtimeSegment,
-} from "@/utils/emissionAnalytics";
-import {
+  isValidRealtimeSegment,
   parseCameraEmissionMessage,
   parseSegmentUpdateMessage,
 } from "@/utils/schemas";
@@ -176,7 +174,7 @@ export default function useEmissions() {
             ...segment.data,
             segment_id: segment.segment_id,
           };
-          if (validRealtimeSegment(analytical)) {
+          if (isValidRealtimeSegment(analytical)) {
             setSegmentEmissionMap((previous) =>
               isNewerSegment(analytical, previous.get(segment.segment_id))
                 ? new Map(previous).set(segment.segment_id, analytical)
@@ -184,36 +182,35 @@ export default function useEmissions() {
             );
           }
           segmentLatestRef.current.set(segment.segment_id, time);
-        } else if (
-          typeof data === "object" &&
-          data !== null &&
-          (data as { type?: string }).type === "track_update"
-        ) {
-          // Boxes come from the MJPEG stream; ignore per-frame tracks.
+          stamp(messageTime);
           return;
-        } else {
-          const camera = parseCameraEmissionMessage(data);
-          if (camera) {
-            const time = timestampOf(camera);
-            if (
-              time <= 0 ||
-              time < (latestRef.current.get(camera.camera_id) ?? 0)
-            ) {
-              stamp(messageTime);
-              return;
-            }
-            latestRef.current.set(camera.camera_id, time);
-            setEmissionMap((prev) =>
-              new Map(prev).set(camera.camera_id, camera),
-            );
-          } else if (
-            typeof data !== "object" ||
-            data === null ||
-            (data as { type?: string }).type !== "system_status"
+        }
+        const messageType =
+          typeof data === "object" && data !== null
+            ? (data as { type?: unknown }).type
+            : undefined;
+        // Boxes come from the MJPEG stream; ignore per-frame tracks.
+        if (messageType === "track_update") {
+          return;
+        }
+        const camera = parseCameraEmissionMessage(data);
+        if (camera) {
+          const time = timestampOf(camera);
+          if (
+            time <= 0 ||
+            time < (latestRef.current.get(camera.camera_id) ?? 0)
           ) {
-            setError("Pesan realtime tidak valid");
+            stamp(messageTime);
             return;
           }
+          latestRef.current.set(camera.camera_id, time);
+          setEmissionMap((prev) => new Map(prev).set(camera.camera_id, camera));
+          stamp(messageTime);
+          return;
+        }
+        if (messageType !== "system_status") {
+          setError("Pesan realtime tidak valid");
+          return;
         }
         stamp(messageTime);
       } catch {

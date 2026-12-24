@@ -6,8 +6,7 @@ import type {
   SegmentUpdate,
 } from "@/types";
 
-const finiteNumber = z.number().finite();
-const nullableFiniteNumber = finiteNumber.nullable();
+const nullableFiniteNumber = z.number().finite().nullable();
 
 const pollutantRatesSchema = z.object({
   tsp: nullableFiniteNumber,

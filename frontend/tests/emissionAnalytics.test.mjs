@@ -11,8 +11,8 @@ import {
   needsLogScale,
   numberDuplicateNames,
   pageWindow,
-  validRealtimeSegment,
 } from "../src/utils/emissionAnalytics.ts";
+import { isValidRealtimeSegment } from "../src/utils/schemas.ts";
 import { EMPTY_VALUE, formatChartTick } from "../src/i18n/format.ts";
 
 const now = "2026-09-10T12:00:00.000Z";
@@ -102,19 +102,19 @@ test("all eight zero pollutants are valid; missing/nonfinite payloads are reject
       n2o: 0,
     },
   };
-  assert.equal(validRealtimeSegment(row), true);
+  assert.equal(isValidRealtimeSegment(row), true);
   assert.equal(
-    validRealtimeSegment({ ...row, emissions_kg_h: { co2: 1 } }),
+    isValidRealtimeSegment({ ...row, emissions_kg_h: { co2: 1 } }),
     false,
   );
   assert.equal(
-    validRealtimeSegment({
+    isValidRealtimeSegment({
       ...row,
       emissions_kg_h: { ...row.emissions_kg_h, co2: Infinity },
     }),
     false,
   );
-  assert.equal(validRealtimeSegment(null), false);
+  assert.equal(isValidRealtimeSegment(null), false);
 });
 
 test("pagination window keeps first/last and collapses gaps", () => {
