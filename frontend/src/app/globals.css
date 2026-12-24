@@ -224,6 +224,10 @@
 @utility grid-cols-monitor {
   grid-template-columns: minmax(0, 1fr) 25rem;
 }
+/* Four vehicle classes; the second is wide enough for "Motorcycle". */
+@utility grid-cols-vehicles {
+  grid-template-columns: 3.5rem 6rem 3.25rem minmax(0, 1fr);
+}
 @utility grid-cols-2-3 {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }

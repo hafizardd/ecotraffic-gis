@@ -167,7 +167,7 @@ function LocationMap() {
         {notice ? (
           <div
             role={notice.error ? "alert" : "status"}
-            className="absolute inset-0 grid place-content-center gap-1 bg-surface p-6 text-center"
+            className="absolute inset-0 z-10 grid place-content-center gap-1 bg-surface p-6 text-center"
           >
             <strong className="font-heading font-medium">{notice.title}</strong>
             {notice.meta ? (

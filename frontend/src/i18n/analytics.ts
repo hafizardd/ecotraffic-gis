@@ -84,7 +84,7 @@ export const analytics = {
     "table.time": "Waktu",
     "table.flow": "Arus",
     "table.composition": "Komposisi",
-    "table.total": "Total emisi",
+    "table.total": "Total",
 
     "export.error": "Ekspor gagal",
     "range.prevMonth": "Bulan sebelumnya",
@@ -177,7 +177,7 @@ export const analytics = {
     "table.time": "Time",
     "table.flow": "Flow",
     "table.composition": "Composition",
-    "table.total": "Total emissions",
+    "table.total": "Total",
 
     "export.error": "Export failed",
     "range.prevMonth": "Previous month",
