@@ -1,21 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
+import { onCLS, onFCP, onINP, onLCP, onTTFB } from "web-vitals";
 import { flushTelemetry, reportTelemetry } from "@/services/telemetry";
 
 export default function BrowserTelemetry() {
   useEffect(() => {
-    let loadTimer: number | undefined;
-    const load = () => {
-      // Run after loadEventEnd is populated.
-      loadTimer = window.setTimeout(() => {
-        const navigation = performance.getEntriesByType("navigation")[0] as
-          PerformanceNavigationTiming | undefined;
-        if (navigation?.loadEventEnd) {
-          reportTelemetry("page_load", "page", "ok", navigation.loadEventEnd);
-        }
-      }, 0);
-    };
     const error = () => reportTelemetry("js_error", "page", "error");
     const rejection = () =>
       reportTelemetry("unhandled_rejection", "page", "error");
@@ -24,20 +14,28 @@ export default function BrowserTelemetry() {
         flushTelemetry();
       }
     };
-    if (document.readyState === "complete") {
-      load();
-    } else {
-      window.addEventListener("load", load, { once: true });
-    }
+    onLCP((metric) =>
+      reportTelemetry("web_vital_lcp", "page", "ok", metric.value),
+    );
+    onFCP((metric) =>
+      reportTelemetry("web_vital_fcp", "page", "ok", metric.value),
+    );
+    onINP((metric) =>
+      reportTelemetry("web_vital_inp", "page", "ok", metric.value),
+    );
+    onTTFB((metric) => {
+      reportTelemetry("web_vital_ttfb", "page", "ok", metric.value);
+      reportTelemetry("page_load", "page", "ok", metric.value);
+    });
+    // CLS is unitless (typically 0–1); scale by 1000 so it fits duration_ms cleanly.
+    onCLS((metric) =>
+      reportTelemetry("web_vital_cls", "page", "ok", metric.value * 1000),
+    );
     window.addEventListener("error", error);
     window.addEventListener("unhandledrejection", rejection);
     window.addEventListener("pagehide", flushTelemetry);
     document.addEventListener("visibilitychange", hidden);
     return () => {
-      if (loadTimer !== undefined) {
-        window.clearTimeout(loadTimer);
-      }
-      window.removeEventListener("load", load);
       window.removeEventListener("error", error);
       window.removeEventListener("unhandledrejection", rejection);
       window.removeEventListener("pagehide", flushTelemetry);

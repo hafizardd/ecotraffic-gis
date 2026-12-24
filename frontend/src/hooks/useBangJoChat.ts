@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { stripInternalIds } from "@/i18n/format";
 import { fetchBangJoReply } from "@/services/api";
 import type { BangJoMessage } from "@/types";
+import { parseStoredBangJoMessages } from "@/utils/schemas";
 import { getSelection } from "@/utils/selectionStore";
 
 const STORAGE_KEY = "ecotraffic.bangjo.messages";
@@ -15,23 +16,20 @@ const HISTORY_TURNS = 6;
 const REQUEST_TIMEOUT_MS = 45000;
 
 function newId() {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function isStoredMessage(value: unknown): value is BangJoMessage {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "content" in value &&
-    typeof value.content === "string"
-  );
 }
 
 function loadStored(): BangJoMessage[] {
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(isStoredMessage) : [];
+    return parseStoredBangJoMessages(
+      window.sessionStorage.getItem(STORAGE_KEY),
+    );
   } catch {
     return [];
   }

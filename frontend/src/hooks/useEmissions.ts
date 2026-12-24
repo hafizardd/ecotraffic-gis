@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import ReconnectingWebSocket from "partysocket/ws";
 import {
   fetchCameraEmissions,
   fetchCameras,
@@ -9,13 +10,16 @@ import {
 import {
   type EmissionUpdate,
   type RealtimeSegmentEmission,
-  type SegmentUpdate,
   type SegmentUpdateData,
 } from "@/types";
 import {
   isNewerSegment,
   validRealtimeSegment,
 } from "@/utils/emissionAnalytics";
+import {
+  parseCameraEmissionMessage,
+  parseSegmentUpdateMessage,
+} from "@/utils/schemas";
 
 const MAX_BACKOFF = 30000;
 const INITIAL_BACKOFF = 1000;
@@ -38,31 +42,6 @@ function segmentTimestampOf(value: SegmentUpdateData): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function validCameraMessage(value: unknown): value is EmissionUpdate {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const item = value as Partial<EmissionUpdate>;
-  return (
-    typeof item.camera_id === "string" &&
-    typeof item.timestamp === "string" &&
-    typeof item.total_co2_g_per_min === "number"
-  );
-}
-
-function validSegmentMessage(value: unknown): value is SegmentUpdate {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const item = value as Partial<SegmentUpdate>;
-  return (
-    item.type === "segment_update" &&
-    typeof item.segment_id === "string" &&
-    !!item.data &&
-    typeof item.data === "object"
-  );
-}
-
 export default function useEmissions() {
   const queryClient = useQueryClient();
   const [emissionMap, setEmissionMap] =
@@ -73,7 +52,7 @@ export default function useEmissions() {
 
   const [connectionStatus, setConnectionStatus] = useState<
     "connecting" | "connected" | "disconnected"
-  >("connecting");
+  >(() => (getWsUrl() ? "connecting" : "disconnected"));
   const [lastMessageAt, setLastMessageAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latestRef = useRef(new Map<string, number>());
@@ -83,9 +62,6 @@ export default function useEmissions() {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let backoff = INITIAL_BACKOFF;
-    let socket: WebSocket | undefined;
 
     const hydrate = async () => {
       try {
@@ -151,109 +127,110 @@ export default function useEmissions() {
     };
     void hydrate();
 
-    const connect = () => {
+    const wsUrl = getWsUrl();
+    if (!wsUrl) {
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
+    }
+
+    const socket = new ReconnectingWebSocket(`${wsUrl}/ws/emissions`, [], {
+      minReconnectionDelay: INITIAL_BACKOFF,
+      maxReconnectionDelay: MAX_BACKOFF,
+    });
+    socket.addEventListener("open", () => {
       if (cancelled) {
         return;
       }
-      const wsUrl = getWsUrl();
-      if (!wsUrl) {
-        setConnectionStatus("disconnected");
+      setConnectionStatus("connected");
+      setError(null);
+    });
+    socket.addEventListener("message", (event) => {
+      if (cancelled) {
         return;
       }
-      setConnectionStatus("connecting");
-      const ws = new WebSocket(`${wsUrl}/ws/emissions`);
-      socket = ws;
-      ws.onopen = () => {
-        if (cancelled) {
-          return;
-        }
-        backoff = INITIAL_BACKOFF;
-        setConnectionStatus("connected");
-        setError(null);
-      };
-      ws.onmessage = (event) => {
-        if (cancelled) {
-          return;
-        }
-        try {
-          const data = JSON.parse(String(event.data)) as
-            SegmentUpdate | EmissionUpdate;
-          // One tick per second is all the header clock can show.
-          const nowMs = Date.now();
-          const messageTime = new Date(nowMs).toISOString();
-          const stamp = (value: string) => {
-            if (nowMs - lastStampRef.current < 1000) {
-              return;
-            }
-            lastStampRef.current = nowMs;
-            setLastMessageAt(value);
+      try {
+        const data: unknown = JSON.parse(String(event.data));
+        // One tick per second is all the header clock can show.
+        const nowMs = Date.now();
+        const messageTime = new Date(nowMs).toISOString();
+        const stamp = (value: string) => {
+          if (nowMs - lastStampRef.current < 1000) {
+            return;
+          }
+          lastStampRef.current = nowMs;
+          setLastMessageAt(value);
+        };
+        const segment = parseSegmentUpdateMessage(data);
+        if (segment) {
+          const time = segmentTimestampOf(segment.data);
+          if (
+            time <= 0 ||
+            time < (segmentLatestRef.current.get(segment.segment_id) ?? 0)
+          ) {
+            stamp(messageTime);
+            return;
+          }
+          const analytical = {
+            ...segment.data,
+            segment_id: segment.segment_id,
           };
-          if (validSegmentMessage(data)) {
-            const segment = data;
-            const time = segmentTimestampOf(segment.data);
-            if (
-              time <= 0 ||
-              time < (segmentLatestRef.current.get(segment.segment_id) ?? 0)
-            ) {
-              stamp(messageTime);
-              return;
-            }
-            const analytical = {
-              ...segment.data,
-              segment_id: segment.segment_id,
-            };
-            if (validRealtimeSegment(analytical)) {
-              setSegmentEmissionMap((previous) =>
-                isNewerSegment(analytical, previous.get(segment.segment_id))
-                  ? new Map(previous).set(segment.segment_id, analytical)
-                  : previous,
-              );
-            }
-            segmentLatestRef.current.set(segment.segment_id, time);
-          } else if ((data as { type?: string }).type === "track_update") {
-            // Boxes come from the MJPEG stream; ignore per-frame tracks.
-            return;
-          } else if (validCameraMessage(data)) {
-            const time = timestampOf(data);
-            if (
-              time <= 0 ||
-              time < (latestRef.current.get(data.camera_id) ?? 0)
-            ) {
-              stamp(messageTime);
-              return;
-            }
-            latestRef.current.set(data.camera_id, time);
-            setEmissionMap((prev) => new Map(prev).set(data.camera_id, data));
-          } else if ((data as { type?: string }).type !== "system_status") {
-            setError("Pesan realtime tidak valid");
-            return;
+          if (validRealtimeSegment(analytical)) {
+            setSegmentEmissionMap((previous) =>
+              isNewerSegment(analytical, previous.get(segment.segment_id))
+                ? new Map(previous).set(segment.segment_id, analytical)
+                : previous,
+            );
           }
-          stamp(messageTime);
-        } catch {
-          if (!cancelled) {
+          segmentLatestRef.current.set(segment.segment_id, time);
+        } else if (
+          typeof data === "object" &&
+          data !== null &&
+          (data as { type?: string }).type === "track_update"
+        ) {
+          // Boxes come from the MJPEG stream; ignore per-frame tracks.
+          return;
+        } else {
+          const camera = parseCameraEmissionMessage(data);
+          if (camera) {
+            const time = timestampOf(camera);
+            if (
+              time <= 0 ||
+              time < (latestRef.current.get(camera.camera_id) ?? 0)
+            ) {
+              stamp(messageTime);
+              return;
+            }
+            latestRef.current.set(camera.camera_id, time);
+            setEmissionMap((prev) =>
+              new Map(prev).set(camera.camera_id, camera),
+            );
+          } else if (
+            typeof data !== "object" ||
+            data === null ||
+            (data as { type?: string }).type !== "system_status"
+          ) {
             setError("Pesan realtime tidak valid");
+            return;
           }
         }
-      };
-      ws.onclose = () => {
+        stamp(messageTime);
+      } catch {
         if (!cancelled) {
-          setConnectionStatus("disconnected");
-          timer = setTimeout(() => {
-            backoff = Math.min(backoff * 2, MAX_BACKOFF);
-            connect();
-          }, backoff);
+          setError("Pesan realtime tidak valid");
         }
-      };
-      ws.onerror = () => ws.close();
-    };
-    connect();
+      }
+    });
+    socket.addEventListener("close", () => {
+      if (!cancelled) {
+        setConnectionStatus("disconnected");
+      }
+    });
     return () => {
       cancelled = true;
       controller.abort();
-      if (timer) {
-        clearTimeout(timer);
-      }
-      socket?.close();
+      socket.close();
     };
   }, [queryClient]);
 
