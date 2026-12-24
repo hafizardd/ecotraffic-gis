@@ -1,9 +1,13 @@
-import type { components } from "@/generated/api";
-
-type ApiSchemas = components["schemas"];
+import type {
+  CameraEmissionsResponse as ApiCameraEmissionsResponse,
+  CameraFeature as ApiCameraFeature,
+  CameraProperties as ApiCameraProperties,
+  EmissionRow as ApiEmissionRow,
+  SegmentEmissionResponse as ApiSegmentEmissionResponse,
+} from "@/generated/api";
 
 type CameraProperties = Omit<
-  ApiSchemas["CameraProperties"],
+  ApiCameraProperties,
   "status" | "freshness_status" | "data_source"
 > & {
   status: "active" | "degraded" | "offline";
@@ -12,7 +16,7 @@ type CameraProperties = Omit<
 };
 
 export type CameraFeature = Omit<
-  ApiSchemas["CameraFeature"],
+  ApiCameraFeature,
   "type" | "geometry" | "properties"
 > & {
   type: "Feature";
@@ -28,10 +32,7 @@ export type CameraFeatureCollection = {
   features: CameraFeature[];
 };
 
-type EmissionMeasurementFields = Omit<
-  ApiSchemas["EmissionRow"],
-  "id" | "timestamp"
->;
+type EmissionMeasurementFields = Omit<ApiEmissionRow, "id" | "timestamp">;
 
 export interface EmissionUpdate extends EmissionMeasurementFields {
   type?: "emission_update";
@@ -69,7 +70,7 @@ export interface EmissionUpdate extends EmissionMeasurementFields {
   instant_emission?: Record<string, number>;
 }
 
-export type CameraEmissionsResponse = ApiSchemas["CameraEmissionsResponse"];
+export type CameraEmissionsResponse = ApiCameraEmissionsResponse;
 
 interface SegmentProperties {
   segment_id: string;
@@ -124,7 +125,7 @@ export interface SegmentFeatureCollection {
   features: SegmentFeature[];
 }
 export type SegmentEmissionDetail = Omit<
-  ApiSchemas["SegmentEmissionResponse"],
+  ApiSegmentEmissionResponse,
   | "volume_per_hour"
   | "vkt_km_h"
   | "pollutant_totals_g_h"

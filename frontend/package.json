@@ -9,7 +9,7 @@
     "start": "bun --bun next start",
     "knip": "knip",
     "jscpd": "jscpd",
-    "gen:api": "sh -c 'tmp=$(mktemp) && (cd ../backend && uv run python -c \"import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))\") > \"$tmp\" && bunx --yes --package=typescript@5 --package=openapi-typescript@7.13.0 openapi-typescript \"$tmp\" -o src/generated/api.ts && rm -f \"$tmp\"'"
+    "gen:api": "sh -c 'tmp=$(mktemp) && (cd ../backend && uv run python -c \"import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))\") > \"$tmp\" && OPENAPI_SPEC=\"$tmp\" bunx orval --config orval.config.ts && rm -f \"$tmp\"'"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
@@ -39,6 +39,7 @@
     "@types/react-dom": "^19",
     "jscpd": "^5.4.4",
     "knip": "^6.58.0",
+    "orval": "^8.55.0",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4",
     "typescript": "^7.1.2"
