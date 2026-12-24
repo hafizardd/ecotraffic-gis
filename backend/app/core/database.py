@@ -24,8 +24,18 @@ class Base(DeclarativeBase):
     pass
 
 
+def _uses_transaction_pooler(url: str) -> bool:
+    """Detect transaction-mode poolers where server-side prepared statements break."""
+    lowered = url.lower()
+    return (
+        "pooler.supabase.com" in lowered
+        or "-pooler." in lowered
+        or "pgbouncer=true" in lowered
+    )
+
+
 # ------------------------------------------------------------------
-# Get Synchronous engine and session for Alembic migrations
+# Get Synchronous engine and session for Alembic migrations and workers
 # ------------------------------------------------------------------
 
 
@@ -35,7 +45,15 @@ def get_sync_engine():
     if os.getenv("VERCEL"):
         engine_kwargs["poolclass"] = NullPool
     else:
-        engine_kwargs.update(pool_pre_ping=True, pool_size=10, max_overflow=10)
+        # Tracker/reconciliation uses a single worker writer, so a small pool
+        # keeps total connections within free-tier DB limits when embedded.
+        engine_kwargs.update(
+            pool_pre_ping=True,
+            pool_size=4,
+            max_overflow=4,
+            pool_timeout=30,
+            pool_recycle=300,
+        )
     engine = create_engine(
         settings.DATABASE_URL_SYNC,
         **engine_kwargs,
@@ -85,10 +103,16 @@ def get_engine():
         # event loops and hit Supabase pooler limits if connections stay pooled.
         engine_kwargs["poolclass"] = NullPool
     else:
-        engine_kwargs["pool_pre_ping"] = True
+        engine_kwargs.update(
+            pool_pre_ping=True,
+            pool_size=5,
+            max_overflow=10,
+            pool_timeout=30,
+            pool_recycle=300,
+        )
 
     if settings.DATABASE_URL.startswith("postgresql+asyncpg://") and (
-        is_serverless or "pooler.supabase.com" in settings.DATABASE_URL
+        is_serverless or _uses_transaction_pooler(settings.DATABASE_URL)
     ):
         engine_kwargs["connect_args"] = {"statement_cache_size": 0}
 
@@ -109,6 +133,18 @@ def get_session_factory():
     )
 
 
+async def dispose_engines() -> None:
+    """Dispose initialized async and sync pools on graceful shutdown."""
+    if get_engine.cache_info().currsize:
+        await get_engine().dispose()
+    get_session_factory.cache_clear()
+    get_engine.cache_clear()
+    if get_sync_engine.cache_info().currsize:
+        get_sync_engine().dispose()
+    get_sync_session_factory.cache_clear()
+    get_sync_engine.cache_clear()
+
+
 # ------------------------------------------------------------------
 # FastAPI dependency - yields a session per request, always closes it
 # ------------------------------------------------------------------
@@ -123,8 +159,6 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
-        finally:
-            await session.close()
 
 
 # scope="function" returns the connection before the response body is sent, so a

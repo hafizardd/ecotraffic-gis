@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Swatch } from "@/components/charts/theme";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,25 +15,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ORDERED_POLLUTANTS } from "@/constants/emissions";
-import { useEmissionsContext } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
+import type { EmissionUpdate } from "@/types";
 import { emissionReading, finiteNumber } from "./emissionReading";
 
-export default function EmissionStats({
-  cameraId,
+function EmissionStats({
+  emission,
+  waiting,
 }: {
-  cameraId: string | null;
+  emission: EmissionUpdate | null;
+  waiting: boolean;
 }) {
-  const { emissionMap, connectionStatus } = useEmissionsContext();
   const { t, lang } = useLanguage();
-  const liveEmission =
-    (cameraId ? emissionMap.get(cameraId) : null) ??
-    emissionMap.values().next().value ??
-    null;
-  const reading = liveEmission ? emissionReading(liveEmission) : null;
-  const waiting = !liveEmission && connectionStatus !== "disconnected";
-  const observed = formatTimeWib(liveEmission?.timestamp, lang);
+  const reading = emission ? emissionReading(emission) : null;
+  const observed = formatTimeWib(emission?.timestamp, lang);
 
   return (
     <Panel
@@ -96,3 +93,5 @@ export default function EmissionStats({
     </Panel>
   );
 }
+
+export default memo(EmissionStats);

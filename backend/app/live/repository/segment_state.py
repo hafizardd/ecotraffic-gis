@@ -66,13 +66,21 @@ def load_segment_states(redis: Any) -> dict[str, dict]:
         key.decode("utf-8") if isinstance(key, bytes) else key
         for key in redis.scan_iter(match="emission:segment:*")
     ]
-    states = {
-        segment_id: load_segment_state(redis, segment_id)
-        for segment_id in (key.removeprefix("emission:segment:") for key in keys)
-    }
-    return {
-        segment_id: state for segment_id, state in states.items() if state is not None
-    }
+    if not keys:
+        return {}
+    if hasattr(redis, "mget"):
+        values = redis.mget(keys)
+    else:
+        values = [redis.get(key) for key in keys]
+    states: dict[str, dict] = {}
+    for key, value in zip(keys, values, strict=False):
+        if value is None:
+            continue
+        segment_id = key.removeprefix("emission:segment:")
+        states[segment_id] = json.loads(
+            value.decode("utf-8") if isinstance(value, bytes) else value
+        )
+    return states
 
 
 def _epoch(value: str | None) -> float:

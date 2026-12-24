@@ -59,6 +59,23 @@ export function useMjpegStream({
     let attemptStarted = lastFrame;
     let failed = false;
     let timeoutReported = false;
+    let lastUiUpdate = 0;
+    let lastStatus: StreamStatus = "loading";
+    let lastGap = 0;
+    let lastHasFrame = false;
+
+    const pushStatus = (next: StreamStatus) => {
+      if (next !== lastStatus) {
+        lastStatus = next;
+        setStatus(next);
+      }
+    };
+    const pushGap = (next: number) => {
+      if (next !== lastGap) {
+        lastGap = next;
+        setGap(next);
+      }
+    };
 
     const connect = async () => {
       if (disposed || document.hidden) {
@@ -70,7 +87,7 @@ export function useMjpegStream({
       attemptStarted = waitingSince;
       timeoutReported = false;
       failed = false;
-      setStatus(received ? "delayed" : "loading");
+      pushStatus(received ? "delayed" : "loading");
       try {
         const body = await openMjpegStream(cameraId, attempt.signal);
         await readMjpeg(body, async (jpeg, metadata) => {
@@ -104,16 +121,23 @@ export function useMjpegStream({
                 performance.now() - waitingSince,
               );
             }
+            const nowPerf = performance.now();
             lastId = metadata.id;
             received = true;
-            lastFrame = performance.now() - metadata.ageMs;
+            lastFrame = nowPerf - metadata.ageMs;
             if (metadata.ageMs < 3000) {
               backoff = 1000;
             }
-            setGap(Math.floor(metadata.ageMs / 1000));
-            setFrameAt(Date.now() - metadata.ageMs);
-            setHasFrame(true);
-            setStatus(metadata.ageMs >= 3000 ? "delayed" : "streaming");
+            if (!lastHasFrame) {
+              lastHasFrame = true;
+              setHasFrame(true);
+            }
+            pushStatus(metadata.ageMs >= 3000 ? "delayed" : "streaming");
+            if (nowPerf - lastUiUpdate >= 1000) {
+              lastUiUpdate = nowPerf;
+              pushGap(Math.floor(metadata.ageMs / 1000));
+              setFrameAt(Date.now() - metadata.ageMs);
+            }
           } finally {
             bitmap.close();
           }
@@ -123,7 +147,7 @@ export function useMjpegStream({
           return;
         }
         failed = true;
-        setStatus("error");
+        pushStatus("error");
         reportTelemetry(
           "video_error",
           "video",
@@ -140,9 +164,9 @@ export function useMjpegStream({
         return;
       }
       const elapsed = performance.now() - lastFrame;
-      setGap(Math.floor(elapsed / 1000));
+      pushGap(Math.floor(elapsed / 1000));
       if (!failed && elapsed >= 3000) {
-        setStatus("delayed");
+        pushStatus("delayed");
       }
       if (!timeoutReported && elapsed >= 15000) {
         reportTelemetry("video_loading_timeout", "video", "timeout", elapsed);
@@ -155,7 +179,7 @@ export function useMjpegStream({
       ) {
         controller?.abort();
         failed = true;
-        setStatus("error");
+        pushStatus("error");
         retry = setTimeout(() => void connect(), backoff);
         backoff = Math.min(backoff * 2, 30000);
       }

@@ -20,7 +20,7 @@ async def get(db: AsyncSession, camera_id: str) -> Camera | None:
 async def list_live_with_geojson(db: AsyncSession) -> list[tuple[Camera, dict]]:
     query = (
         select(Camera, text("ST_AsGeoJSON(cameras.location)::json as geojson"))
-        .where(Camera.is_active == True)
+        .where(Camera.is_active.is_(True))
         .where(Camera.camera_id.in_(settings.track_cams_list))
     )
     result = await db.execute(query.order_by(Camera.created_at))
@@ -30,7 +30,7 @@ async def list_live_with_geojson(db: AsyncSession) -> list[tuple[Camera, dict]]:
 async def list_active_tracked(db: AsyncSession) -> list[Camera]:
     result = await db.execute(
         select(Camera)
-        .where(Camera.is_active == True)
+        .where(Camera.is_active.is_(True))
         .where(Camera.camera_id.in_(settings.track_cams_list))
     )
     return list(result.scalars().all())

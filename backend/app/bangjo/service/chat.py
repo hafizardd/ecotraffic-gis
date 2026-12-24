@@ -30,6 +30,7 @@ from app.bangjo.domain.intent import classify_intent, dispatch_scope
 from app.bangjo.schema import ChatRequest
 from app.bangjo.service import context as contexts
 from app.core.config import settings
+from app.core.database import get_session_factory
 from app.core.errors import UpstreamFailed
 from app.live.repository.reader import LiveStore
 
@@ -37,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 async def chat(
-    db: AsyncSession,
+    db: AsyncSession | None,
     live: LiveStore,
     redis: aioredis.Redis | None,
     payload: ChatRequest,
@@ -79,9 +80,17 @@ async def chat(
     timings["resolve_ms"] = round((time.monotonic() - started) * 1000, 2)
 
     context_started = time.monotonic()
-    context, label, error = await contexts.build_for_scope(
-        db, live, scope, payload.message
-    )
+    # Keep any DB session scoped strictly to context retrieval so we never hold
+    # an open transaction while waiting on Groq HTTP calls.
+    if db is not None:
+        context, label, error = await contexts.build_for_scope(
+            db, live, scope, payload.message
+        )
+    else:
+        async with get_session_factory()() as session:
+            context, label, error = await contexts.build_for_scope(
+                session, live, scope, payload.message
+            )
     if error is not None:
         timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
         return error

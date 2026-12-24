@@ -1,5 +1,16 @@
-import test from "node:test";
+import test, { afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+
+const originalFetch = globalThis.fetch;
+beforeEach(() => {
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, ...init });
+    return Response.json({});
+  };
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 process.env.NEXT_PUBLIC_API_URL = "https://api.example";
 const {
@@ -14,10 +25,6 @@ const { analyticsAnchor, analyticsQuery } =
   await import("../src/utils/emissionAnalytics.ts");
 
 const requests = [];
-globalThis.fetch = async (url, init) => {
-  requests.push({ url, ...init });
-  return Response.json({});
-};
 const query = { source_mode: "CSV_AND_LIVE" };
 
 test("reads use the HTTP cache until a delete makes it untrustworthy", async (t) => {

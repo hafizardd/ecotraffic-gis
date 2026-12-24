@@ -3,6 +3,7 @@ loudly with ``BangJoLLMError`` instead of substituting a deterministic answer.""
 
 import logging
 import time
+from functools import cache
 
 import httpx
 
@@ -30,6 +31,24 @@ class BangJoLLMError(RuntimeError):
 
 
 _RETRYABLE_LLM_STATUS = (429, 500, 502, 503, 504)
+
+
+@cache
+def _cached_http_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=settings.BANGJO_TIMEOUT_SECONDS,
+        headers={"Content-Type": "application/json"},
+    )
+
+
+def get_http_client() -> httpx.AsyncClient:
+    return _cached_http_client()
+
+
+async def close_http_client() -> None:
+    if _cached_http_client.cache_info().currsize:
+        await _cached_http_client().aclose()
+    _cached_http_client.cache_clear()
 
 
 def _llm_attempts() -> list[dict]:
@@ -104,10 +123,45 @@ async def ask(
         parse_ms: float | None = None
 
         try:
-            async with httpx.AsyncClient(
-                timeout=settings.BANGJO_TIMEOUT_SECONDS
-            ) as client:
-                result = await _call(client, attempt, conversation)
+            client = get_http_client()
+            result = await _call(client, attempt, conversation)
+            if result["finish_reason"] == "length":
+                reason = "length"
+                logger.warning(
+                    "bangjo_llm_attempt_failed",
+                    extra=_diagnostics(attempt, result, estimated_input, reason),
+                )
+                continue
+            llm_ms = round((time.monotonic() - started) * 1000, 2)
+            parse_started = time.monotonic()
+            try:
+                content = validate_markdown(result["raw"])
+            except ValueError:
+                logger.warning(
+                    "bangjo_llm_parse_failed",
+                    extra=_diagnostics(attempt, result, estimated_input),
+                )
+                tail = [
+                    {"role": "assistant", "content": result["raw"]},
+                    {"role": "user", "content": CORRECTIVE_PROMPT},
+                ]
+                retry = fit_messages(
+                    system,
+                    user_turn(message, used_context),
+                    history,
+                    budget,
+                    tail,
+                )
+                if retry is None:
+                    retry = [
+                        {"role": "system", "content": system},
+                        {
+                            "role": "user",
+                            "content": user_turn(message, used_context),
+                        },
+                        *tail,
+                    ]
+                result = await _call(client, attempt, retry)
                 if result["finish_reason"] == "length":
                     reason = "length"
                     logger.warning(
@@ -115,47 +169,8 @@ async def ask(
                         extra=_diagnostics(attempt, result, estimated_input, reason),
                     )
                     continue
-                llm_ms = round((time.monotonic() - started) * 1000, 2)
-                parse_started = time.monotonic()
-                try:
-                    content = validate_markdown(result["raw"])
-                except ValueError:
-                    logger.warning(
-                        "bangjo_llm_parse_failed",
-                        extra=_diagnostics(attempt, result, estimated_input),
-                    )
-                    tail = [
-                        {"role": "assistant", "content": result["raw"]},
-                        {"role": "user", "content": CORRECTIVE_PROMPT},
-                    ]
-                    retry = fit_messages(
-                        system,
-                        user_turn(message, used_context),
-                        history,
-                        budget,
-                        tail,
-                    )
-                    if retry is None:
-                        retry = [
-                            {"role": "system", "content": system},
-                            {
-                                "role": "user",
-                                "content": user_turn(message, used_context),
-                            },
-                            *tail,
-                        ]
-                    result = await _call(client, attempt, retry)
-                    if result["finish_reason"] == "length":
-                        reason = "length"
-                        logger.warning(
-                            "bangjo_llm_attempt_failed",
-                            extra=_diagnostics(
-                                attempt, result, estimated_input, reason
-                            ),
-                        )
-                        continue
-                    content = validate_markdown(result["raw"])
-                parse_ms = round((time.monotonic() - parse_started) * 1000, 2)
+                content = validate_markdown(result["raw"])
+            parse_ms = round((time.monotonic() - parse_started) * 1000, 2)
             logger.info(
                 "bangjo_llm_call",
                 extra={
@@ -176,7 +191,7 @@ async def ask(
             return {"content": content, "source": "llm"}
         except httpx.TimeoutException:
             reason = "timeout"
-            logger.exception(
+            logger.warning(
                 "bangjo_llm_attempt_failed",
                 extra=_diagnostics(attempt, result, estimated_input, reason),
             )
@@ -184,7 +199,7 @@ async def ask(
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code if exc.response is not None else None
             reason = "payload_too_large" if status == 413 else "http_error"
-            logger.exception(
+            logger.warning(
                 "bangjo_llm_attempt_failed",
                 extra={
                     **_diagnostics(attempt, result, estimated_input, reason),
@@ -199,10 +214,7 @@ async def ask(
                 reduced = fit_messages(system, user_turn(message, minimal), [], budget)
                 if reduced is not None:
                     try:
-                        async with httpx.AsyncClient(
-                            timeout=settings.BANGJO_TIMEOUT_SECONDS
-                        ) as client:
-                            result = await _call(client, attempt, reduced)
+                        result = await _call(get_http_client(), attempt, reduced)
                         content = validate_markdown(result["raw"])
                         logger.info(
                             "bangjo_llm_call",

@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import traceback
 from contextvars import ContextVar
 from datetime import UTC, datetime
 
@@ -47,8 +48,6 @@ class JsonFormatter(logging.Formatter):
             data["request_id"] = request_id.get()
         if record.exc_info:
             # Exception messages can contain SQL parameters or credentials. Keep type and stack locations only.
-            import traceback
-
             data["exception_type"] = record.exc_info[0].__name__
             data["stack"] = [
                 {"file": f.filename, "line": f.lineno, "function": f.name}

@@ -1,12 +1,12 @@
-"use client";
+import type { Metadata } from "next";
+import LiveMonitorPage from "@/components/Live/LiveMonitorPage";
 
-import { EmissionsProvider } from "@/context/EmissionsContext";
-import DashboardShell from "@/components/Dashboard/DashboardShell";
+export const metadata: Metadata = {
+  title: {
+    absolute: "Live Monitor · EcoTraffic GIS",
+  },
+};
 
-export default function Home() {
-  return (
-    <EmissionsProvider>
-      <DashboardShell />
-    </EmissionsProvider>
-  );
+export default function HomePage() {
+  return <LiveMonitorPage />;
 }

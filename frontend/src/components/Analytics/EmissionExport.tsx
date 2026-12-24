@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+
+import { useMutation } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -16,25 +17,25 @@ export default function EmissionExport({
   disabled?: boolean;
 }) {
   const { t } = useLanguage();
-  const [busy, setBusy] = useState(false);
-  async function download() {
-    setBusy(true);
-    try {
-      await exportEmissionHistory(query, "csv");
-    } catch {
+  const { mutate, isPending } = useMutation({
+    mutationFn: () => exportEmissionHistory(query, "csv"),
+    onError: () => {
       toast.error(t("export.error"));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
+
   return (
     <Button
       variant="outline"
-      disabled={disabled || busy}
+      disabled={disabled || isPending}
       title={t("history.exportNote")}
-      onClick={() => void download()}
+      onClick={() => mutate()}
     >
-      {busy ? <Spinner aria-hidden="true" /> : <Download aria-hidden="true" />}
+      {isPending ? (
+        <Spinner aria-hidden="true" />
+      ) : (
+        <Download aria-hidden="true" />
+      )}
       {t("action.export")}
     </Button>
   );

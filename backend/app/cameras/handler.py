@@ -20,10 +20,10 @@ async def get_cameras(db: DbSession):
 
 # Live routes before /{camera_id} so the generic route never shadows them.
 @router.get("/{camera_id}/live/playlist.m3u8")
-async def get_live_playlist(camera_id: str, db: DbSession, http: HttpClient):
+async def get_live_playlist(camera_id: str, http: HttpClient):
     """Proxied HLS playlist with Referer injection (browser can't set Referer)."""
     return Response(
-        content=await service.live_playlist(db, http, camera_id),
+        content=await service.live_playlist(None, http, camera_id),
         media_type="application/vnd.apple.mpegurl",
         headers={"Cache-Control": "no-cache"},
     )
@@ -40,7 +40,7 @@ async def get_live_segment(
     media_type = segment_media_type(safe)
     if safe.endswith(".m3u8"):
         return Response(
-            content=await service.live_child_playlist(db, http, camera_id, safe),
+            content=await service.live_child_playlist(None, http, camera_id, safe),
             media_type=media_type,
             headers={"Cache-Control": "no-cache"},
         )
@@ -70,15 +70,15 @@ async def get_camera(camera_id: str, db: DbSession):
 
 
 @router.get("/{camera_id}/snapshot")
-async def get_camera_snapshot(camera_id: str, db: DbSession, live: LiveStoreDep):
+async def get_camera_snapshot(camera_id: str, live: LiveStoreDep):
     """Latest camera JPEG."""
     return Response(
-        content=await service.snapshot(db, live, camera_id),
+        content=await service.snapshot(None, live, camera_id),
         media_type="image/jpeg",
     )
 
 
 @router.get("/{camera_id}/tracks")
 async def get_camera_tracks(camera_id: str):
-    """Latest track payload + normalized ROI for the verification overlay."""
+    """Normalized ROI polygon for the camera verification overlay."""
     return service.roi(camera_id)

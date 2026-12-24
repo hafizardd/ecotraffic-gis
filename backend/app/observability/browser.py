@@ -1,6 +1,5 @@
 """Bounded, best-effort client telemetry. Never trusted for billing/security decisions."""
 
-import json
 import os
 import time
 from typing import Literal
@@ -56,8 +55,13 @@ async def telemetry(request: Request):
     global _tokens, _updated
     if os.getenv("BROWSER_TELEMETRY_ENABLED", "false").lower() != "true":
         return Response(status_code=204)
-    origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
-    if request.headers.get("origin") not in origins:
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    origins = {
+        item.strip().rstrip("/")
+        for item in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+        if item.strip()
+    }
+    if origin not in origins:
         return Response(status_code=403)
     # Per-process aggregate cap; ingress should additionally enforce a per-IP limit.
     now = time.monotonic()
@@ -72,7 +76,7 @@ async def telemetry(request: Request):
         if len(payload) > 8192:
             return Response(status_code=413)
     try:
-        batch = Batch.model_validate(json.loads(payload))
+        batch = Batch.model_validate_json(bytes(payload))
     except (ValueError, ValidationError):
         return Response(status_code=422)
     for event in batch.events:

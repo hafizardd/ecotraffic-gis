@@ -1,5 +1,6 @@
 "use client";
 
+import { memo, useCallback, useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -27,13 +28,17 @@ import { useRollingCo2Series } from "@/hooks/useRollingCo2Series";
 import { formatG, formatLocalizedNumber, formatTimeWib } from "@/i18n/format";
 import type { EmissionUpdate } from "@/types";
 
+const INITIAL_DIMENSION = { width: 300, height: 176 };
+const CHART_MARGIN = { top: 8, right: 4, left: 0, bottom: 0 };
+const ACTIVE_DOT = { r: 4 };
+
 interface EmissionChartProps {
   cameraId: string | null;
   liveEmission: EmissionUpdate | null;
   unavailable?: boolean;
 }
 
-export default function EmissionChart({
+function EmissionChart({
   cameraId,
   liveEmission,
   unavailable = false,
@@ -44,11 +49,30 @@ export default function EmissionChart({
     liveEmission,
   );
 
-  const values = visibleData.map((point) => point.co2);
-  const average = values.length
-    ? values.reduce((sum, value) => sum + value, 0) / values.length
-    : null;
-  const peak = values.length ? Math.max(...values) : null;
+  const { average, peak } = useMemo(() => {
+    if (!visibleData.length) {
+      return { average: null, peak: null };
+    }
+    let sum = 0;
+    let max = Number.NEGATIVE_INFINITY;
+    for (const point of visibleData) {
+      sum += point.co2;
+      if (point.co2 > max) {
+        max = point.co2;
+      }
+    }
+    return { average: sum / visibleData.length, peak: max };
+  }, [visibleData]);
+
+  const formatXAxis = useCallback(
+    (value: string) => formatTimeWib(value, lang) ?? "",
+    [lang],
+  );
+  const formatYAxis = useCallback(
+    (value: number) => formatLocalizedNumber(value, lang, 0),
+    [lang],
+  );
+
   const showError = error || (unavailable && !rows.length);
   const showLoading = loading && !showError;
   const showEmpty = !loading && !showError && !visibleData.length;
@@ -108,18 +132,13 @@ export default function EmissionChart({
             width="100%"
             debounce={CHART_RESIZE_DEBOUNCE_MS}
             height="100%"
-            initialDimension={{ width: 300, height: 176 }}
+            initialDimension={INITIAL_DIMENSION}
           >
-            <AreaChart
-              data={visibleData}
-              margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
-            >
+            <AreaChart data={visibleData} margin={CHART_MARGIN}>
               <CartesianGrid {...CHART_GRID} />
               <XAxis
                 dataKey="timestamp"
-                tickFormatter={(value: string) =>
-                  formatTimeWib(value, lang) ?? ""
-                }
+                tickFormatter={formatXAxis}
                 minTickGap={40}
                 tickMargin={8}
                 axisLine={CHART_AXIS_LINE}
@@ -131,9 +150,7 @@ export default function EmissionChart({
                 axisLine={false}
                 tickLine={false}
                 tick={CHART_TICK}
-                tickFormatter={(value: number) =>
-                  formatLocalizedNumber(value, lang, 0)
-                }
+                tickFormatter={formatYAxis}
               />
               <Tooltip
                 cursor={CHART_CURSOR}
@@ -161,7 +178,7 @@ export default function EmissionChart({
                 fill="var(--c-co2)"
                 fillOpacity={0.1}
                 dot={false}
-                activeDot={{ r: 4 }}
+                activeDot={ACTIVE_DOT}
                 connectNulls={false}
                 isAnimationActive={false}
               />
@@ -172,3 +189,5 @@ export default function EmissionChart({
     </Panel>
   );
 }
+
+export default memo(EmissionChart);

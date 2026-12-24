@@ -19,7 +19,14 @@ from app.live.domain import camera_state
 from app.live.repository import writer
 from app.live.repository.writer import LivePublisher
 from app.observability import metrics
-from app.tracking.client.detector import Detector, annotate, parse_tracks, shrink, track
+from app.tracking.client.detector import (
+    Detector,
+    _roi_polygon,
+    annotate,
+    parse_tracks,
+    shrink,
+    track,
+)
 from app.tracking.domain.flow import (
     CompletedFlow,
     FlowState,
@@ -97,7 +104,14 @@ def process(
         tracker, state, occupancy, flow_exits, instant_emission, captured_at
     )
     annotated = shrink(
-        annotate(tracker.detector, frame, result), settings.STREAM_MAX_WIDTH
+        annotate(
+            tracker.detector,
+            frame,
+            result,
+            roi_poly=_roi_polygon(camera_id, frame),
+            use_cached_roi=True,
+        ),
+        settings.STREAM_MAX_WIDTH,
     )
     try:
         writer.save_snapshot(tracker.live, camera_id, annotated, time.time())

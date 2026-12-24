@@ -1,6 +1,36 @@
+import { WIB_TIME_ZONE } from "@/utils/wib";
 import type { Language } from "./preferences";
 
 export const EMPTY_VALUE = "—";
+
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getNumberFormatter(
+  locale: string,
+  options: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  const key = `${locale}|${options.maximumFractionDigits ?? ""}|${options.signDisplay ?? ""}`;
+  let formatter = numberFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, options);
+    numberFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+function getDateTimeFormatter(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale}|${options.timeZone ?? ""}|${options.day ?? ""}|${options.month ?? ""}|${options.year ?? ""}|${options.hour ?? ""}|${options.minute ?? ""}|${options.second ?? ""}|${options.hourCycle ?? ""}`;
+  let formatter = dateTimeFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateTimeFormatters.set(key, formatter);
+  }
+  return formatter;
+}
 
 // Backend labels can still carry internal identifiers; the UI only shows human names.
 export function stripInternalIds(value: string): string {
@@ -26,7 +56,7 @@ export function formatLocalizedNumber(
   if (value == null || !Number.isFinite(value)) {
     return EMPTY_VALUE;
   }
-  return new Intl.NumberFormat(localeFor(lang), {
+  return getNumberFormatter(localeFor(lang), {
     maximumFractionDigits: maxFractionDigits,
   }).format(value);
 }
@@ -82,8 +112,8 @@ export function formatTimeWib(
   if (Number.isNaN(date.getTime())) {
     return null;
   }
-  return new Intl.DateTimeFormat(localeFor(lang), {
-    timeZone: "Asia/Jakarta",
+  return getDateTimeFormatter(localeFor(lang), {
+    timeZone: WIB_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
     ...(withSeconds ? { second: "2-digit" } : {}),
@@ -103,8 +133,8 @@ export function formatDateWib(
   if (Number.isNaN(date.getTime())) {
     return EMPTY_VALUE;
   }
-  return new Intl.DateTimeFormat(localeFor(lang), {
-    timeZone: "Asia/Jakarta",
+  return getDateTimeFormatter(localeFor(lang), {
+    timeZone: WIB_TIME_ZONE,
     day: "2-digit",
     month: "short",
     ...(withYear ? { year: "numeric" } : {}),
@@ -152,7 +182,7 @@ export function formatSignedPercent(
   if (value == null || !Number.isFinite(value)) {
     return EMPTY_VALUE;
   }
-  const formatted = new Intl.NumberFormat(localeFor(lang), {
+  const formatted = getNumberFormatter(localeFor(lang), {
     maximumFractionDigits: 1,
     signDisplay: "exceptZero",
   }).format(value);
@@ -215,12 +245,12 @@ export function formatChartTick(
     return formatTimeWib(value, lang, false) ?? EMPTY_VALUE;
   }
   const options: Intl.DateTimeFormatOptions = {
-    timeZone: "Asia/Jakarta",
+    timeZone: WIB_TIME_ZONE,
     day: "2-digit",
     month: "short",
     ...(duration > 7 * 86400000
       ? {}
       : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
   };
-  return new Intl.DateTimeFormat(localeFor(lang), options).format(date);
+  return getDateTimeFormatter(localeFor(lang), options).format(date);
 }

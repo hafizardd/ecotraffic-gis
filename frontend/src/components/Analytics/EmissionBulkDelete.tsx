@@ -1,5 +1,7 @@
 "use client";
+
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import {
   AlertDialog,
@@ -61,65 +63,61 @@ export default function EmissionBulkDelete({
   const [scope, setScope] = useState<Scope>("beyond");
   const [target, setTarget] = useState(page);
   const [matched, setMatched] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+
+  const previewMutation = useMutation({
+    mutationFn: async (review: boolean) => {
+      const response = await deleteEmissionHistory(query, {
+        page: target,
+        page_size: pageSize,
+        sort,
+        order,
+        scope,
+        dry_run: true,
+      });
+      return { found: response.matched ?? 0, review };
+    },
+    onSuccess: ({ found, review }) => {
+      setMatched(found);
+      if (review && found > 0) {
+        setOpen(false);
+        setConfirming(true);
+      }
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () =>
+      deleteEmissionHistory(query, {
+        page: target,
+        page_size: pageSize,
+        sort,
+        order,
+        scope,
+        dry_run: false,
+      }),
+    onSuccess: ({ deleted = 0 }) => {
+      toast.success(
+        t("delete.deleted", { n: formatLocalizedNumber(deleted, lang, 0) }),
+      );
+      onDeleted();
+    },
+    onError: () => {
+      toast.error(t("delete.deleteError"));
+    },
+    onSettled: () => {
+      setConfirming(false);
+    },
+  });
+
+  const busy = previewMutation.isPending || deleteMutation.isPending;
 
   function changeOpen(next: boolean) {
     if (next) {
       setTarget(page);
       setMatched(null);
-      setFailed(false);
+      previewMutation.reset();
     }
     setOpen(next);
-  }
-
-  const request = (dryRun: boolean) =>
-    deleteEmissionHistory(query, {
-      page: target,
-      page_size: pageSize,
-      sort,
-      order,
-      scope,
-      dry_run: dryRun,
-    });
-
-  async function count(): Promise<number | null> {
-    setBusy(true);
-    setFailed(false);
-    try {
-      const found = (await request(true)).matched ?? 0;
-      setMatched(found);
-      return found;
-    } catch {
-      setFailed(true);
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function review() {
-    // Always recount: rows may have arrived since the last preview.
-    if (await count()) {
-      setOpen(false);
-      setConfirming(true);
-    }
-  }
-
-  async function remove() {
-    setBusy(true);
-    try {
-      const { deleted = 0 } = await request(false);
-      toast.success(
-        t("delete.deleted", { n: formatLocalizedNumber(deleted, lang, 0) }),
-      );
-      onDeleted();
-    } catch {
-      toast.error(t("delete.deleteError"));
-    } finally {
-      setBusy(false);
-      setConfirming(false);
-    }
   }
 
   const scopes = SCOPES.map((value) => ({
@@ -204,7 +202,7 @@ export default function EmissionBulkDelete({
               {t("delete.matched", { n: matchedText })}
             </p>
           )}
-          {failed ? (
+          {previewMutation.isError ? (
             <p role="alert" className="text-destructive">
               {t("delete.previewError")}
             </p>
@@ -213,14 +211,14 @@ export default function EmissionBulkDelete({
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => void count()}
+              onClick={() => previewMutation.mutate(false)}
             >
               {t("delete.preview")}
             </Button>
             <Button
               variant="destructive"
               disabled={busy}
-              onClick={() => void review()}
+              onClick={() => previewMutation.mutate(true)}
             >
               {t("delete.action")}
             </Button>
@@ -244,7 +242,7 @@ export default function EmissionBulkDelete({
             <AlertDialogAction
               variant="destructive"
               disabled={busy}
-              onClick={() => void remove()}
+              onClick={() => deleteMutation.mutate()}
             >
               {t("delete.confirmAction")}
             </AlertDialogAction>

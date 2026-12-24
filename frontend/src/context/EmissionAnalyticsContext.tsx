@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -13,7 +14,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { AnalyticsQuery, EmissionAnalyticsFilter } from "@/types";
 import { expireAnalyticsHttpCache } from "@/services/api";
 import { analyticsAnchor, analyticsQuery } from "@/utils/emissionAnalytics";
-import { useEmissionsContext } from "./EmissionsContext";
+import {
+  useEmissionsConnection,
+  useSegmentEmissionMap,
+} from "./EmissionsContext";
 
 interface AnalyticsContextValue {
   filter: EmissionAnalyticsFilter;
@@ -29,27 +33,29 @@ export function EmissionAnalyticsProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const { segmentEmissionMap, connectionStatus } = useEmissionsContext();
+  const segmentEmissionMap = useSegmentEmissionMap();
+  const { connectionStatus } = useEmissionsConnection();
   const [filter, setFilter] = useState<EmissionAnalyticsFilter>({
     timeRange: "newest",
     from: null,
     to: null,
   });
   const [anchor, setAnchor] = useState(() => analyticsAnchor(Date.now()));
-  const refetch = useCallback(() => {
-    expireAnalyticsHttpCache();
+  const lastFactRef = useRef("");
+
+  const invalidateAnalytics = useCallback(() => {
     void queryClient.invalidateQueries({
       queryKey: ["emission-trend-and-composition"],
     });
     void queryClient.invalidateQueries({ queryKey: ["vehicle-analytics"] });
-    void queryClient.invalidateQueries({
-      queryKey: ["latest-segment-emissions"],
-    });
   }, [queryClient]);
+
   const refresh = useCallback(() => {
+    expireAnalyticsHttpCache();
     setAnchor(analyticsAnchor(Date.now()));
-    refetch();
-  }, [refetch]);
+    invalidateAnalytics();
+  }, [invalidateAnalytics]);
+
   const updateFilter = useCallback(
     (patch: Partial<EmissionAnalyticsFilter>) => {
       setFilter((previous) => ({ ...previous, ...patch }));
@@ -57,17 +63,46 @@ export function EmissionAnalyticsProvider({
     },
     [],
   );
+
   const following = !filter.from && !filter.to;
-  // The backend pushes a segment after storing its new fact, so that push is the
-  // moment the charts are out of date. Repeated pushes of one fact change nothing.
-  const latestFact = [...segmentEmissionMap.values()]
-    .map((segment) => new Date(segment.processed_at).toISOString())
-    .reduce((latest, time) => (time > latest ? time : latest), "");
-  useEffect(() => {
-    if (following && latestFact) {
-      refetch();
+
+  // Safely derive the latest valid processed_at timestamp across live segments.
+  const latestFact = useMemo(() => {
+    let latestMs = 0;
+    for (const segment of segmentEmissionMap.values()) {
+      const parsed = Date.parse(segment.processed_at);
+      if (Number.isFinite(parsed) && parsed > latestMs) {
+        latestMs = parsed;
+      }
     }
-  }, [following, latestFact, refetch]);
+    return latestMs > 0 ? new Date(latestMs).toISOString() : "";
+  }, [segmentEmissionMap]);
+
+  const latestMinute = useMemo(() => {
+    if (!latestFact) {
+      return "";
+    }
+    const parsed = Date.parse(latestFact);
+    return Number.isFinite(parsed) ? analyticsAnchor(parsed) : "";
+  }, [latestFact]);
+
+  // When a new minute arrives, the queryKey updates automatically below.
+  // Only invalidate explicitly when a new fact arrives inside the same minute.
+  useEffect(() => {
+    if (!following || !latestFact || latestFact === lastFactRef.current) {
+      return;
+    }
+    const previousFact = lastFactRef.current;
+    lastFactRef.current = latestFact;
+    if (!previousFact) {
+      return;
+    }
+    const prevMinute = analyticsAnchor(Date.parse(previousFact));
+    if (latestMinute === prevMinute) {
+      invalidateAnalytics();
+    }
+  }, [following, latestFact, latestMinute, invalidateAnalytics]);
+
   // Without the socket nothing announces new facts, so poll until it is back.
   const polling = following && connectionStatus !== "connected";
   useEffect(() => {
@@ -77,8 +112,8 @@ export function EmissionAnalyticsProvider({
     const timer = setInterval(refresh, 60000);
     return () => clearInterval(timer);
   }, [polling, refresh]);
-  const latestMinute = latestFact && analyticsAnchor(Date.parse(latestFact));
-  const now = latestMinute > anchor ? latestMinute : anchor;
+
+  const now = latestMinute && latestMinute > anchor ? latestMinute : anchor;
   const query = useMemo(() => analyticsQuery(filter, now), [filter, now]);
   const value = useMemo(
     () => ({ filter, query, setFilter: updateFilter, refresh }),

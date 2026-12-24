@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Maximize2, Pause, Play, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
@@ -73,7 +73,7 @@ function resolveOfflineMeta(
   return t("stream.offlineNoImageMeta");
 }
 
-export default function VideoFeed({
+function VideoFeed({
   cameraId,
   unavailable = false,
   onStatusChange,
@@ -247,3 +247,5 @@ export default function VideoFeed({
     </div>
   );
 }
+
+export default memo(VideoFeed);

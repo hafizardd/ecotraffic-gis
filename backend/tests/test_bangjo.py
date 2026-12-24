@@ -147,7 +147,7 @@ async def test_ask_llm_retries_once_when_first_response_is_unusable(monkeypatch)
     )
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     answer = await ask("halo", {}, [])
 
@@ -161,7 +161,7 @@ async def test_ask_llm_raises_instead_of_falling_back(monkeypatch):
     client = _FakeClient(["str", "..."])
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     with pytest.raises(BangJoLLMError) as exc:
         await ask("halo", {}, [])
@@ -188,7 +188,7 @@ async def test_ask_llm_retries_fallback_model_on_retryable_status(monkeypatch):
     client = _StatusFakeClient(
         [(429, ""), (200, "**Ringkasan** jawaban dari model cadangan.")]
     )
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     answer = await ask("halo", _base_context(), [])
 
@@ -206,7 +206,7 @@ async def test_ask_llm_raises_when_all_models_fail(monkeypatch):
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", "fallback/model")
     client = _StatusFakeClient([(429, ""), (503, "")])
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     with pytest.raises(BangJoLLMError) as exc:
         await ask("halo", _base_context(), [])
@@ -222,7 +222,7 @@ async def test_ask_llm_without_fallback_config_only_tries_primary(monkeypatch):
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
     client = _StatusFakeClient([(500, "")])
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     with pytest.raises(BangJoLLMError):
         await ask("halo", _base_context(), [])
@@ -241,7 +241,7 @@ async def test_ask_llm_retries_when_finish_reason_length(monkeypatch):
             ("stop", "**Ringkasan** jawaban utuh dari model cadangan."),
         ]
     )
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     answer = await ask("halo", _base_context(), [])
 
@@ -261,7 +261,7 @@ async def test_ask_llm_strips_leaked_think_block(monkeypatch):
             "<think>rahasia internal</think>**Ringkasan** kamera ini memiliki arus tinggi.",
         ]
     )
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     answer = await ask("halo", _base_context(), [])
 
@@ -278,7 +278,7 @@ async def test_ask_llm_keeps_output_and_trims_history_to_fit(monkeypatch):
     client = _FakeClient(
         ["**Ringkasan** jawaban yang cukup panjang untuk lolos parser."]
     )
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     history = [
         {"role": "user", "content": "x" * 1000},
@@ -298,7 +298,7 @@ async def test_ask_llm_maps_payload_too_large(monkeypatch):
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
     # Primary 413 then the reduced retry also 413: only then does it fail.
     client = _StatusFakeClient([(413, ""), (413, "")])
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
 
     with pytest.raises(BangJoLLMError) as exc:
         await ask("halo", _base_context(), [])
@@ -313,12 +313,12 @@ async def test_ask_llm_style_controls_system_instruction(monkeypatch):
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
 
     general = _FakeClient(["**Ringkasan** jawaban umum yang cukup panjang."])
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: general)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: general)
     await ask("berapa emisinya?", _base_context(), [], style="general")
     general_system = general.calls[0]["messages"][0]["content"]
 
     intervention = _FakeClient(["**Ringkasan** jawaban intervensi yang cukup panjang."])
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: intervention)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: intervention)
     await ask("apa intervensinya?", _base_context(), [], style="intervention")
     intervention_system = intervention.calls[0]["messages"][0]["content"]
 
@@ -333,7 +333,7 @@ async def test_ask_llm_instructs_the_requested_language(monkeypatch):
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
     english = _FakeClient(["**Summary** the camera sees steady traffic."])
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *args, **kwargs: english)
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: english)
 
     await ask("How busy is the camera?", _base_context(), [], language="en")
 

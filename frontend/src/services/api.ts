@@ -18,8 +18,14 @@ import {
 import { observedFetch } from "./telemetry";
 
 export { deriveWsUrl, normalizeBaseUrl };
-export const API_BASE = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
-export const WS_URL = deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, API_BASE);
+export function getApiBase(): string {
+  return normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
+}
+export function getWsUrl(): string {
+  return deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, getApiBase());
+}
+export const API_BASE = getApiBase();
+export const WS_URL = getWsUrl();
 
 // The backend lets caches reuse a response for 15 s and show it for 60 s more
 // while they fetch a new one (Cache-Control in backend/app/core/cache.py). Time
@@ -51,7 +57,7 @@ async function dashboardFetch(
       return response;
     }
   }
-  return observedFetch(`${API_BASE}${path}`, init);
+  return observedFetch(`${getApiBase()}${path}`, init);
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -108,7 +114,7 @@ export async function fetchCameraEmissions(
   signal?: AbortSignal,
 ): Promise<CameraEmissionsResponse> {
   const response = await dashboardFetch(
-    `/api/cameras/${camera_id}/emissions?limit=${limit}`,
+    `/api/cameras/${encodeURIComponent(camera_id)}/emissions?limit=${limit}`,
     { signal },
   );
 
@@ -126,7 +132,7 @@ export async function fetchBangJoReply(
   language?: "id" | "en",
   signal?: AbortSignal,
 ): Promise<BangJoReply> {
-  const response = await observedFetch(`${API_BASE}/api/chat/bangjo`, {
+  const response = await observedFetch(`${getApiBase()}/api/chat/bangjo`, {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json" },
@@ -274,7 +280,7 @@ export async function deleteEmissionHistory(
     }
   }
   const response = await observedFetch(
-    `${API_BASE ?? ""}/api/analytics/emissions/history?${params}`,
+    `${getApiBase()}/api/analytics/emissions/history?${params}`,
     { method: "DELETE", cache: "no-store" },
   );
   if (!response.ok) {
@@ -302,7 +308,7 @@ export async function exportEmissionHistory(
   format: "csv" | "json",
 ): Promise<void> {
   const response = await observedFetch(
-    `${API_BASE}${analyticsPath("export", query, { format })}`,
+    `${getApiBase()}${analyticsPath("export", query, { format })}`,
     { cache: "no-store" },
   );
   if (!response.ok) {

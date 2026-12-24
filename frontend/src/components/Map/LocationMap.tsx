@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import Map, { Layer, Source, type MapRef } from "react-map-gl/maplibre";
 import maplibregl from "maplibre-gl";
 import useCameras from "@/hooks/useCameras";
@@ -11,8 +12,15 @@ import { Panel } from "@/components/ui/panel";
 import { resolveBasemapStyle } from "@/utils/basemap";
 
 const FALLBACK_VIEW = { longitude: 110.3923, latitude: -7.7995, zoom: 16 };
+const ATTRIBUTION_CONTROL = { compact: true } as const;
+const SEGMENT_LAYOUT = {
+  "line-cap": "round",
+  "line-join": "round",
+} as const;
+const LIGHT_PALETTE = { road: "#ff5229", camera: "#09090b", halo: "#fbfbf8" };
+const DARK_PALETTE = { road: "#ff5229", camera: "#fafaf4", halo: "#101013" };
 
-export default function LocationMap() {
+function LocationMap() {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const {
@@ -33,10 +41,24 @@ export default function LocationMap() {
   const [basemapError, setBasemapError] = useState(false);
 
   const mapStyleUrl = resolveBasemapStyle(theme, basemapFallback);
-  const palette =
-    theme === "light"
-      ? { road: "#ff5229", camera: "#09090b", halo: "#fbfbf8" }
-      : { road: "#ff5229", camera: "#fafaf4", halo: "#101013" };
+  const palette = theme === "light" ? LIGHT_PALETTE : DARK_PALETTE;
+  const segmentPaint = useMemo(
+    () => ({
+      "line-color": palette.road,
+      "line-width": 6,
+      "line-opacity": 0.95,
+    }),
+    [palette.road],
+  );
+  const cameraPaint = useMemo(
+    () => ({
+      "circle-color": palette.camera,
+      "circle-radius": 8,
+      "circle-stroke-color": palette.halo,
+      "circle-stroke-width": 3,
+    }),
+    [palette.camera, palette.halo],
+  );
 
   const cameraGeoJSON = useMemo(
     () => ({
@@ -104,7 +126,7 @@ export default function LocationMap() {
           mapLib={maplibregl}
           mapStyle={mapStyleUrl}
           cooperativeGestures
-          attributionControl={{ compact: true }}
+          attributionControl={ATTRIBUTION_CONTROL}
           initialViewState={FALLBACK_VIEW}
           onLoad={() => {
             mapReadyRef.current = true;
@@ -127,12 +149,8 @@ export default function LocationMap() {
               <Layer
                 id="location-segment"
                 type="line"
-                layout={{ "line-cap": "round", "line-join": "round" }}
-                paint={{
-                  "line-color": palette.road,
-                  "line-width": 6,
-                  "line-opacity": 0.95,
-                }}
+                layout={SEGMENT_LAYOUT}
+                paint={segmentPaint}
               />
             </Source>
           )}
@@ -141,12 +159,7 @@ export default function LocationMap() {
               <Layer
                 id="location-camera-dot"
                 type="circle"
-                paint={{
-                  "circle-color": palette.camera,
-                  "circle-radius": 8,
-                  "circle-stroke-color": palette.halo,
-                  "circle-stroke-width": 3,
-                }}
+                paint={cameraPaint}
               />
             </Source>
           )}
@@ -168,3 +181,5 @@ export default function LocationMap() {
     </Panel>
   );
 }
+
+export default memo(LocationMap);

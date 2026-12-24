@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { common } from "../src/i18n/common.ts";
 import {
+  NAV_ITEMS,
+  findNavItem,
+  isNavActive,
+  normalizePath,
+} from "../src/components/Dashboard/navigation.ts";
+import {
   requestBangJoOpen,
   subscribeBangJoOpen,
 } from "../src/utils/selectionStore.ts";
@@ -35,4 +41,25 @@ test("common shell and live copy never surfaces internal identifiers", () => {
       assert.equal(copy.includes(term), false, `${lang} copy contains ${term}`);
     }
   }
+});
+
+test("navigation items expose routes, labels, and icons with accurate active matching", () => {
+  assert.deepEqual(
+    NAV_ITEMS.map((item) => item.href),
+    ["/", "/emissions", "/vehicles", "/history"],
+  );
+  for (const item of NAV_ITEMS) {
+    assert.ok(item.icon, `${item.href} is missing an icon`);
+    assert.ok(common.id[item.labelKey], `missing id label for ${item.href}`);
+    assert.ok(common.en[item.labelKey], `missing en label for ${item.href}`);
+  }
+  assert.equal(normalizePath("/emissions/"), "/emissions");
+  assert.equal(normalizePath("/"), "/");
+  assert.equal(normalizePath(null), "/");
+  assert.equal(isNavActive("/", "/"), true);
+  assert.equal(isNavActive("/emissions", "/"), false);
+  assert.equal(isNavActive("/emissions/", "/emissions"), true);
+  assert.equal(isNavActive("/history", "/vehicles"), false);
+  assert.equal(findNavItem("/vehicles").href, "/vehicles");
+  assert.equal(findNavItem("/unknown").href, "/");
 });

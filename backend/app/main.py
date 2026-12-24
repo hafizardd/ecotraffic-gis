@@ -8,10 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.analytics.handler import router as analytics_router
+from app.bangjo.client import close_http_client as close_bangjo_client
 from app.bangjo.handler import router as bangjo_router
+from app.cameras.client import close_http_client as close_cameras_client
 from app.cameras.handler import router as cameras_router
 from app.core.cache import DashboardGZipMiddleware, ResponseCacheMiddleware
 from app.core.config import settings
+from app.core.database import dispose_engines
 from app.core.errors import add_app_error_handler
 from app.core.redis import close_redis
 from app.emissions.handler import router as emissions_router
@@ -71,7 +74,10 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
         live_hub.unbind_broadcaster()
+        await close_bangjo_client()
+        await close_cameras_client()
         await close_redis()
+        await dispose_engines()
 
 
 app = FastAPI(

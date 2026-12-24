@@ -1,10 +1,36 @@
-import test from "node:test";
+import test, { after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 
+const originalFetch = globalThis.fetch;
+const originalWindow = globalThis.window;
+const originalEnabled = process.env.NEXT_PUBLIC_TELEMETRY_ENABLED;
+const originalRate = process.env.NEXT_PUBLIC_TELEMETRY_SAMPLE_RATE;
+const originalApi = process.env.NEXT_PUBLIC_API_URL;
 process.env.NEXT_PUBLIC_TELEMETRY_ENABLED = "true";
 process.env.NEXT_PUBLIC_TELEMETRY_SAMPLE_RATE = "1";
 process.env.NEXT_PUBLIC_API_URL = "https://api.example";
 globalThis.window = {};
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+after(() => {
+  globalThis.window = originalWindow;
+  if (originalEnabled === undefined) {
+    delete process.env.NEXT_PUBLIC_TELEMETRY_ENABLED;
+  } else {
+    process.env.NEXT_PUBLIC_TELEMETRY_ENABLED = originalEnabled;
+  }
+  if (originalRate === undefined) {
+    delete process.env.NEXT_PUBLIC_TELEMETRY_SAMPLE_RATE;
+  } else {
+    process.env.NEXT_PUBLIC_TELEMETRY_SAMPLE_RATE = originalRate;
+  }
+  if (originalApi === undefined) {
+    delete process.env.NEXT_PUBLIC_API_URL;
+  } else {
+    process.env.NEXT_PUBLIC_API_URL = originalApi;
+  }
+});
 const { observedFetch, flushTelemetry, reportTelemetry, telemetryRoute } =
   await import("../src/services/telemetry.ts");
 

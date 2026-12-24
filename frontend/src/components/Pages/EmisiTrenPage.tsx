@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import AnalyticsFilters from "@/components/Analytics/AnalyticsFilters";
 import RealtimePollutants from "@/components/Analytics/RealtimePollutants";
@@ -31,18 +32,27 @@ export default function EmisiTrenPage() {
   });
 
   const resolving = isPending && !data;
-  const trendData = data?.trend.data ?? [];
-  const compositionData = data?.composition.data ?? [];
-  const compositionByKey = new Map(
-    compositionData.map((item) => [item.key, item.kg_h]),
+  const trendData = data?.trend.data;
+  const bucket = data?.trend.bucket;
+  const compositionData = data?.composition.data;
+
+  const { compositionByKey, totalMass } = useMemo(() => {
+    const map = new Map(
+      (compositionData ?? []).map((item) => [item.key, item.kg_h]),
+    );
+    const total = ORDERED_POLLUTANTS.reduce((sum, { key }) => {
+      const value = map.get(key);
+      return typeof value === "number" && Number.isFinite(value) && value > 0
+        ? sum + value
+        : sum;
+    }, 0);
+    return { compositionByKey: map, totalMass: total };
+  }, [compositionData]);
+
+  const summary = useMemo(
+    () => buildPeakSummary(trendData ?? [], bucket),
+    [trendData, bucket],
   );
-  const totalMass = ORDERED_POLLUTANTS.reduce((sum, { key }) => {
-    const value = compositionByKey.get(key);
-    return typeof value === "number" && Number.isFinite(value) && value > 0
-      ? sum + value
-      : sum;
-  }, 0);
-  const summary = buildPeakSummary(trendData, data?.trend.bucket);
   const rangeFrom = query.from ?? data?.trend.from ?? null;
   const rangeTo = query.to ?? data?.trend.to ?? null;
   const windowLabel =
@@ -50,10 +60,13 @@ export default function EmisiTrenPage() {
       ? formatWindowRangeWib(filter.from, filter.to, lang)
       : t(`range.window.${filter.timeRange}`);
   const failed = Boolean(!data && isError);
-  const retryButton = (
-    <Button variant="outline" onClick={() => void refetch()}>
-      {t("action.retry")}
-    </Button>
+  const retryButton = useMemo(
+    () => (
+      <Button variant="outline" onClick={() => void refetch()}>
+        {t("action.retry")}
+      </Button>
+    ),
+    [refetch, t],
   );
 
   return (
@@ -63,8 +76,8 @@ export default function EmisiTrenPage() {
       </PageHeader>
       <RealtimePollutants />
       <EmisiTrendPanel
-        trendData={trendData}
-        bucket={data?.trend.bucket}
+        trendData={trendData ?? []}
+        bucket={bucket}
         hasData={Boolean(data)}
         loading={isFetching}
         resolving={resolving}

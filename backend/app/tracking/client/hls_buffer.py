@@ -246,11 +246,12 @@ class HlsPrefetchCapture:
             self._queue.put_nowait(None)
         except queue.Full:
             pass
-        self._executor.shutdown(wait=False, cancel_futures=True)
         try:
             self._http.close()
         except Exception:
             pass
+        # Wait for in-flight download threads to exit before removing _tmpdir.
+        self._executor.shutdown(wait=True, cancel_futures=True)
         shutil.rmtree(self._tmpdir, ignore_errors=True)
 
     def _producer_loop(self, target_duration: float) -> None:

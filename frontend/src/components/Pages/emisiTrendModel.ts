@@ -49,6 +49,19 @@ export const TREND_PRESETS = {
 
 export const TREND_PRESET_NAMES = ["main", "ghg", "all"] as const;
 
+export const TREND_SERIES_ITEMS = ORDERED_POLLUTANTS.map((item) => ({
+  key: item.key,
+  label: item.label,
+  color: `var(--c-${item.key})`,
+}));
+
+export const TREND_CHART_CONFIG = {
+  initialDimension: { width: 800, height: 320 },
+  margin: { top: 8, right: 8, bottom: 0, left: 0 },
+  activeDot: { r: 4 },
+  linearDomain: [0, "auto"] as [number, "auto"],
+};
+
 function trendValue(
   point: EmissionTrendPoint | undefined,
   key: PollutantKey,
@@ -143,3 +156,5 @@ export function buildTrendChartModel(
     preset,
   };
 }
+
+export type TrendChartModel = ReturnType<typeof buildTrendChartModel>;

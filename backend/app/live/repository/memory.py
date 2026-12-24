@@ -23,6 +23,7 @@ class InMemoryLiveHub:
         self._latest_emissions: dict[str, tuple[dict[str, Any], float]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._broadcaster: Callable[[str], Coroutine[Any, Any, None]] | None = None
+        self._tasks: set[asyncio.Task[None]] = set()
 
     def bind_broadcaster(
         self,
@@ -95,8 +96,14 @@ class InMemoryLiveHub:
             broadcaster = self._broadcaster
         if loop is None or broadcaster is None or loop.is_closed():
             return
+
+        def _spawn() -> None:
+            task = asyncio.create_task(broadcaster(message))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
         try:
-            loop.call_soon_threadsafe(asyncio.create_task, broadcaster(message))
+            loop.call_soon_threadsafe(_spawn)
         except RuntimeError:
             logger.debug("live_hub_publish_loop_closed")
 

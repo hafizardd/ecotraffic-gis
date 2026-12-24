@@ -53,6 +53,16 @@ def publish_camera_state(live: LivePublisher, camera_id: str, state: dict) -> No
         )
         live.publish(serialized)
         return
+    if hasattr(live, "pipeline"):
+        pipe = live.pipeline(transaction=False)
+        pipe.setex(
+            camera_key(camera_id),
+            settings.LATEST_EMISSION_STATE_TTL_SECONDS,
+            serialized,
+        )
+        pipe.publish(f"emissions:{camera_id}", serialized)
+        pipe.execute()
+        return
     live.setex(
         camera_key(camera_id),
         settings.LATEST_EMISSION_STATE_TTL_SECONDS,

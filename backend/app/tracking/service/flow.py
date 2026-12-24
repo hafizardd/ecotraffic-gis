@@ -86,14 +86,22 @@ def store(
     return cache, "observation_stored"
 
 
-def reconcile_in_background(open_db: SyncSessions, live: LivePublisher) -> None:
-    """Fill the analytics ledger from stored observations without blocking inference."""
-    if not settings.SEGMENT_INLINE_RECONCILE:
-        return
+_reconcile_lock = threading.Lock()
+_reconcile_event = threading.Event()
+_reconcile_target: tuple[SyncSessions, LivePublisher] | None = None
+_reconcile_thread: threading.Thread | None = None
 
-    def run() -> None:
+
+def _reconcile_worker() -> None:
+    while True:
+        _reconcile_event.wait()
+        _reconcile_event.clear()
+        with _reconcile_lock:
+            target = _reconcile_target
+        if target is None:
+            continue
+        open_db, live = target
         try:
-            # A run that starts while another is busy returns at once: see its lock.
             result = reconcile(open_db, live)
             if result.get("calculated"):
                 dashboard_cache.mark_stale()
@@ -101,7 +109,22 @@ def reconcile_in_background(open_db: SyncSessions, live: LivePublisher) -> None:
         except Exception:
             logger.exception("tracking_inline_reconcile_failed")
 
-    threading.Thread(target=run, name="segment-reconcile", daemon=True).start()
+
+def reconcile_in_background(open_db: SyncSessions, live: LivePublisher) -> None:
+    """Fill the analytics ledger from stored observations without blocking inference."""
+    if not settings.SEGMENT_INLINE_RECONCILE:
+        return
+    global _reconcile_target, _reconcile_thread
+    with _reconcile_lock:
+        _reconcile_target = (open_db, live)
+        if _reconcile_thread is None or not _reconcile_thread.is_alive():
+            _reconcile_thread = threading.Thread(
+                target=_reconcile_worker,
+                name="segment-reconcile",
+                daemon=True,
+            )
+            _reconcile_thread.start()
+    _reconcile_event.set()
 
 
 def _refresh_mappings(

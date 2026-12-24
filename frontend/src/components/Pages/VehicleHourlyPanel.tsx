@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -32,6 +32,11 @@ import {
 } from "@/i18n/format";
 import type { VehicleAnalyticsResponse, VehicleKey } from "@/types";
 
+const INITIAL_DIMENSION = { width: 800, height: 320 };
+const CHART_MARGIN = { top: 8, right: 0, bottom: 0, left: 0 };
+const BAR_CURSOR = { fill: "var(--accent)" };
+const TOP_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
+
 export default function VehicleHourlyPanel({
   series,
   bucket,
@@ -51,7 +56,36 @@ export default function VehicleHourlyPanel({
   const [visible, setVisible] = useState<VehicleKey[]>(() =>
     VEHICLES.map((vehicle) => vehicle.key),
   );
-  const shown = VEHICLES.filter((vehicle) => visible.includes(vehicle.key));
+  const shown = useMemo(
+    () => VEHICLES.filter((vehicle) => visible.includes(vehicle.key)),
+    [visible],
+  );
+  const ticks = useMemo(
+    () =>
+      dailyTicks(
+        series.map((point) => point.timestamp),
+        rangeFrom,
+        rangeTo,
+      ),
+    [series, rangeFrom, rangeTo],
+  );
+  const formatXAxis = useCallback(
+    (value: string) => formatChartTick(value, lang, rangeFrom, rangeTo),
+    [lang, rangeFrom, rangeTo],
+  );
+  const formatYAxis = useCallback(
+    (value: number) => formatLocalizedNumber(value, lang, 0),
+    [lang],
+  );
+  const toggleItems = useMemo(
+    () =>
+      VEHICLES.map((vehicle) => ({
+        key: vehicle.key,
+        label: t(vehicle.labelKey),
+        color: vehicle.color,
+      })),
+    [t],
+  );
   // Separators would swallow the bars once they are only a few pixels wide.
   const dense = series.length > 60;
 
@@ -85,25 +119,19 @@ export default function VehicleHourlyPanel({
             width="100%"
             debounce={CHART_RESIZE_DEBOUNCE_MS}
             height="100%"
-            initialDimension={{ width: 800, height: 320 }}
+            initialDimension={INITIAL_DIMENSION}
           >
             <BarChart
               data={series}
-              margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+              margin={CHART_MARGIN}
               barCategoryGap="20%"
               accessibilityLayer
             >
               <CartesianGrid {...CHART_GRID} />
               <XAxis
                 dataKey="timestamp"
-                ticks={dailyTicks(
-                  series.map((point) => point.timestamp),
-                  rangeFrom,
-                  rangeTo,
-                )}
-                tickFormatter={(value: string) =>
-                  formatChartTick(value, lang, rangeFrom, rangeTo)
-                }
+                ticks={ticks}
+                tickFormatter={formatXAxis}
                 minTickGap={48}
                 tickMargin={8}
                 axisLine={CHART_AXIS_LINE}
@@ -115,12 +143,10 @@ export default function VehicleHourlyPanel({
                 axisLine={false}
                 tickLine={false}
                 tick={CHART_TICK}
-                tickFormatter={(value: number) =>
-                  formatLocalizedNumber(value, lang, 0)
-                }
+                tickFormatter={formatYAxis}
               />
               <Tooltip
-                cursor={{ fill: "var(--accent)" }}
+                cursor={BAR_CURSOR}
                 content={({ active, payload, label }) =>
                   active && payload.length ? (
                     <ChartTooltip
@@ -143,7 +169,7 @@ export default function VehicleHourlyPanel({
                   fill={vehicle.color}
                   stroke="var(--background)"
                   strokeWidth={dense ? 0 : 1}
-                  radius={index === shown.length - 1 ? [4, 4, 0, 0] : undefined}
+                  radius={index === shown.length - 1 ? TOP_RADIUS : undefined}
                   isAnimationActive={false}
                 />
               ))}
@@ -161,11 +187,7 @@ export default function VehicleHourlyPanel({
       aria-busy={loading}
     >
       <SeriesToggles
-        items={VEHICLES.map((vehicle) => ({
-          key: vehicle.key,
-          label: t(vehicle.labelKey),
-          color: vehicle.color,
-        }))}
+        items={toggleItems}
         active={visible}
         onChange={setVisible}
         label={t("veh.legend")}

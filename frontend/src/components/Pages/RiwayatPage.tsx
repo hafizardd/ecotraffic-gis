@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import EmissionBulkDelete from "@/components/Analytics/EmissionBulkDelete";
 import EmissionExport from "@/components/Analytics/EmissionExport";
@@ -79,12 +85,12 @@ export default function RiwayatPage() {
   const rows = data?.pages.flatMap((page) => page.data) ?? [];
   const canEdit = rows.length > 0 && !isPending && !isError;
 
-  function toggleOrder() {
+  const toggleOrder = useCallback(() => {
     setOrder((value) => (value === "asc" ? "desc" : "asc"));
-  }
-  function handleDeleted() {
+  }, []);
+  const handleDeleted = useCallback(() => {
     void queryClient.resetQueries({ queryKey: ["emission-history"] });
-  }
+  }, [queryClient]);
 
   let footerStatus: ReactNode;
   if (isFetchingNextPage) {
