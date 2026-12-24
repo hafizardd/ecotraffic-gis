@@ -62,6 +62,7 @@ class CameraRoadSegment(Base):
             name="uq_camera_road_segment_stream_period",
         ),
         Index("ix_camera_road_segments_camera_active", "camera_id", "is_active"),
+        Index("ix_camera_road_segments_road_segment_id", "road_segment_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

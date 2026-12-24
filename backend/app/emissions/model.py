@@ -163,10 +163,10 @@ class SegmentTrafficObservationRecord(Base):
             "captured_at",
         ),
         Index(
-            "ix_segment_traffic_observations_camera_stream_period",
-            "camera_id",
-            "lane_or_stream_id",
+            "ix_segment_traffic_observations_interval_segment_captured",
+            "road_segment_id",
             "captured_at",
+            postgresql_where=text("vehicle_count_semantics = 'interval_count'"),
         ),
     )
 
@@ -218,8 +218,13 @@ class SegmentEmission(Base):
             text("calculation_version DESC"),
             text("calculated_at DESC"),
         ),
-        Index("ix_segment_emissions_period_segment", "period_start", "road_segment_id"),
-        Index("ix_segment_emissions_calculated_at", "calculated_at"),
+        Index(
+            "ix_segment_emissions_live_period_start",
+            "road_segment_id",
+            text("period_start DESC"),
+            text("calculation_version DESC"),
+            postgresql_where=text("(ahp_metadata->>'source_mode') = 'LIVE'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
