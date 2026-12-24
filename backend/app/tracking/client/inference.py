@@ -92,10 +92,13 @@ def _openvino_network(model: Any, size: int) -> Network:
     from ultralytics.utils.nms import non_max_suppression
 
     module = model.model.float().eval()
+    example = torch.zeros(1, 3, size, size)
+    # Outside export mode the head also returns a dict, which cannot be traced.
+    module.model[-1].export = True
+    # The first pass caches the anchors; tracing before that fails its own check.
+    module(example)
     # Converted in memory at startup, so it can never go stale against the weights.
-    converted = openvino.convert_model(
-        module, example_input=torch.zeros(1, 3, size, size)
-    )
+    converted = openvino.convert_model(module, example_input=example)
     converted.reshape({0: [1, 3, size, size]})
     # Containers see every host core; without a cap the threads fight over the quota.
     compiled = openvino.Core().compile_model(
@@ -107,6 +110,10 @@ def _openvino_network(model: Any, size: int) -> Network:
         },
     )
     request = compiled.create_infer_request()
+    # Only NMS is left for PyTorch; more threads would spin against OpenVINO's.
+    torch.set_num_threads(1)
+    # Importing ultralytics leaves OpenCV with one thread, which slows the resize.
+    cv2.setNumThreads(int(settings.TORCH_NUM_THREADS))
     input_buffer = np.empty((1, 3, size, size), dtype=np.float32)
 
     def run(image: np.ndarray, conf: float, iou: float) -> np.ndarray:
