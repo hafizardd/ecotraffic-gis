@@ -14,7 +14,7 @@ afterEach(() => {
 
 process.env.NEXT_PUBLIC_API_URL = "https://api.example";
 const {
-  deleteEmissionHistory,
+  expireAnalyticsHttpCache,
   fetchCameraEmissions,
   fetchCameras,
   fetchEmissionHistory,
@@ -27,16 +27,14 @@ const { analyticsAnchor, analyticsQuery } =
 const requests = [];
 const query = { source_mode: "CSV_AND_LIVE" };
 
-test("reads use the HTTP cache until a delete makes it untrustworthy", async (t) => {
+test("reads use the HTTP cache until it is expired", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const cacheMode = async () => {
     await fetchEmissionHistory(query);
     return requests.at(-1).cache;
   };
   assert.equal(await cacheMode(), "default");
-  await deleteEmissionHistory(query, { dry_run: true });
-  assert.equal(await cacheMode(), "default");
-  await deleteEmissionHistory(query);
+  expireAnalyticsHttpCache();
   assert.equal(await cacheMode(), "no-cache");
   t.mock.timers.setTime(1_000_000 + 75_000);
   assert.equal(await cacheMode(), "default");

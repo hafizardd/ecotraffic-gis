@@ -5,17 +5,14 @@ that segment. Temporal samples are averaged per segment; no camera estimates or
 synthetic backfills are silently mixed into observed segment analytics.
 """
 
-import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
 
 from sqlalchemy import (
     Float,
-    Row,
     RowMapping,
     Select,
     cast,
-    delete,
     func,
     literal,
     select,
@@ -30,8 +27,6 @@ from app.emissions.model import SegmentEmission
 from app.emissions.repository import rate, source_mode_expression
 from app.segments.domain import SEGMENT_ID
 from app.segments.model import CameraRoadSegment, RoadSegment
-
-_DELETE_BATCH_SIZE = 2000
 
 
 def source_scope(mode):
@@ -84,14 +79,6 @@ _VEHICLE_COLUMNS = (
     SegmentEmission.volume_per_hour,
     SegmentEmission.vkt_km_h,
     SegmentEmission.vehicle_count_semantics,
-)
-_ID_COLUMNS = (
-    SegmentEmission.id,
-    SegmentEmission.road_segment_id,
-    SegmentEmission.period_start,
-    SegmentEmission.period_end,
-    SegmentEmission.calculation_version,
-    SegmentEmission.calculated_at,
 )
 
 
@@ -320,20 +307,6 @@ def history_query(
     return select(facts).order_by(*_history_order_by(facts, sort, order))
 
 
-def history_id_query(
-    filters: AnalyticsFilter, sort: str = "period_start", order: str = "desc"
-):
-    """Same ordered, deduped facts as ``history_query`` but ids + sort keys only."""
-    facts = fact_query(
-        filters,
-        columns=_ID_COLUMNS,
-        include_metadata_labels=(sort != "period_start"),
-    ).cte("facts")
-    return select(facts.c.id, facts.c.segment_id).order_by(
-        *_history_order_by(facts, sort, order)
-    )
-
-
 async def period_bounds(
     db: AsyncSession, source_mode: str
 ) -> tuple[datetime | None, datetime | None]:
@@ -488,32 +461,6 @@ async def stream_history(
             yield row
     finally:
         await stream.close()
-
-
-async def history_ids(
-    db: AsyncSession,
-    filters: AnalyticsFilter,
-    sort: str,
-    order: str,
-    offset: int,
-    limit: int,
-) -> list[Row[tuple[uuid.UUID, str]]]:
-    # Same ordered facts the history table shows, so deletes stay on-screen.
-    query = history_id_query(filters, sort, order).offset(offset).limit(limit)
-    return list((await db.execute(query)).all())
-
-
-async def delete_facts(db: AsyncSession, ids: list[uuid.UUID]) -> int:
-    deleted = 0
-    for index in range(0, len(ids), _DELETE_BATCH_SIZE):
-        result = await db.execute(
-            delete(SegmentEmission).where(
-                SegmentEmission.id.in_(ids[index : index + _DELETE_BATCH_SIZE])
-            )
-        )
-        deleted += result.rowcount or 0  # ty: ignore[missing-attribute]
-    await db.commit()
-    return deleted
 
 
 async def _rows(db: AsyncSession, query: Select) -> list[RowMapping]:

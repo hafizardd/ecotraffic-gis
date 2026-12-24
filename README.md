@@ -156,17 +156,16 @@ History starts empty on a fresh database by design; the ledger fills as the live
 | `GET /api/analytics/emissions/vehicles` | Flow, VKT, composition and hourly series |
 | `GET /api/analytics/emissions/history` | Paginated history ledger |
 | `GET /api/analytics/emissions/export` | CSV/JSON export |
-| `DELETE /api/analytics/emissions/history` | Delete page/scope history |
 | `WS /ws/emissions` | Camera and segment live updates |
 | `POST /api/chat/bangjo` | Bang Jo chat (`language: "id" | "en"`) |
 
 ## Frontend
 
-- **Live Monitor:** annotated feed, flow and latency, vehicle counts, current emission snapshot and rolling CO₂ chart, plus a compact MapLibre location card.
-- **Emisi & Tren:** eight pollutant cards, multi-pollutant trend with presets, mass composition and peak window.
+- **Live Monitor:** annotated feed, flow, vehicle counts, current emission snapshot and rolling CO₂ chart, plus a compact MapLibre location card.
+- **Emisi & Tren:** eight-pollutant trend with series toggles, mass composition and peak window.
 - **Kendaraan:** total flow/VKT, per-class flow/VKT, share and flow over time.
-- **Riwayat:** single-camera ledger with period filters, time sorting, pagination, CSV export and bulk delete.
-- **Bang Jo:** right-side assistant drawer; quick questions and answers follow the selected language.
+- **Riwayat:** single-camera ledger with time sorting, infinite scroll and CSV export.
+- **Bang Jo:** right-side assistant drawer; suggested questions and answers follow the selected language.
 
 The design contract is [`docs/design-system.md`](docs/design-system.md).
 

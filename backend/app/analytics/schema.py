@@ -271,9 +271,3 @@ class EmissionHistoryPageResponse(AnalyticsEnvelope):
     sort: str
     order: Literal["asc", "desc"]
     data: list[EmissionHistoryRecord]
-
-
-class EmissionHistoryDeleteResponse(BaseModel):
-    deleted: int | None = None
-    matched: int | None = None
-    truncated: bool

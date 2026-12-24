@@ -138,7 +138,6 @@ function DrawerContent({
   surface = "popover",
   square = false,
   safeTop = false,
-  borderedTop = false,
   ...props
 }: Omit<
   React.ComponentProps<typeof DrawerPrimitive.DrawerContent>,
@@ -148,7 +147,6 @@ function DrawerContent({
   surface?: keyof typeof DRAWER_SURFACE_CLASSES;
   square?: boolean;
   safeTop?: boolean;
-  borderedTop?: boolean;
 }) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer();
   const swipeAxis =
@@ -166,7 +164,6 @@ function DrawerContent({
           DRAWER_SURFACE_CLASSES[surface],
           square && "rounded-none!",
           safeTop && "pt-safe",
-          borderedTop && "border-t",
           className,
         )}
         {...props}

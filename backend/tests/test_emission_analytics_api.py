@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from sqlalchemy import event, insert, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.analytics.dependencies import analytics_db
+from app.analytics.dependencies import read_analytics_db
 from app.analytics.handler import router
 from app.core.errors import add_app_error_handler
 from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
@@ -118,7 +118,7 @@ async def api():
         async with AsyncSession(engine) as db:
             yield db
 
-    app.dependency_overrides[analytics_db] = session
+    app.dependency_overrides[read_analytics_db] = session
     params = {"from": BASE.isoformat(), "to": (BASE + timedelta(hours=1)).isoformat()}
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -221,68 +221,6 @@ async def test_vehicle_analytics_rank_the_single_segment(api):
     assert body["ranking"][0]["total_veh_h"] == 240  # four categories x 60
     assert body["vkt"]["car"] == 30
     assert body["series"][0]["car_veh_h"] == 60
-
-
-async def test_history_delete_beyond_scope_matches_dry_run(api):
-    client, params, _ = api
-    before = (
-        await client.get(
-            "/api/analytics/emissions/history", params={**params, "page": 1}
-        )
-    ).json()
-    options = {**params, "page": 1, "page_size": 1, "scope": "beyond"}
-    preview = await client.request(
-        "DELETE",
-        "/api/analytics/emissions/history",
-        params={**options, "dry_run": "true"},
-    )
-    assert preview.status_code == 200, preview.text
-    assert preview.json() == {"matched": 1, "truncated": False}
-    deleted = await client.request(
-        "DELETE",
-        "/api/analytics/emissions/history",
-        params={**options, "dry_run": "false"},
-    )
-    assert deleted.status_code == 200, deleted.text
-    assert deleted.json() == {"deleted": 1, "truncated": False}
-    remaining = (
-        await client.get(
-            "/api/analytics/emissions/history", params={**params, "page": 1}
-        )
-    ).json()
-    # The visible row for the oldest period is gone; its superseded version becomes visible.
-    assert remaining["total"] == before["total"]
-    assert any(
-        row["id"] != old["id"] for row, old in zip(remaining["data"], before["data"])
-    )
-    assert all(row["segment_id"] == SEGMENT for row in remaining["data"])
-
-
-async def test_history_delete_page_scope_respects_the_single_segment(api):
-    client, params, _ = api
-    options = {**params, "page": 1, "page_size": 1, "scope": "page"}
-    deleted = await client.request(
-        "DELETE",
-        "/api/analytics/emissions/history",
-        params={**options, "dry_run": "false"},
-    )
-    assert deleted.status_code == 200, deleted.text
-    assert deleted.json()["deleted"] == 1
-    remaining = (
-        await client.get(
-            "/api/analytics/emissions/history", params={**params, "page": 1}
-        )
-    ).json()
-    assert remaining["total"] == 1
-    assert all(row["segment_id"] == SEGMENT for row in remaining["data"])
-
-
-async def test_history_delete_rejects_unknown_sort(api):
-    client, params, _ = api
-    response = await client.request(
-        "DELETE", "/api/analytics/emissions/history", params={**params, "sort": "nope"}
-    )
-    assert response.status_code == 422
 
 
 async def test_empty_ranges_and_invalid_inputs(api):

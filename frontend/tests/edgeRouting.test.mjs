@@ -2,7 +2,7 @@ import test, { afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.NEXT_PUBLIC_API_URL = "https://api.example";
-const { deleteEmissionHistory, exportEmissionHistory, fetchCameras } =
+const { exportEmissionHistory, fetchCameras } =
   await import("../src/services/api.ts");
 
 let urls;
@@ -35,11 +35,10 @@ test("reads go to the backend when the Worker did not answer", async () => {
   assert.deepEqual(urls, ["/api/cameras", "https://api.example/api/cameras"]);
 });
 
-test("deletes and exports always go to the backend", async () => {
+test("exports always go to the backend", async () => {
   const query = { source_mode: "CSV_AND_LIVE" };
-  await deleteEmissionHistory(query, { dry_run: true });
   // Saving the file needs a DOM, but by then the request was sent.
   await exportEmissionHistory(query, "csv").catch(() => {});
-  assert.equal(urls.length, 2);
+  assert.equal(urls.length, 1);
   assert.ok(urls.every((url) => url.startsWith("https://api.example/api/")));
 });

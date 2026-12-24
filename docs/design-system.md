@@ -18,7 +18,7 @@ Tokens live in [`frontend/src/app/globals.css`](../frontend/src/app/globals.css)
 | Assistant | Bang Jo, docked panel opened from the header button |
 | Vehicle classes | Mobil (car) · Motor (motorcycle) · Bus · Truk (truck) |
 | Pollutants | CO₂ · CO · NOx · TSP · SO₂ · HC · CH₄ · N₂O |
-| Time ranges | Terbaru · 1j · 3j · 12j · 24j · Kustom |
+| Time ranges | Semua · 1j · 24j · Kustom |
 | Not in scope | Settings page, corridor/segment pickers, multi-camera ranking, map-led navigation |
 
 Copy rules:
@@ -139,7 +139,6 @@ Implementation notes: put the boot script in the Next root layout `<head>`; add 
 | Flow unit | `kend/jam` | `veh/h` |
 | Mass unit | `kg/jam` | `kg/h` |
 | Speed / VKT | `km/jam` | `km/h` |
-| Latency | `dtk` | `s` |
 | Invariant | `g/min` | `g/min` |
 
 Use `Intl.NumberFormat`/`Intl.DateTimeFormat`, not manual string replacement. Keep at most 1 decimal for percentages, 1 for KPI flow, 1 for CO₂ kg/h, 2–3 for trace pollutants. Do not force trailing zeros.
@@ -153,17 +152,17 @@ Use `Intl.NumberFormat`/`Intl.DateTimeFormat`, not manual string replacement. Ke
 | Live | Latest image, overlays | Current values | Normal; no banner |
 | Loading | Connecting overlay, spinner, previous image dimmed | Skeletons, dashes, `aria-busy` | "Menyinkronkan umpan kamera"; no fake values |
 | Empty | Image live, monitored area visible, detections hidden, "no vehicles in monitored area" message | No zero-filled cards; an explicit empty explanation and a "expand to 24h" action | "Gambar terpantau, tanpa deteksi" |
-| Delayed | Latest image with age; overlays optional | Values dimmed / timestamped; no "current" claim | "Tertunda 8 dtk"; refresh action |
-| Error | Latest image retained, offline scrim, plain human error explanation (no diagnostic code) | Error card, retry, export/delete disabled | "Umpan kamera terputus"; no stale values as current |
+| Delayed | Latest image with age; overlays optional | Values dimmed / timestamped; no "current" claim | "Tertunda 8 dtk" |
+| Error | Latest image retained, offline scrim, plain human error explanation (no diagnostic code) | Error card, retry, export disabled | "Umpan kamera terputus"; no stale values as current |
 
 Rules:
 
 - Do not render `0` for a missing observation. Use an em dash and a reason. Zeros are valid only when the camera truly counted zero.
 - Keep the last image visible during an outage, clearly labelled with its age.
-- Exports and destructive actions are disabled while the history source is unavailable.
+- Exports are disabled while the history source is unavailable.
 - The empty/error states must not silently fall back to another camera or segment.
 - Error panels offer a retry. An empty history offers a longer period.
-- The strip under the feed claims "now", so latency from a reading older than 90 seconds shows as a dash. The panels beside it keep the reading and print its time.
+- The strip under the feed claims "now", so an unconfirmed saved flow shows as a dash. The panels beside it keep the reading and print its time.
 - The header says `Langsung` only while messages keep arriving. After 30 seconds without one it says `Tertunda`.
 - A trace amount that would round to zero prints as `<0,01`. Zero is reserved for a true zero.
 
@@ -174,10 +173,10 @@ Rules:
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
 - **Sidebar (240px).** It never moves. The content panel slides over it with its right edge anchored, so the labels are wiped away rather than squeezed. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
-- **Live Monitor.** Feed, flow with latency beside it, and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
-- **Emisi & Tren.** Latest reading with CO₂ leading, the trend with presets and series toggles, mass composition, CO₂ peak.
+- **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
+- **Emisi & Tren.** The trend with series toggles, mass composition, CO₂ peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
-- **Riwayat.** Period, export and delete in the toolbar, then the table edge to edge.
+- **Riwayat.** Export in the toolbar, then the table edge to edge.
 - **Bang Jo.** A 400px panel that slides over the page, full screen on phones. Nothing behind it moves. Answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).
 
 Each figure appears once per view. A bar may repeat the numbers in the list under it, and nothing else may.
@@ -202,7 +201,6 @@ Each figure appears once per view. A bar may repeat the numbers in the list unde
 - The sidebar slide is 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch.
 - Reduced motion drops movement and loops and keeps fades and colour.
 - Loading keeps the real labels and puts a skeleton only where the value goes, at the value's size.
-- Deleting history counts the records first, then asks once with that count.
 
 ---
 

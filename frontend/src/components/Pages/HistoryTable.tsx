@@ -55,7 +55,7 @@ function Composition({ volume }: { volume: VehicleRates | null }) {
           ) : null,
         )}
       </div>
-      <div className="mt-1.5 grid grid-cols-4 gap-2 text-caption">
+      <div className="mt-1.5 grid grid-cols-vehicles gap-2 text-caption">
         {VEHICLES.map(({ key }) => (
           <span key={key}>{formatLocalizedNumber(volume[key], lang, 0)}</span>
         ))}
@@ -167,14 +167,14 @@ function HistoryTable({
   const visibleRows = rows.slice(start, end);
 
   return (
-    <Table bordered className="min-w-240 table-fixed">
+    <Table bordered className="min-w-258 table-fixed">
       <TableCaption className="sr-only">{t("history.caption")}</TableCaption>
       <TableHeader>
         <TableRow interactive={false}>
           <TableHead
             aria-sort={order === "asc" ? "ascending" : "descending"}
             padding="bleed-start"
-            className="w-56"
+            className="w-53"
           >
             <button
               type="button"
@@ -190,12 +190,12 @@ function HistoryTable({
               )}
             </button>
           </TableHead>
-          <TableHead className="text-right">
+          <TableHead className="w-33 text-right">
             {t("table.flow")}, {t("unit.vehH")}
           </TableHead>
           <TableHead className="w-80">
             <span className="sr-only">{t("table.composition")}: </span>
-            <span className="grid w-72 grid-cols-4 gap-2">
+            <span className="grid w-72 grid-cols-vehicles gap-2">
               {VEHICLES.map((vehicle) => (
                 <span key={vehicle.key} className="flex items-center gap-1.5">
                   <Swatch color={vehicle.color} />
@@ -206,7 +206,7 @@ function HistoryTable({
           </TableHead>
           <TableHead className="text-right">VKT, {t("unit.kmH")}</TableHead>
           <TableHead className="text-right">CO₂, {t("unit.kgH")}</TableHead>
-          <TableHead padding="bleed-end" className="text-right">
+          <TableHead padding="bleed-end" className="w-33 text-right">
             {t("table.total")}, {t("unit.kgH")}
           </TableHead>
         </TableRow>

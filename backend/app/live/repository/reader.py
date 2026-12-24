@@ -83,9 +83,3 @@ async def get_segment_states(
         return {}
     values = await live.mget([segment_key(sid) for sid in segment_ids])
     return {sid: json.loads(value) for sid, value in zip(segment_ids, values) if value}
-
-
-async def delete_segment_states(live: LiveStore, segment_ids: set[str]) -> None:
-    if isinstance(live, InMemoryLiveHub) or not segment_ids:
-        return
-    await live.delete(*[segment_key(sid) for sid in segment_ids])

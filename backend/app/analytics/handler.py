@@ -8,7 +8,6 @@ from starlette.background import BackgroundTask
 
 from app.analytics import service
 from app.analytics.dependencies import (
-    AnalyticsDb,
     FilterParams,
     FiltersDep,
     HistoryFiltersDep,
@@ -18,14 +17,12 @@ from app.analytics.dependencies import (
 from app.analytics.schema import (
     EmissionCompositionResponse,
     EmissionHistoryCursorResponse,
-    EmissionHistoryDeleteResponse,
     EmissionHistoryPageResponse,
     EmissionTrendResponse,
     LatestSegmentEmissionsResponse,
     VehicleAnalyticsResponse,
 )
 from app.core.errors import InvalidInput
-from app.live.dependencies import LiveStoreDep
 
 router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"])
 
@@ -89,23 +86,6 @@ async def history(
         page_size=page_size,
         sort=sort,
         order=order,
-    )
-
-
-@router.delete("/history", response_model=EmissionHistoryDeleteResponse)
-async def delete_history(
-    db: AnalyticsDb,
-    live: LiveStoreDep,
-    filters: HistoryFiltersDep,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(25, ge=1, le=200),
-    sort: str = Query("period_start"),
-    order: Literal["asc", "desc"] = "desc",
-    scope: Literal["beyond", "page"] = "beyond",
-    dry_run: bool = False,
-):
-    return await service.delete_history(
-        db, live, filters, page, page_size, sort, order, scope, dry_run
     )
 
 

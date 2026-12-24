@@ -7,14 +7,10 @@ import BangJoPanel from "./BangJoPanel";
 
 export default function BangJoDrawer({
   open,
-  minimized,
   onOpenChange,
-  onMinimize,
 }: {
   open: boolean;
-  minimized: boolean;
   onOpenChange: (next: boolean) => void;
-  onMinimize: () => void;
 }) {
   const [mobile, setMobile] = useState(false);
   const { messages, isTyping, sendMessage, clearChat } = useBangJoChat();
@@ -27,23 +23,20 @@ export default function BangJoDrawer({
     return () => query.removeEventListener("change", update);
   }, []);
 
-  const blocking = mobile && !minimized;
   return (
     <Drawer
       swipeDirection="right"
       open={open}
       onOpenChange={onOpenChange}
-      modal={blocking}
-      closeOnOutsidePress={blocking}
+      modal={mobile}
+      closeOnOutsidePress={mobile}
     >
       <BangJoPanel
         messages={messages}
         isTyping={isTyping}
-        minimized={minimized}
         mobile={mobile}
         onSend={sendMessage}
         onClear={clearChat}
-        onMinimize={onMinimize}
       />
     </Drawer>
   );
