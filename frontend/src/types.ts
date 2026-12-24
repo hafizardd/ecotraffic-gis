@@ -217,8 +217,3 @@ export interface BangJoMessage {
 }
 
 export type BangJoReply = ApiBangJoReply;
-
-// Active map selection sent so Bang Jo answers match the screen.
-export interface BangJoChatFocus {
-  road_segment_id?: string | null;
-}

@@ -67,13 +67,10 @@ class Settings(BaseSettings):
     DASHBOARD_CACHE_STALE_SECONDS: float = Field(default=300.0, ge=0)
     DASHBOARD_CACHE_MAX_ENTRIES: int = Field(default=256, gt=0)
 
-    EMISSION_AGGREGATION_WINDOW_SECONDS: int = Field(default=60, gt=0)
     LATEST_EMISSION_STATE_TTL_SECONDS: int = Field(default=3600, gt=0)
     # Minimum seconds between live camera emission pushes to browsers.
     LIVE_EMISSION_PUBLISH_SECONDS: float = Field(default=1.0, ge=0)
 
-    # Deprecated compatibility setting. Beat follows the observation window.
-    SEGMENT_CALCULATION_PERIOD_MINUTES: int = Field(default=1, gt=0)
     SEGMENT_OBSERVATION_WINDOW_SECONDS: int = Field(default=60, gt=0)
     SEGMENT_MAPPING_CACHE_TTL_SECONDS: int = Field(default=300, gt=0)
     SEGMENT_LATEST_STATE_TTL_SECONDS: int = Field(default=3600, gt=0)
@@ -95,7 +92,6 @@ class Settings(BaseSettings):
     # Groq's free tier counts prompt tokens AND requested max_tokens against the
     # per-minute limit, which is also a hard per-request ceiling (HTTP 413).
     BANGJO_REQUEST_TOKEN_LIMIT: int = Field(default=8000, gt=0)
-    BANGJO_MIN_TOKENS: int = Field(default=512, gt=0)
     BANGJO_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
     BANGJO_DEBUG_RAW: bool = False
     # Kill-switch for the project-knowledge scope: off = decline project-shaped
@@ -114,7 +110,7 @@ class Settings(BaseSettings):
     # Optional secondary model/provider. When set, a single retryable failure
     # (429/5xx/timeout) on the primary is retried once here before failing.
     # Base URL/key default to the primary Groq provider.
-    BANGJO_FALLBACK_MODEL: str | None = "openai/gpt-oss-120b"
+    BANGJO_FALLBACK_MODEL: str | None = None
     BANGJO_FALLBACK_BASE_URL: str | None = None
     BANGJO_FALLBACK_API_KEY: str | None = None
 
