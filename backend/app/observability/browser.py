@@ -17,6 +17,11 @@ NAMES = Literal[
     "video_error",
     "video_loading_timeout",
     "page_load",
+    "web_vital_lcp",
+    "web_vital_fcp",
+    "web_vital_inp",
+    "web_vital_ttfb",
+    "web_vital_cls",
     "js_error",
     "unhandled_rejection",
 ]

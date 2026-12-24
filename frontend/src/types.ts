@@ -1,57 +1,37 @@
-interface CameraProperties {
-  id: string;
-  name: string;
-  camera_id: string;
-  stream_url: string;
-  is_active: boolean;
-  status: "active" | "degraded" | "offline";
-  failure_count: number;
-  last_sample_at: string | null;
-  last_success_at: string | null;
-  last_error_at: string | null;
-  freshness_status: "fresh" | "aging" | "stale" | "unknown";
-  data_age_seconds: number | null;
-  created_at: string;
-  data_source?: "LIVE" | "HISTORICAL" | "REPLAY";
-}
+import type { components } from "@/generated/api";
 
-export interface CameraFeature {
+type ApiSchemas = components["schemas"];
+
+type CameraProperties = Omit<
+  ApiSchemas["CameraProperties"],
+  "status" | "freshness_status" | "data_source"
+> & {
+  status: "active" | "degraded" | "offline";
+  freshness_status: "fresh" | "aging" | "stale" | "unknown";
+  data_source?: "LIVE" | "HISTORICAL" | "REPLAY";
+};
+
+export type CameraFeature = Omit<
+  ApiSchemas["CameraFeature"],
+  "type" | "geometry" | "properties"
+> & {
   type: "Feature";
   geometry: {
     type: "Point";
     coordinates: [number, number];
   };
   properties: CameraProperties;
-}
+};
 
-export interface CameraFeatureCollection {
+export type CameraFeatureCollection = {
   type: "FeatureCollection";
   features: CameraFeature[];
-}
+};
 
-interface EmissionMeasurementFields {
-  car: number;
-  motorcycle: number;
-  bus: number;
-  truck: number;
-  total_tsp_g_per_min: number;
-  total_tsp_kg_per_hr: number;
-  total_nox_g_per_min: number;
-  total_nox_kg_per_hr: number;
-  total_so2_g_per_min: number;
-  total_so2_kg_per_hr: number;
-  total_hc_g_per_min: number;
-  total_hc_kg_per_hr: number;
-  total_co_g_per_min: number;
-  total_co_kg_per_hr: number;
-  total_co2_g_per_min: number;
-  total_co2_kg_per_hr: number;
-  total_ch4_g_per_min: number;
-  total_ch4_kg_per_hr: number;
-  total_n2o_g_per_min: number;
-  total_n2o_kg_per_hr: number;
-  cycle_duration_s: number;
-}
+type EmissionMeasurementFields = Omit<
+  ApiSchemas["EmissionRow"],
+  "id" | "timestamp"
+>;
 
 export interface EmissionUpdate extends EmissionMeasurementFields {
   type?: "emission_update";
@@ -89,16 +69,7 @@ export interface EmissionUpdate extends EmissionMeasurementFields {
   instant_emission?: Record<string, number>;
 }
 
-interface EmissionRow extends EmissionMeasurementFields {
-  id: string;
-  timestamp: string;
-}
-
-export interface CameraEmissionsResponse {
-  camera_id: string;
-  total_records: number;
-  emissions: EmissionRow[];
-}
+export type CameraEmissionsResponse = ApiSchemas["CameraEmissionsResponse"];
 
 interface SegmentProperties {
   segment_id: string;
@@ -152,31 +123,22 @@ export interface SegmentFeatureCollection {
   type: "FeatureCollection";
   features: SegmentFeature[];
 }
-export interface SegmentEmissionDetail {
-  road_segment_id: string;
-  name: string;
-  length_km: number;
-  period_start: string | null;
-  period_end: string | null;
-  calculated_at: string | null;
-  raw_counts: Record<string, unknown> | null;
+export type SegmentEmissionDetail = Omit<
+  ApiSchemas["SegmentEmissionResponse"],
+  | "volume_per_hour"
+  | "vkt_km_h"
+  | "pollutant_totals_g_h"
+  | "volume_status"
+  | "population_context"
+  | "data_status"
+> & {
   volume_per_hour: Record<string, number> | null;
   vkt_km_h: Record<string, number> | null;
   pollutant_totals_g_h: Record<string, number> | null;
-  category_pollutant_breakdown_g_h: Record<string, unknown> | null;
-  provenance: Record<string, unknown>;
   volume_status?: "calculated" | "estimated" | "unavailable";
-  vehicle_count_semantics?: string;
-  freshness_status?: string;
-  data_age_seconds?: number | null;
-  population?: number | null;
-  population_district?: string | null;
   population_context?: PopulationContext | null;
   data_status?: "observed" | "estimated" | "unavailable";
-  borrowed_from?: string | null;
-  is_static?: boolean;
-  is_interpolated?: boolean;
-}
+};
 // WS `segment_update` payload uses `pollutant_totals` (= `pollutant_totals_g_h` in REST detail).
 // Map via SegmentPanel liveDetail mapper; do not rename without updating both.
 export interface SegmentUpdateData {

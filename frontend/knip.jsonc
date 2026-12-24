@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["worker/index.ts", "tests/*.test.mjs"],
+  "ignore": ["src/generated/**"],
   "ignoreDependencies": [
     // Loaded by bunfig.toml [lint].plugins, not imported from TS.
     "@shadcn/lint",

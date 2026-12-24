@@ -9,7 +9,8 @@
     "**/out/**",
     "**/*.test.mjs",
     "**/*.test.ts",
-    "**/*.test.tsx"
+    "**/*.test.tsx",
+    "**/src/generated/**"
   ],
   "noTips": true
 }

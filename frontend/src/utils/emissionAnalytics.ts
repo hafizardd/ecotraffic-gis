@@ -4,6 +4,7 @@ import type {
   EmissionTrendPoint,
   RealtimeSegmentEmission,
 } from "@/types";
+import { isValidRealtimeSegment } from "./schemas";
 
 /**
  * "Now" for a rolling range, on the whole minute. Facts cover closed one-minute
@@ -70,21 +71,7 @@ export function analyticsLiveStatus(
 export function validRealtimeSegment(
   value: unknown,
 ): value is RealtimeSegmentEmission {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const row = value as Partial<RealtimeSegmentEmission>;
-  return (
-    typeof row.segment_id === "string" &&
-    typeof row.corridor_id === "string" &&
-    typeof row.observed_at === "string" &&
-    typeof row.processed_at === "string" &&
-    !!row.emissions_kg_h &&
-    ["tsp", "co", "nox", "so2", "hc", "co2", "ch4", "n2o"].every((key) => {
-      const v = (row.emissions_kg_h as Record<string, unknown>)[key];
-      return v === null || (typeof v === "number" && Number.isFinite(v));
-    })
-  );
+  return isValidRealtimeSegment(value);
 }
 
 export function pageWindow(current: number, total: number): (number | "gap")[] {

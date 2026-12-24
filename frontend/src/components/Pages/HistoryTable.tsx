@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/table";
 import { VEHICLES } from "@/constants/vehicles";
 import { useLanguage } from "@/context/LanguageContext";
-import { useVirtualWindow } from "@/hooks/useVirtualWindow";
 import {
   EMPTY_VALUE,
   formatDateWib,
@@ -23,8 +22,7 @@ import {
   formatTimeWib,
 } from "@/i18n/format";
 import type { EmissionHistoryRecord, VehicleRates } from "@/types";
-
-const ROW_HEIGHT = 56;
+import { useHistoryVirtual } from "./useHistoryVirtual";
 
 function totalVkt(vkt: VehicleRates | null): number | null {
   if (!vkt) {
@@ -154,11 +152,10 @@ function HistoryTable({
 }) {
   const { t, lang } = useLanguage();
   const bodyRef = useRef<HTMLTableSectionElement>(null);
-  const { start, end, topSpace, bottomSpace } = useVirtualWindow({
-    containerRef: bodyRef,
-    itemCount: pending ? 0 : rows.length,
-    rowHeight: ROW_HEIGHT,
-  });
+  const { start, end, topSpace, bottomSpace } = useHistoryVirtual(
+    bodyRef,
+    pending ? 0 : rows.length,
+  );
   const skeletonIds = useMemo(
     () => Array.from({ length: pageSize }, (_, i) => `sk-${i + 1}`),
     [pageSize],
