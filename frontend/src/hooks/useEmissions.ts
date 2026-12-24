@@ -20,7 +20,6 @@ import {
 const MAX_BACKOFF = 30000;
 const INITIAL_BACKOFF = 1000;
 const EMPTY_EMISSIONS = new Map<string, EmissionUpdate>();
-const EMPTY_SEGMENTS = new Map<string, SegmentUpdate["data"]>();
 const EMPTY_SEGMENT_EMISSIONS = new Map<string, RealtimeSegmentEmission>();
 
 function timestampOf(value: Partial<EmissionUpdate>): number {
@@ -68,8 +67,6 @@ export default function useEmissions() {
   const queryClient = useQueryClient();
   const [emissionMap, setEmissionMap] =
     useState<Map<string, EmissionUpdate>>(EMPTY_EMISSIONS);
-  const [segmentMap, setSegmentMap] =
-    useState<Map<string, SegmentUpdateData>>(EMPTY_SEGMENTS);
   const [segmentEmissionMap, setSegmentEmissionMap] = useState<
     Map<string, RealtimeSegmentEmission>
   >(EMPTY_SEGMENT_EMISSIONS);
@@ -213,14 +210,6 @@ export default function useEmissions() {
               );
             }
             segmentLatestRef.current.set(segment.segment_id, time);
-            setSegmentMap((prev) => {
-              const existing = prev.get(segment.segment_id) ?? {};
-              const merged: SegmentUpdateData = {
-                ...existing,
-                ...segment.data,
-              };
-              return new Map(prev).set(segment.segment_id, merged);
-            });
           } else if ((data as { type?: string }).type === "track_update") {
             // Boxes come from the MJPEG stream; ignore per-frame tracks.
             return;
@@ -270,7 +259,6 @@ export default function useEmissions() {
 
   return {
     emissionMap,
-    segmentMap,
     segmentEmissionMap,
     connectionStatus,
     lastMessageAt,

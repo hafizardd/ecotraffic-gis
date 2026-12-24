@@ -1,0 +1,220 @@
+name: Code Health
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: code-health-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-health:
+    name: Knip & JSCPD
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # The report diffs the PR's merge commit against its first parent, the base branch.
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Run Knip
+        id: knip
+        working-directory: frontend
+        run: |
+          code=0
+          bun run knip --reporter json --no-progress > "$RUNNER_TEMP/knip.json" || code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Run JSCPD
+        working-directory: frontend
+        run: bun run jscpd --reporters json --output "$RUNNER_TEMP/jscpd" --silent
+
+      - name: Report
+        uses: actions/github-script@v7
+        env:
+          KNIP_EXIT_CODE: ${{ steps.knip.outputs.exit_code }}
+        with:
+          script: |
+            const { execFileSync } = require("node:child_process");
+            const { readFileSync } = require("node:fs");
+
+            const marker = "<!-- code-health-report -->";
+            const pullRequest = context.payload.pull_request;
+            const temp = process.env.RUNNER_TEMP;
+            const code = (text) => `\`${String(text).replaceAll("|", "\\|")}\``;
+            const repoPath = (name) =>
+              name.startsWith("frontend/") ? name : `frontend/${name}`;
+
+            const labels = {
+              files: "Unused file",
+              dependencies: "Unused dependency",
+              devDependencies: "Unused devDependency",
+              unlisted: "Unlisted dependency",
+              unresolved: "Unresolved import",
+              binaries: "Unlisted binary",
+              exports: "Unused export",
+              types: "Unused type",
+              duplicates: "Duplicate export",
+            };
+
+            // Knip exits 0 when clean and 1 with findings. Anything else is a crash, and a
+            // crash may leave no JSON behind.
+            const knipCrashed = !["0", "1"].includes(process.env.KNIP_EXIT_CODE);
+            const knipReport = knipCrashed
+              ? { issues: [] }
+              : JSON.parse(readFileSync(`${temp}/knip.json`, "utf8"));
+            // Each issue is one file with a list per issue type, unused files included. Types
+            // without a label still get a row, so no finding fails the check unseen.
+            const findings = knipReport.issues.flatMap(({ file, ...types }) =>
+              Object.entries(types).flatMap(([type, items]) =>
+                (Array.isArray(items) ? items : []).map((item) => {
+                  // A duplicate export is a list of the names that share one value.
+                  const names = [item].flat();
+                  const line = names[0].line ? `:${names[0].line}` : "";
+                  return [
+                    labels[type] ?? type,
+                    `${repoPath(file)}${line}`,
+                    names.map((n) => n.name).join(", "),
+                  ];
+                }),
+              ),
+            );
+
+            const jscpd = JSON.parse(
+              readFileSync(`${temp}/jscpd/jscpd-report.json`, "utf8"),
+            );
+            const { clones, percentage } = jscpd.statistics.total;
+            const changedFiles = new Set(
+              pullRequest
+                ? execFileSync(
+                    "git",
+                    ["diff", "--name-only", "-z", "HEAD^1", "HEAD"],
+                    { encoding: "utf8" },
+                  )
+                    .split("\0")
+                    .filter(Boolean)
+                : [],
+            );
+            const prClones = jscpd.duplicates.filter(
+              ({ firstFile, secondFile }) =>
+                changedFiles.has(repoPath(firstFile.name)) ||
+                changedFiles.has(repoPath(secondFile.name)),
+            );
+
+            const knipStatus = knipCrashed
+              ? "❌ Knip did not finish"
+              : findings.length > 0
+                ? `❌ ${findings.length} issue(s)`
+                : "✅ Pass";
+            const jscpdStatus = !pullRequest
+              ? "ℹ️ Repo-wide only"
+              : prClones.length > 0
+                ? `⚠️ ${prClones.length} clone(s) in this PR's files`
+                : "✅ No clones in this PR's files";
+            const lines = [
+              marker,
+              "## Code Health Report",
+              "",
+              "| Check | Status | Details |",
+              "| --- | --- | --- |",
+              `| **Knip** (unused code and dependencies) | ${knipStatus} | ${knipCrashed ? "See the job log" : "Run `bun run knip` locally (in `frontend/`)"} |`,
+              `| **JSCPD** (copy and paste, never fails the check) | ${jscpdStatus} | ${clones} clones repo-wide (${percentage.toFixed(2)}% of lines) |`,
+              "",
+            ];
+
+            const addTable = (title, header, rows, limit) => {
+              if (rows.length === 0) return;
+              lines.push(
+                "<details open>",
+                `<summary><strong>${title} (${rows.length})</strong></summary>`,
+                "",
+                `| ${header.join(" | ")} |`,
+                `|${" --- |".repeat(header.length)}`,
+                ...rows.slice(0, limit).map((row) => `| ${row.join(" | ")} |`),
+                ...(rows.length > limit
+                  ? ["", `_...and ${rows.length - limit} more._`]
+                  : []),
+                "",
+                "</details>",
+                "",
+              );
+            };
+            const location = ({ name, start, end }) =>
+              code(`${repoPath(name)}:${start}-${end}`);
+            addTable(
+              "Knip findings",
+              ["Type", "Location", "Name"],
+              findings.map(([label, where, name]) => [
+                label,
+                code(where),
+                code(name),
+              ]),
+              50,
+            );
+            addTable(
+              "Clones touching this PR",
+              ["Lines", "File A", "File B"],
+              prClones.map((clone) => [
+                `${clone.lines} (${clone.tokens} tokens)`,
+                location(clone.firstFile),
+                location(clone.secondFile),
+              ]),
+              30,
+            );
+
+            const body = lines.join("\n");
+            await core.summary.addRaw(body).write();
+            if (!pullRequest) return;
+
+            const target = { ...context.repo, issue_number: pullRequest.number };
+            try {
+              const comments = await github.paginate(
+                github.rest.issues.listComments,
+                {
+                  ...target,
+                  per_page: 100,
+                },
+              );
+              const existing = comments.find(
+                (comment) =>
+                  comment.user?.login === "github-actions[bot]" &&
+                  comment.body?.includes(marker),
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  ...context.repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              } else {
+                await github.rest.issues.createComment({ ...target, body });
+              }
+            } catch (error) {
+              // Runs for forks and Dependabot get a read-only token.
+              if (error.status !== 403) throw error;
+              core.notice(
+                "This run cannot comment on the PR. The report is in the job summary.",
+              );
+            }
+
+      - name: Enforce Knip
+        if: steps.knip.outputs.exit_code != '0'
+        working-directory: frontend
+        run: |
+          bun run knip --no-progress || true
+          echo "::error::Knip found unused code or dependencies, or did not finish. Run 'bun run knip' locally."
+          exit 1

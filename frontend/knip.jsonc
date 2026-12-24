@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["worker/index.ts", "tests/*.test.mjs"],
+  "ignoreDependencies": [
+    // Loaded by bunfig.toml [lint].plugins, not imported from TS.
+    "@shadcn/lint",
+  ],
+  "ignoreIssues": {
+    // Generated shadcn/ui primitives expose their full sub-component API.
+    "src/components/ui/**": ["exports", "types"],
+  },
+}

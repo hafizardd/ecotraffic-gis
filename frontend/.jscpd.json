@@ -1,0 +1,15 @@
+{
+  "path": ["src", "worker"],
+  "minLines": 10,
+  "minTokens": 70,
+  "format": ["typescript", "tsx", "javascript", "jsx"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/out/**",
+    "**/*.test.mjs",
+    "**/*.test.ts",
+    "**/*.test.tsx"
+  ],
+  "noTips": true
+}

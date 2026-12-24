@@ -2,11 +2,7 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import useEmissions from "@/hooks/useEmissions";
-import {
-  type EmissionUpdate,
-  type RealtimeSegmentEmission,
-  type SegmentUpdate,
-} from "@/types";
+import { type EmissionUpdate, type RealtimeSegmentEmission } from "@/types";
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
@@ -14,12 +10,6 @@ interface EmissionsConnectionValue {
   connectionStatus: ConnectionStatus;
   lastMessageAt: string | null;
   error: string | null;
-}
-
-interface EmissionsContextValue extends EmissionsConnectionValue {
-  emissionMap: Map<string, EmissionUpdate>;
-  segmentMap: Map<string, SegmentUpdate["data"]>;
-  segmentEmissionMap: Map<string, RealtimeSegmentEmission>;
 }
 
 const ConnectionContext = createContext<EmissionsConnectionValue | null>(null);
@@ -31,15 +21,10 @@ const SegmentEmissionsContext = createContext<Map<
   string,
   RealtimeSegmentEmission
 > | null>(null);
-const SegmentMapContext = createContext<Map<
-  string,
-  SegmentUpdate["data"]
-> | null>(null);
 
 export function EmissionsProvider({ children }: { children: ReactNode }) {
   const {
     emissionMap,
-    segmentMap,
     segmentEmissionMap,
     connectionStatus,
     lastMessageAt,
@@ -55,9 +40,7 @@ export function EmissionsProvider({ children }: { children: ReactNode }) {
     <ConnectionContext.Provider value={connection}>
       <CameraEmissionsContext.Provider value={emissionMap}>
         <SegmentEmissionsContext.Provider value={segmentEmissionMap}>
-          <SegmentMapContext.Provider value={segmentMap}>
-            {children}
-          </SegmentMapContext.Provider>
+          {children}
         </SegmentEmissionsContext.Provider>
       </CameraEmissionsContext.Provider>
     </ConnectionContext.Provider>
@@ -92,25 +75,4 @@ export function useSegmentEmissionMap(): Map<string, RealtimeSegmentEmission> {
     );
   }
   return context;
-}
-
-export function useEmissionsContext(): EmissionsContextValue {
-  const connection = useEmissionsConnection();
-  const emissionMap = useCameraEmissionMap();
-  const segmentEmissionMap = useSegmentEmissionMap();
-  const segmentMap = useContext(SegmentMapContext);
-  if (!segmentMap) {
-    throw new Error(
-      "useEmissionsContext must be used within EmissionsProvider",
-    );
-  }
-  return useMemo(
-    () => ({
-      ...connection,
-      emissionMap,
-      segmentMap,
-      segmentEmissionMap,
-    }),
-    [connection, emissionMap, segmentMap, segmentEmissionMap],
-  );
 }

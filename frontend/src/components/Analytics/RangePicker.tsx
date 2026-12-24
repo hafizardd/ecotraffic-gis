@@ -34,6 +34,7 @@ export default function RangePicker({
   const [days, setDays] = useState<[string, string] | null>(null);
   const [startTime, setStartTime] = useState<string | null>("00:00");
   const [endTime, setEndTime] = useState<string | null>("23:59");
+  const [today, setToday] = useState<string | undefined>(undefined);
   const [invalid, setInvalid] = useState(false);
 
   function changeOpen(next: boolean) {
@@ -43,6 +44,7 @@ export default function RangePicker({
       setDays(start && end ? [start.date, end.date] : null);
       setStartTime(start?.time ?? "00:00");
       setEndTime(end?.time ?? "23:59");
+      setToday(toWibParts(new Date().toISOString()).date);
       setInvalid(false);
     }
     setOpen(next);
@@ -99,7 +101,7 @@ export default function RangePicker({
           }}
           locale={localeFor(lang)}
           timeZone={WIB_TIME_ZONE}
-          max={toWibParts(new Date().toISOString()).date}
+          max={today}
           fixedWeeks
           previousLabel={t("range.prevMonth")}
           nextLabel={t("range.nextMonth")}

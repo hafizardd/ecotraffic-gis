@@ -17,15 +17,12 @@ import {
 } from "@/types";
 import { observedFetch } from "./telemetry";
 
-export { deriveWsUrl, normalizeBaseUrl };
 export function getApiBase(): string {
   return normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 }
 export function getWsUrl(): string {
   return deriveWsUrl(process.env.NEXT_PUBLIC_WS_URL, getApiBase());
 }
-export const API_BASE = getApiBase();
-export const WS_URL = getWsUrl();
 
 // The backend lets caches reuse a response for 15 s and show it for 60 s more
 // while they fetch a new one (Cache-Control in backend/app/core/cache.py). Time

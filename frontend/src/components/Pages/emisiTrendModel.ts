@@ -138,11 +138,12 @@ export function buildTrendChartModel(
     : [0.01, 10000];
   const logTicks = useLog ? buildLogTicks(logDomain) : undefined;
 
+  const selectedSet = new Set(selected);
   const preset =
     TREND_PRESET_NAMES.find(
       (name) =>
         TREND_PRESETS[name].length === selected.length &&
-        TREND_PRESETS[name].every((key) => selected.includes(key)),
+        TREND_PRESETS[name].every((key) => selectedSet.has(key)),
     ) ?? null;
 
   return {
