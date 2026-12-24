@@ -7,8 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import EmissionBulkDelete from "@/components/Analytics/EmissionBulkDelete";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import EmissionExport from "@/components/Analytics/EmissionExport";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -26,7 +25,6 @@ const ALL_HISTORY_QUERY: AnalyticsQuery = { newest: true };
 
 export default function RiwayatPage() {
   const { t, lang } = useLanguage();
-  const queryClient = useQueryClient();
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -83,16 +81,13 @@ export default function RiwayatPage() {
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   const rows = data?.pages.flatMap((page) => page.data) ?? [];
-  const canEdit = rows.length > 0 && !isPending && !isError;
+  const canExport = rows.length > 0 && !isPending && !isError;
 
   const toggleOrder = useCallback(() => {
     setOrder((value) => (value === "asc" ? "desc" : "asc"));
   }, []);
-  const handleDeleted = useCallback(() => {
-    void queryClient.resetQueries({ queryKey: ["emission-history"] });
-  }, [queryClient]);
 
-  let footerStatus: ReactNode;
+  let footerStatus: ReactNode = null;
   if (isFetchingNextPage) {
     footerStatus = (
       <span role="status" className="inline-flex items-center gap-2">
@@ -113,13 +108,7 @@ export default function RiwayatPage() {
         </Button>
       </div>
     );
-  } else if (hasNextPage) {
-    footerStatus = (
-      <Button variant="outline" size="sm" onClick={() => void fetchNextPage()}>
-        {t("history.loadMore")}
-      </Button>
-    );
-  } else {
+  } else if (!hasNextPage) {
     footerStatus = <span>{t("history.allLoaded")}</span>;
   }
 
@@ -177,16 +166,7 @@ export default function RiwayatPage() {
     <>
       <PageHeader title={t("nav.riwayat")}>
         <div className="flex gap-2 @3xl:ml-auto">
-          <EmissionExport query={ALL_HISTORY_QUERY} disabled={!canEdit} />
-          <EmissionBulkDelete
-            query={ALL_HISTORY_QUERY}
-            page={1}
-            pageSize={HISTORY_PAGE_SIZE}
-            sort="period_start"
-            order={order}
-            onDeleted={handleDeleted}
-            disabled={!canEdit}
-          />
+          <EmissionExport query={ALL_HISTORY_QUERY} disabled={!canExport} />
         </div>
       </PageHeader>
       {body}

@@ -224,12 +224,6 @@
 @utility grid-cols-monitor {
   grid-template-columns: minmax(0, 1fr) 25rem;
 }
-@utility grid-cols-2-1 {
-  grid-template-columns: 2fr 1fr;
-}
-@utility grid-cols-3-1 {
-  grid-template-columns: 3fr 1fr;
-}
 @utility grid-cols-2-3 {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }

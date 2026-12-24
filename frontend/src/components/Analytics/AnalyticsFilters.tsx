@@ -1,7 +1,5 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -12,7 +10,7 @@ import { ANALYTICS_RANGES } from "@/utils/emissionAnalytics";
 import RangePicker from "./RangePicker";
 
 export default function AnalyticsFilters() {
-  const { filter, setFilter, refresh } = useEmissionAnalytics();
+  const { filter, setFilter } = useEmissionAnalytics();
   const { t } = useLanguage();
   const custom =
     filter.from && filter.to ? { from: filter.from, to: filter.to } : null;
@@ -35,10 +33,6 @@ export default function AnalyticsFilters() {
         ))}
       </SegmentedControl>
       <RangePicker value={custom} onApply={setFilter} />
-      <Button variant="ghost" className="ml-auto" onClick={refresh}>
-        <RefreshCw aria-hidden="true" />
-        {t("action.refresh")}
-      </Button>
     </>
   );
 }

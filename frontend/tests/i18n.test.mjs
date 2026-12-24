@@ -93,7 +93,6 @@ test("analytics and chat copy cover both languages without stale scope terms", (
     "veh.totalFlow",
     "history.title",
     "table.time",
-    "delete.trigger",
   ]) {
     assert.ok(
       key in analytics.id && key in analytics.en,
@@ -102,7 +101,6 @@ test("analytics and chat copy cover both languages without stale scope terms", (
   }
   for (const key of [
     "chat.sub",
-    "chat.questions.peakHour",
     "chat.questions.about",
     "chat.error.unavailable",
   ]) {

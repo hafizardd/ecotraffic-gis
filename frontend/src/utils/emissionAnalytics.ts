@@ -8,8 +8,6 @@ import type {
 export const ANALYTICS_RANGES: EmissionAnalyticsFilter["timeRange"][] = [
   "newest",
   "1h",
-  "3h",
-  "12h",
   "24h",
 ];
 

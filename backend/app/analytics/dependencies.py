@@ -10,18 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics import service
 from app.analytics.domain import AnalyticsFilter
-from app.core.database import DbSession, ReadDbSession
+from app.core.database import ReadDbSession
 from app.core.errors import Unavailable
 
 logger = logging.getLogger(__name__)
-
-
-async def analytics_db(db: DbSession) -> AsyncGenerator[AsyncSession]:
-    try:
-        yield db
-    except SQLAlchemyError as exc:
-        logger.exception("emission_analytics_database_unavailable")
-        raise Unavailable("Emission analytics database unavailable") from exc
 
 
 async def read_analytics_db(db: ReadDbSession) -> AsyncGenerator[AsyncSession]:
@@ -32,7 +24,6 @@ async def read_analytics_db(db: ReadDbSession) -> AsyncGenerator[AsyncSession]:
         raise Unavailable("Emission analytics database unavailable") from exc
 
 
-AnalyticsDb = Annotated[AsyncSession, Depends(analytics_db, scope="function")]
 ReadAnalyticsDb = Annotated[AsyncSession, Depends(read_analytics_db, scope="function")]
 
 

@@ -4,7 +4,6 @@ import type {
   CameraFeature as ApiCameraFeature,
   CameraProperties as ApiCameraProperties,
   EmissionHistoryCursorResponse as ApiEmissionHistoryCursorResponse,
-  EmissionHistoryDeleteResponse as ApiEmissionHistoryDeleteResponse,
   EmissionHistoryRecord as ApiEmissionHistoryRecord,
   EmissionRow as ApiEmissionRow,
   EmissionTrendPoint as ApiEmissionTrendPoint,
@@ -139,7 +138,7 @@ interface SegmentUpdateData {
 }
 
 export interface EmissionAnalyticsFilter {
-  timeRange: "newest" | "1h" | "3h" | "12h" | "24h";
+  timeRange: "newest" | "1h" | "24h";
   from: string | null;
   to: string | null;
 }
@@ -183,7 +182,6 @@ export type EmissionHistoryCursorResponse = Omit<
   data: EmissionHistoryRecord[];
 };
 
-export type EmissionHistoryDeleteResponse = ApiEmissionHistoryDeleteResponse;
 export type LatestSegmentEmissionsResponse = Omit<
   ApiLatestSegmentEmissionsResponse,
   "segments" | "summary"

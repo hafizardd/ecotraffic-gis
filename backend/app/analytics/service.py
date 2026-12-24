@@ -1,6 +1,5 @@
 import csv
 import json
-import logging
 from datetime import UTC, datetime, timedelta
 from tempfile import SpooledTemporaryFile
 
@@ -24,13 +23,8 @@ from app.core.config import settings
 from app.core.errors import InvalidInput, TooLarge
 from app.emissions.domain.fact_serializer import UNITS, serialize_fact, utc
 from app.emissions.domain.tier2_factors import POLLUTANTS
-from app.live.repository import reader as live_store
-from app.live.repository.reader import LiveStore
 from app.segments.domain import SEGMENT_ID
 
-logger = logging.getLogger(__name__)
-
-_DELETE_MAX = 100_000
 _EXPORT_MAX = 100_000
 
 
@@ -259,51 +253,6 @@ async def history(
             for row in rows
         ],
     }
-
-
-async def delete_history(
-    db: AsyncSession,
-    live: LiveStore,
-    filters: AnalyticsFilter,
-    page: int,
-    page_size: int,
-    sort: str,
-    order: str,
-    scope: str,
-    dry_run: bool,
-) -> dict:
-    _check_sort(sort)
-    # `beyond` keeps pages 1..N and deletes from page N+1; `page` deletes page N only.
-    offset = page * page_size if scope == "beyond" else (page - 1) * page_size
-    if dry_run:
-        total = await repository.count_history(db, filters)
-        matched = (
-            max(0, total - offset)
-            if scope == "beyond"
-            else max(0, min(page_size, total - offset))
-        )
-        return {
-            "matched": matched,
-            "truncated": scope == "beyond" and matched > _DELETE_MAX,
-        }
-
-    rows = await repository.history_ids(
-        db,
-        filters,
-        sort,
-        order,
-        offset,
-        limit=_DELETE_MAX + 1 if scope == "beyond" else page_size,
-    )
-    truncated = len(rows) > _DELETE_MAX
-    rows = rows[:_DELETE_MAX]
-    deleted = await repository.delete_facts(db, [row[0] for row in rows])
-    try:
-        # Best-effort eviction so the map cannot keep showing deleted rows.
-        await live_store.delete_segment_states(live, {row[1] for row in rows})
-    except Exception:
-        logger.warning("emission_history_redis_eviction_failed", exc_info=True)
-    return {"deleted": deleted, "truncated": truncated}
 
 
 async def export(

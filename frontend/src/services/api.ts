@@ -8,7 +8,6 @@ import {
   type AnalyticsQuery,
   type AnalyticsResponse,
   type EmissionHistoryCursorResponse,
-  type EmissionHistoryDeleteResponse,
   type EmissionTrendPoint,
   type LatestSegmentEmissionsResponse,
   type PollutantComposition,
@@ -239,59 +238,6 @@ export const fetchEmissionHistory = (
   );
 };
 
-export interface DeleteEmissionHistoryOptions {
-  page?: number;
-  page_size?: number;
-  sort?: string;
-  order?: "asc" | "desc";
-  scope?: "beyond" | "page";
-  dry_run?: boolean;
-}
-
-export async function deleteEmissionHistory(
-  query: AnalyticsQuery,
-  options: DeleteEmissionHistoryOptions = {},
-): Promise<EmissionHistoryDeleteResponse> {
-  const {
-    page = 1,
-    page_size = 25,
-    sort = "period_start",
-    order = "desc",
-    scope = "beyond",
-    dry_run = false,
-  } = options;
-  const params = new URLSearchParams({
-    page: String(page),
-    page_size: String(page_size),
-    sort,
-    order,
-    scope,
-    dry_run: String(dry_run),
-  });
-  for (const [key, value] of Object.entries(query)) {
-    if (value) {
-      params.set(key, String(value));
-    }
-  }
-  const response = await observedFetch(
-    `${getApiBase()}/api/analytics/emissions/history?${params}`,
-    { method: "DELETE", cache: "no-store" },
-  );
-  if (!response.ok) {
-    const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
-      detail: undefined,
-    }));
-    throw new Error(
-      typeof body.detail === "string"
-        ? body.detail
-        : `Gagal menghapus riwayat (${response.status})`,
-    );
-  }
-  if (!dry_run) {
-    expireAnalyticsHttpCache();
-  }
-  return readJson<EmissionHistoryDeleteResponse>(response);
-}
 export const fetchVehicleAnalytics = (
   query: AnalyticsQuery,
   signal?: AbortSignal,

@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import AnalyticsFilters from "@/components/Analytics/AnalyticsFilters";
-import RealtimePollutants from "@/components/Analytics/RealtimePollutants";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { ORDERED_POLLUTANTS } from "@/constants/emissions";
@@ -76,11 +75,8 @@ export default function EmisiTrenPage() {
       <PageHeader title={t("nav.emisi")}>
         <AnalyticsFilters />
       </PageHeader>
-      <RealtimePollutants />
       <EmisiTrendPanel
         trendData={trendData ?? []}
-        bucket={bucket}
-        hasData={Boolean(data)}
         loading={isFetching}
         resolving={resolving}
         failed={failed}

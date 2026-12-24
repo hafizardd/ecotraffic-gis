@@ -29,7 +29,6 @@ interface AnalyticsContextValue {
   /** Call when fetching, so a rolling range ends at the current minute. */
   resolveQuery: () => AnalyticsQuery;
   setFilter: (patch: Partial<EmissionAnalyticsFilter>) => void;
-  refresh: () => void;
 }
 
 const DEFAULT_FILTER = filterFromSearch("");
@@ -135,8 +134,8 @@ export function EmissionAnalyticsProvider({
     [filter, latestFactMs],
   );
   const value = useMemo(
-    () => ({ filter, resolveQuery, setFilter, refresh }),
-    [filter, resolveQuery, setFilter, refresh],
+    () => ({ filter, resolveQuery, setFilter }),
+    [filter, resolveQuery, setFilter],
   );
   return (
     <AnalyticsContext.Provider value={value}>

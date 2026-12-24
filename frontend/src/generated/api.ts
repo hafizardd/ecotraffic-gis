@@ -284,12 +284,6 @@ export interface EmissionHistoryCursorResponse {
   data: EmissionHistoryRecord[];
 }
 
-export interface EmissionHistoryDeleteResponse {
-  deleted?: number | null;
-  matched?: number | null;
-  truncated: boolean;
-}
-
 export type EmissionHistoryPageResponseOrder =
   (typeof EmissionHistoryPageResponseOrder)[keyof typeof EmissionHistoryPageResponseOrder];
 
@@ -859,50 +853,6 @@ export type HistoryApiAnalyticsEmissionsHistoryGetQualityStatus =
   | null;
 
 export const HistoryApiAnalyticsEmissionsHistoryGetQualityStatus = {
-  observed: "observed",
-  estimated: "estimated",
-} as const;
-
-export type DeleteHistoryApiAnalyticsEmissionsHistoryDeleteParams = {
-  /** @minimum 1 */
-  page?: number;
-  /**
-   * @minimum 1
-   * @maximum 200
-   */
-  page_size?: number;
-  sort?: string;
-  order?: DeleteHistoryApiAnalyticsEmissionsHistoryDeleteOrder;
-  scope?: DeleteHistoryApiAnalyticsEmissionsHistoryDeleteScope;
-  dry_run?: boolean;
-  from?: string | null;
-  to?: string | null;
-  quality_status?: DeleteHistoryApiAnalyticsEmissionsHistoryDeleteQualityStatus;
-  source_mode?: string | null;
-  newest?: boolean;
-};
-
-export type DeleteHistoryApiAnalyticsEmissionsHistoryDeleteOrder =
-  (typeof DeleteHistoryApiAnalyticsEmissionsHistoryDeleteOrder)[keyof typeof DeleteHistoryApiAnalyticsEmissionsHistoryDeleteOrder];
-
-export const DeleteHistoryApiAnalyticsEmissionsHistoryDeleteOrder = {
-  asc: "asc",
-  desc: "desc",
-} as const;
-
-export type DeleteHistoryApiAnalyticsEmissionsHistoryDeleteScope =
-  (typeof DeleteHistoryApiAnalyticsEmissionsHistoryDeleteScope)[keyof typeof DeleteHistoryApiAnalyticsEmissionsHistoryDeleteScope];
-
-export const DeleteHistoryApiAnalyticsEmissionsHistoryDeleteScope = {
-  beyond: "beyond",
-  page: "page",
-} as const;
-
-export type DeleteHistoryApiAnalyticsEmissionsHistoryDeleteQualityStatus =
-  | (typeof DeleteHistoryApiAnalyticsEmissionsHistoryDeleteQualityStatus)[keyof typeof DeleteHistoryApiAnalyticsEmissionsHistoryDeleteQualityStatus]
-  | null;
-
-export const DeleteHistoryApiAnalyticsEmissionsHistoryDeleteQualityStatus = {
   observed: "observed",
   estimated: "estimated",
 } as const;

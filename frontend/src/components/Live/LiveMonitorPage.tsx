@@ -7,7 +7,6 @@ import VideoFeed from "@/components/Panel/VideoFeed";
 import VehicleCount from "@/components/Panel/VehicleCount";
 import EmissionStats from "@/components/Panel/EmissionStats";
 import EmissionChart from "@/components/Panel/EmissionChart";
-import { finiteNumber } from "@/components/Panel/emissionReading";
 import PageHeader from "@/components/Dashboard/PageHeader";
 import { Panel } from "@/components/ui/panel";
 import useCameras from "@/hooks/useCameras";
@@ -104,19 +103,6 @@ export default function LiveMonitorPage() {
     [flowConfirmed, flowSource],
   );
 
-  // The strip under the feed claims "now", so an old reading shows as missing
-  // here. The panels beside it keep the reading, labelled with its time.
-  const current =
-    liveEmission && isRecent(Date.parse(liveEmission.timestamp))
-      ? liveEmission
-      : null;
-  const frameLatency = finiteNumber(current?.frame_acquisition_latency_s);
-  const cycleDuration = finiteNumber(current?.cycle_duration_s);
-  const latencyValue = frameLatency ?? cycleDuration;
-  const latencyLabel =
-    frameLatency == null && cycleDuration != null
-      ? t("metric.cycle")
-      : t("metric.latency");
   const vehicleUnavailable = Boolean(
     cameraUnavailable ||
     (connectionStatus === "disconnected" && !liveEmission && !camerasLoading),
@@ -128,10 +114,7 @@ export default function LiveMonitorPage() {
       <div className="flex flex-col @5xl:grid @5xl:grid-cols-monitor">
         <div className="contents min-w-0 flex-col @5xl:flex @5xl:border-r">
           <VideoFeed cameraId={cameraId} unavailable={cameraUnavailable} />
-          <dl
-            aria-label={t("metrics.aria")}
-            className="grid grid-cols-2-1 items-end border-b bg-background @2xl:grid-cols-3-1"
-          >
+          <dl aria-label={t("metrics.aria")} className="border-b bg-background">
             <div className="p-4 md:px-6">
               <dt className="text-muted-foreground">{t("metric.flow")}</dt>
               <dd className="mt-1 font-heading text-title whitespace-nowrap @3xl:text-title-lg">
@@ -139,14 +122,6 @@ export default function LiveMonitorPage() {
                 <small className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">
                   {t("unit.vehH")}
                 </small>
-              </dd>
-            </div>
-            <div className="h-full content-end border-l p-4 md:px-6">
-              <dt className="text-caption text-muted-foreground">
-                {latencyLabel}
-              </dt>
-              <dd className="mt-1 text-base font-medium whitespace-nowrap tabular-nums">
-                {formatLocalizedNumber(latencyValue, lang, 1)} {t("unit.sec")}
               </dd>
             </div>
           </dl>

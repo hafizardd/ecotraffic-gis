@@ -2,52 +2,10 @@ import {
   EMISSION_DEFINITIONS,
   ORDERED_POLLUTANTS,
 } from "@/constants/emissions";
-import { formatBucketLabel, formatLocalizedNumber } from "@/i18n/format";
-import type { Language } from "@/i18n/preferences";
 import type { EmissionTrendPoint, PollutantKey } from "@/types";
 import { needsLogScale } from "@/utils/emissionAnalytics";
 
-export function buildTrendMeasures({
-  bucket,
-  hasData,
-  points,
-  samples,
-  estimated,
-  lang,
-  t,
-}: {
-  bucket: string | undefined;
-  hasData: boolean;
-  points: number;
-  samples: number;
-  estimated: number;
-  lang: Language;
-  t: (key: string) => string;
-}) {
-  return [
-    { label: t("measure.resolution"), value: formatBucketLabel(bucket, lang) },
-    {
-      label: t("measure.points"),
-      value: formatLocalizedNumber(hasData ? points : null, lang, 0),
-    },
-    {
-      label: t("measure.samples"),
-      value: formatLocalizedNumber(hasData ? samples : null, lang, 0),
-    },
-    {
-      label: t("measure.estimated"),
-      value: formatLocalizedNumber(hasData ? estimated : null, lang, 0),
-    },
-  ];
-}
-
-export const TREND_PRESETS = {
-  main: ["co", "nox", "tsp", "hc"],
-  ghg: ["co2", "ch4", "n2o"],
-  all: ORDERED_POLLUTANTS.map((item) => item.key),
-} satisfies Record<string, PollutantKey[]>;
-
-export const TREND_PRESET_NAMES = ["main", "ghg", "all"] as const;
+export const DEFAULT_TREND_SERIES: PollutantKey[] = ["co", "nox", "tsp", "hc"];
 
 export const TREND_SERIES_ITEMS = ORDERED_POLLUTANTS.map((item) => ({
   key: item.key,
@@ -95,11 +53,6 @@ export function buildTrendChartModel(
     series.map((item) => trendValue(latestPoint, item.key)),
   );
 
-  const sampleTotal = trendData.reduce(
-    (sum, point) =>
-      sum + (Number.isFinite(point.sample_count) ? point.sample_count : 0),
-    0,
-  );
   const estimatedTotal = trendData.reduce(
     (sum, point) =>
       sum +
@@ -136,23 +89,13 @@ export function buildTrendChartModel(
     : [0.01, 10000];
   const logTicks = useLog ? buildLogTicks(logDomain) : undefined;
 
-  const selectedSet = new Set(selected);
-  const preset =
-    TREND_PRESET_NAMES.find(
-      (name) =>
-        TREND_PRESETS[name].length === selected.length &&
-        TREND_PRESETS[name].every((key) => selectedSet.has(key)),
-    ) ?? null;
-
   return {
     series,
     useLog,
-    sampleTotal,
     estimatedTotal,
     chartData,
     logDomain,
     logTicks,
-    preset,
   };
 }
 

@@ -101,12 +101,11 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
 
 `frontend/worker/index.ts` runs in front of the static assets for `/api/*` only. It caches the
 read-only dashboard `GET` endpoints (the list in `is_cacheable_path`, `backend/app/core/cache.py`)
-in the Cloudflare data centre nearest the viewer. Video, exports, deletes, chat, telemetry and the
+in the Cloudflare data centre nearest the viewer. Video, exports, chat, telemetry and the
 WebSocket still go straight to the Space.
 
 - **Window:** the Worker follows the backend's `Cache-Control`: 15 s fresh, then up to 60 s stale
-  while it fetches a new copy. After a delete, other viewers can see old history for at most those
-  75 s.
+  while it fetches a new copy.
 - **Refetches:** a request with `Cache-Control: no-cache` or `max-age=0` always asks the Space and
   replaces the copy in that data centre.
 - **Backend URL:** `API_ORIGIN` in `frontend/wrangler.jsonc`. The deploy workflow overrides it with
