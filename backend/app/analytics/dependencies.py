@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics import service
 from app.analytics.domain import AnalyticsFilter
-from app.core.database import DbSession
+from app.core.database import DbSession, ReadDbSession
 from app.core.errors import Unavailable
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,16 @@ async def analytics_db(db: DbSession) -> AsyncGenerator[AsyncSession]:
         raise Unavailable("Emission analytics database unavailable") from exc
 
 
+async def read_analytics_db(db: ReadDbSession) -> AsyncGenerator[AsyncSession]:
+    try:
+        yield db
+    except SQLAlchemyError as exc:
+        logger.exception("emission_analytics_database_unavailable")
+        raise Unavailable("Emission analytics database unavailable") from exc
+
+
 AnalyticsDb = Annotated[AsyncSession, Depends(analytics_db, scope="function")]
+ReadAnalyticsDb = Annotated[AsyncSession, Depends(read_analytics_db, scope="function")]
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +48,7 @@ class FilterParams:
 
 
 async def get_filters(
-    db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
+    db: ReadAnalyticsDb, params: Annotated[FilterParams, Depends()]
 ) -> AnalyticsFilter:
     return await service.resolve_filters(
         db,
@@ -52,7 +61,7 @@ async def get_filters(
 
 
 async def get_latest_filters(
-    db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
+    db: ReadAnalyticsDb, params: Annotated[FilterParams, Depends()]
 ) -> AnalyticsFilter:
     """The latest fact ignores dates, so skip the query that finds the newest range."""
     return await service.resolve_filters(
@@ -66,7 +75,7 @@ async def get_latest_filters(
 
 
 async def get_history_filters(
-    db: AnalyticsDb, params: Annotated[FilterParams, Depends()]
+    db: ReadAnalyticsDb, params: Annotated[FilterParams, Depends()]
 ) -> AnalyticsFilter:
     """The history table and its exports always show the live camera's own facts."""
     return await service.resolve_filters(

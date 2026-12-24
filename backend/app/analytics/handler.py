@@ -13,6 +13,7 @@ from app.analytics.dependencies import (
     FiltersDep,
     HistoryFiltersDep,
     LatestFiltersDep,
+    ReadAnalyticsDb,
 )
 from app.core.errors import InvalidInput
 from app.live.dependencies import LiveStoreDep
@@ -21,30 +22,32 @@ router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"
 
 
 @router.get("/latest")
-async def latest(db: AnalyticsDb, filters: LatestFiltersDep):
+async def latest(db: ReadAnalyticsDb, filters: LatestFiltersDep):
     return await service.latest(db, filters)
 
 
 @router.get("/trend")
-async def trend(db: AnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)):
+async def trend(
+    db: ReadAnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
+):
     return await service.trend(db, filters, bucket)
 
 
 @router.get("/composition")
-async def composition(db: AnalyticsDb, filters: FiltersDep):
+async def composition(db: ReadAnalyticsDb, filters: FiltersDep):
     return await service.composition(db, filters)
 
 
 @router.get("/vehicles")
 async def vehicles(
-    db: AnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
+    db: ReadAnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
 ):
     return await service.vehicles(db, filters, bucket)
 
 
 @router.get("/history")
 async def history(
-    db: AnalyticsDb,
+    db: ReadAnalyticsDb,
     params: Annotated[FilterParams, Depends()],
     page: int | None = Query(None, ge=1),
     page_size: int = Query(25, ge=1, le=200),
@@ -96,7 +99,7 @@ async def delete_history(
 
 @router.get("/export")
 async def export(
-    db: AnalyticsDb,
+    db: ReadAnalyticsDb,
     filters: HistoryFiltersDep,
     format: Literal["csv", "json"] = "csv",
 ):

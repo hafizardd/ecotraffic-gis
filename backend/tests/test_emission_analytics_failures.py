@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app.analytics.handler import router
-from app.core.database import get_db
+from app.core.database import get_db, get_read_db
 from app.core.errors import add_app_error_handler
 from app.emissions import repository
 from app.emissions.service import reconciliation
@@ -26,6 +26,7 @@ def test_database_outage_returns_503():
     app = FastAPI()
     add_app_error_handler(app)
     app.dependency_overrides[get_db] = unavailable_db
+    app.dependency_overrides[get_read_db] = unavailable_db
     app.include_router(router)
     response = TestClient(app).get("/api/analytics/emissions/trend")
     assert response.status_code == 503
@@ -60,7 +61,8 @@ def test_segment_publish_contains_eight_backend_rates_and_legacy_data(monkeypatc
     message = json.loads(encoded)
     assert channel == "emissions:segment:A"
     assert message["type"] == "segment_update"
-    assert message["emissions_kg_h"] == message["data"]["emissions_kg_h"] == rates
+    assert message["data"]["emissions_kg_h"] == rates
+    assert "emissions_kg_h" not in message
 
     def fail(*args):
         raise ConnectionError("redis down")

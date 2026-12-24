@@ -5,7 +5,7 @@ from app.cameras import service
 from app.cameras.dependencies import HttpClient
 from app.cameras.domain import safe_live_filename, segment_media_type
 from app.cameras.schema import CameraFeatureCollection, CameraProperties
-from app.core.database import DbSession
+from app.core.database import ReadDbSession
 from app.core.errors import NotFound
 from app.live.dependencies import LiveStoreDep
 
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/cameras", tags=["cameras"])
 
 
 @router.get("", response_model=CameraFeatureCollection)
-async def get_cameras(db: DbSession):
+async def get_cameras(db: ReadDbSession):
     """The single monitored CCTV camera, served directly."""
     return await service.list_cameras(db)
 
@@ -31,7 +31,7 @@ async def get_live_playlist(camera_id: str, http: HttpClient):
 
 @router.get("/{camera_id}/live/{filename}")
 async def get_live_segment(
-    camera_id: str, filename: str, db: DbSession, http: HttpClient
+    camera_id: str, filename: str, db: ReadDbSession, http: HttpClient
 ):
     """Proxied HLS segment/chunklist with Referer injection."""
     safe = safe_live_filename(filename)
@@ -52,7 +52,7 @@ async def get_live_segment(
 
 
 @router.get("/{camera_id}/tracked.mjpg")
-async def get_tracked_stream(camera_id: str, db: DbSession, live: LiveStoreDep):
+async def get_tracked_stream(camera_id: str, db: ReadDbSession, live: LiveStoreDep):
     """Annotated MJPEG stream: frames already contain boxes + track IDs."""
     return StreamingResponse(
         await service.tracked_stream(db, live, camera_id),
@@ -62,7 +62,7 @@ async def get_tracked_stream(camera_id: str, db: DbSession, live: LiveStoreDep):
 
 
 @router.get("/{camera_id}", response_model=CameraProperties)
-async def get_camera(camera_id: str, db: DbSession):
+async def get_camera(camera_id: str, db: ReadDbSession):
     """
     Returns a single camera by its slug (camera_id).
     """

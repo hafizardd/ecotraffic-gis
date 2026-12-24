@@ -83,8 +83,10 @@ async def summary(db: AsyncSession) -> EmissionSummaryResponse:
 
 
 async def segment_map(db: AsyncSession) -> list[SegmentEmissionMapItem]:
-    facts = await display_fact.get_all(db)
     segments = await segment_repository.list_live(db)
+    facts = await display_fact.get_all(
+        db, known_segment_ids=[segment.road_segment_id for segment in segments]
+    )
     now = datetime.now(UTC)
     return [
         _map_item(

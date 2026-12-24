@@ -5,10 +5,11 @@ The system monitors one camera (``atcs_balaikota_timur``) and one road segment
 ``None`` - nothing is fabricated.
 """
 
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.bangjo import repository
 from app.bangjo.domain.context import (
@@ -34,8 +35,78 @@ SERIES_WINDOW_HOURS = 24
 logger = logging.getLogger(__name__)
 
 
+async def _run_in_session(factory: async_sessionmaker[AsyncSession], fn):
+    async with factory() as session:
+        return await fn(session)
+
+
 async def build(
-    db: AsyncSession, live: LiveStore, road_segment_id: str = SEGMENT_ID
+    db: AsyncSession | None,
+    live: LiveStore,
+    road_segment_id: str = SEGMENT_ID,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> dict | None:
+    if db is not None or session_factory is None:
+        assert db is not None
+        return await _build_sequential(db, live, road_segment_id)
+
+    segment = await _run_in_session(
+        session_factory, lambda s: segment_repository.get(s, road_segment_id)
+    )
+    if segment is None:
+        return None
+    now = datetime.now(UTC)
+    midnight = midnight_wib(now).astimezone(UTC)
+
+    # Fan out independent reads concurrently so remote Postgres RTTs overlap
+    # instead of stacking 5-6 sequential round-trips before calling Groq.
+    display, camera, history, hourly_crossings, live_state = await asyncio.gather(
+        _run_in_session(
+            session_factory,
+            lambda s: display_fact.get(s, road_segment_id, known_segment=segment),
+        ),
+        _run_in_session(session_factory, repository.tracked_camera),
+        _run_in_session(
+            session_factory, lambda s: repository.history_means(s, segment.id)
+        ),
+        _run_in_session(
+            session_factory,
+            lambda s: repository.hourly_interval_counts_since(s, segment.id, midnight),
+        ),
+        _live_state(live),
+    )
+    emission = display.emission if display else None
+    segment_db_id = emission.road_segment_id if emission is not None else segment.id
+    anchor = (emission.period_end if emission else None) or now
+    series_start = anchor - timedelta(hours=SERIES_WINDOW_HOURS - 1)
+    if segment_db_id != segment.id:
+        history, series = await asyncio.gather(
+            _run_in_session(
+                session_factory, lambda s: repository.history_means(s, segment_db_id)
+            ),
+            _run_in_session(
+                session_factory,
+                lambda s: repository.facts_since(s, segment_db_id, series_start),
+            ),
+        )
+    else:
+        series = await _run_in_session(
+            session_factory,
+            lambda s: repository.facts_since(s, segment_db_id, series_start),
+        )
+    return {
+        "generated_at": now.isoformat(),
+        "camera": camera_context(camera, now, FreshnessPolicy.from_settings(settings)),
+        "segment": segment_context(segment, display, history_summary(history)),
+        "hourly_series": [hourly_point(fact) for fact in series],
+        "today": today_counts_from_hourly(hourly_crossings, now),
+        "live_now": live_now(live_state),
+    }
+
+
+async def _build_sequential(
+    db: AsyncSession, live: LiveStore, road_segment_id: str
 ) -> dict | None:
     segment = await segment_repository.get(db, road_segment_id)
     if segment is None:
@@ -46,7 +117,7 @@ async def build(
     segment_db_id = emission.road_segment_id if emission is not None else segment.id
     camera = await repository.tracked_camera(db)
     history = await repository.history_means(db, segment_db_id)
-    anchor = (emission.period_end if emission else None) or datetime.now(UTC)
+    anchor = (emission.period_end if emission else None) or now
     series = await repository.facts_since(
         db, segment_db_id, anchor - timedelta(hours=SERIES_WINDOW_HOURS - 1)
     )
@@ -63,9 +134,14 @@ async def build(
     }
 
 
-async def build_overview(db: AsyncSession, live: LiveStore) -> dict:
+async def build_overview(
+    db: AsyncSession | None,
+    live: LiveStore,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> dict:
     """Dataset summary for the one monitored camera and segment."""
-    context = await build(db, live, SEGMENT_ID) or {
+    context = await build(db, live, SEGMENT_ID, session_factory=session_factory) or {
         "generated_at": datetime.now(UTC).isoformat(),
         "camera": None,
         "segment": None,
@@ -75,7 +151,12 @@ async def build_overview(db: AsyncSession, live: LiveStore) -> dict:
 
 
 async def build_for_scope(
-    db: AsyncSession, live: LiveStore, scope: dict, message: str
+    db: AsyncSession | None,
+    live: LiveStore,
+    scope: dict,
+    message: str,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> tuple[dict | None, str | None, dict | None]:
     """Build the prompt context + label for a resolved scope.
 
@@ -85,7 +166,9 @@ async def build_for_scope(
     kind = scope["kind"]
     if kind == "overview":
         return (
-            overview_payload(await build_overview(db, live)),
+            overview_payload(
+                await build_overview(db, live, session_factory=session_factory)
+            ),
             "Ringkasan Simpang Balaikota",
             None,
         )
@@ -98,7 +181,7 @@ async def build_for_scope(
             "Pengetahuan proyek",
             None,
         )
-    context = await build(db, live, SEGMENT_ID)
+    context = await build(db, live, SEGMENT_ID, session_factory=session_factory)
     if not context:
         return (
             None,

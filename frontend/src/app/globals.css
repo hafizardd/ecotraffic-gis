@@ -249,6 +249,11 @@
 .chart-frame {
   height: var(--chart-h);
 }
+.table-spacer {
+  height: var(--spacer-h);
+  padding: 0;
+  border: 0;
+}
 .map-fill > .maplibregl-map {
   position: absolute;
   inset: 0;

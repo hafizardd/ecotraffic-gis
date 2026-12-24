@@ -24,10 +24,10 @@ def segment_key(segment_id: str) -> str:
     return f"emission:segment:{segment_id}"
 
 
-def save_segment_state(
+def save_segment_state_json(
     redis: Any, segment_id: str, state: dict, *, ttl_seconds: int
-) -> dict:
-    """Keep the newest state; returns what is stored afterwards."""
+) -> str:
+    """Keep the newest state and return the stored JSON string without re-parsing."""
     payload = {
         "segment_id": segment_id,
         **state,
@@ -36,22 +36,30 @@ def save_segment_state(
             state.get("processed_at") or state.get("calculated_at")
         ),
     }
-    serialized = json.dumps(payload, default=str)
+    serialized = json.dumps(payload, separators=(",", ":"), default=str)
     if hasattr(redis, "eval"):
         # Compare-and-set is atomic even when worker retries finish out of order.
-        return json.loads(
-            redis.eval(
-                _SAVE_IF_NEWER, 1, segment_key(segment_id), ttl_seconds, serialized
-            )
+        stored = redis.eval(
+            _SAVE_IF_NEWER, 1, segment_key(segment_id), ttl_seconds, serialized
         )
+        return stored.decode("utf-8") if isinstance(stored, bytes) else stored
     current = load_segment_state(redis, segment_id)
     if current and (
         current.get("_observed_epoch", 0),
         current.get("_processed_epoch", 0),
     ) > (payload["_observed_epoch"], payload["_processed_epoch"]):
-        return current
+        return json.dumps(current, separators=(",", ":"), default=str)
     redis.setex(segment_key(segment_id), ttl_seconds, serialized)
-    return payload
+    return serialized
+
+
+def save_segment_state(
+    redis: Any, segment_id: str, state: dict, *, ttl_seconds: int
+) -> dict:
+    """Keep the newest state; returns what is stored afterwards."""
+    return json.loads(
+        save_segment_state_json(redis, segment_id, state, ttl_seconds=ttl_seconds)
+    )
 
 
 def load_segment_state(redis: Any, segment_id: str) -> dict | None:

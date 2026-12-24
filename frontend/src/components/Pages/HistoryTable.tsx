@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, useMemo, useRef, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Swatch } from "@/components/charts/theme";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { VEHICLES } from "@/constants/vehicles";
 import { useLanguage } from "@/context/LanguageContext";
+import { useVirtualWindow } from "@/hooks/useVirtualWindow";
 import {
   EMPTY_VALUE,
   formatDateWib,
@@ -22,6 +23,8 @@ import {
   formatTimeWib,
 } from "@/i18n/format";
 import type { EmissionHistoryRecord, VehicleRates } from "@/types";
+
+const ROW_HEIGHT = 56;
 
 function totalVkt(vkt: VehicleRates | null): number | null {
   if (!vkt) {
@@ -88,6 +91,54 @@ function SkeletonRow() {
   );
 }
 
+function SpacerRow({ height }: { height: number }) {
+  return (
+    <tr aria-hidden="true">
+      <td
+        colSpan={6}
+        className="table-spacer"
+        style={{ "--spacer-h": `${height}px` } as CSSProperties}
+      />
+    </tr>
+  );
+}
+
+const MemoHistoryRow = memo(function HistoryDataRow({
+  record,
+  lang,
+}: {
+  record: EmissionHistoryRecord;
+  lang: "id" | "en";
+}) {
+  return (
+    <TableRow>
+      <TableCell padding="bleed-start">
+        <span className="font-medium">
+          {formatDateWib(record.period_start, lang)}
+        </span>
+        <span className="ml-2 text-muted-foreground">
+          {formatTimeWib(record.period_start, lang)} WIB
+        </span>
+      </TableCell>
+      <TableCell emphasis className="text-right">
+        {formatLocalizedNumber(record.total_vehicles_per_hour, lang, 1)}
+      </TableCell>
+      <TableCell>
+        <Composition volume={record.volume_per_hour} />
+      </TableCell>
+      <TableCell className="text-right">
+        {formatLocalizedNumber(totalVkt(record.detail.vkt_km_h), lang, 1)}
+      </TableCell>
+      <TableCell emphasis className="text-right">
+        {formatLocalizedNumber(record.emissions_kg_h?.co2, lang, 1)}
+      </TableCell>
+      <TableCell padding="bleed-end" className="text-right">
+        {formatLocalizedNumber(record.total_emissions_kg_h, lang, 1)}
+      </TableCell>
+    </TableRow>
+  );
+});
+
 function HistoryTable({
   rows,
   pending,
@@ -102,10 +153,17 @@ function HistoryTable({
   onToggleOrder: () => void;
 }) {
   const { t, lang } = useLanguage();
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const { start, end, topSpace, bottomSpace } = useVirtualWindow({
+    containerRef: bodyRef,
+    itemCount: pending ? 0 : rows.length,
+    rowHeight: ROW_HEIGHT,
+  });
   const skeletonIds = useMemo(
     () => Array.from({ length: pageSize }, (_, i) => `sk-${i + 1}`),
     [pageSize],
   );
+  const visibleRows = rows.slice(start, end);
 
   return (
     <Table bordered className="min-w-240 table-fixed">
@@ -152,44 +210,18 @@ function HistoryTable({
           </TableHead>
         </TableRow>
       </TableHeader>
-      <TableBody numeric>
-        {pending
-          ? skeletonIds.map((id) => <SkeletonRow key={id} />)
-          : rows.map((record) => (
-              <TableRow key={record.id}>
-                <TableCell padding="bleed-start">
-                  <span className="font-medium">
-                    {formatDateWib(record.period_start, lang)}
-                  </span>
-                  <span className="ml-2 text-muted-foreground">
-                    {formatTimeWib(record.period_start, lang)} WIB
-                  </span>
-                </TableCell>
-                <TableCell emphasis className="text-right">
-                  {formatLocalizedNumber(
-                    record.total_vehicles_per_hour,
-                    lang,
-                    1,
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Composition volume={record.volume_per_hour} />
-                </TableCell>
-                <TableCell className="text-right">
-                  {formatLocalizedNumber(
-                    totalVkt(record.detail.vkt_km_h),
-                    lang,
-                    1,
-                  )}
-                </TableCell>
-                <TableCell emphasis className="text-right">
-                  {formatLocalizedNumber(record.emissions_kg_h?.co2, lang, 1)}
-                </TableCell>
-                <TableCell padding="bleed-end" className="text-right">
-                  {formatLocalizedNumber(record.total_emissions_kg_h, lang, 1)}
-                </TableCell>
-              </TableRow>
+      <TableBody ref={bodyRef} numeric>
+        {pending ? (
+          skeletonIds.map((id) => <SkeletonRow key={id} />)
+        ) : (
+          <>
+            {topSpace > 0 ? <SpacerRow height={topSpace} /> : null}
+            {visibleRows.map((record) => (
+              <MemoHistoryRow key={record.id} record={record} lang={lang} />
             ))}
+            {bottomSpace > 0 ? <SpacerRow height={bottomSpace} /> : null}
+          </>
+        )}
       </TableBody>
     </Table>
   );

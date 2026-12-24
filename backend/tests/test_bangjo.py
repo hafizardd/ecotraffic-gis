@@ -614,7 +614,7 @@ async def test_build_overview_context_and_payload_use_the_single_segment(monkeyp
         "hourly_series": [],
     }
 
-    async def fake_build(db, live, road_segment_id="SEG-0137"):
+    async def fake_build(db, live, road_segment_id="SEG-0137", *, session_factory=None):
         return context
 
     monkeypatch.setattr(contexts, "build", fake_build)
@@ -831,7 +831,7 @@ def ask_bangjo(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_bangjo_chat_maps_llm_failure_to_502(ask_bangjo):
-    async def fake_build(db, live, scope, message):
+    async def fake_build(db, live, scope, message, *, session_factory=None):
         return _route_context(), "Jalan Kenari", None
 
     async def failing_ask_llm(*args, **kwargs):
@@ -863,7 +863,7 @@ async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
 ):
     captured = {}
 
-    async def fake_build(db, live, scope, message):
+    async def fake_build(db, live, scope, message, *, session_factory=None):
         captured["scope"] = scope
         return _route_context(), "Jalan Kenari", None
 
@@ -920,7 +920,7 @@ async def test_bangjo_chat_meta_disabled_declines_as_last_resort(
 
 @pytest.mark.asyncio
 async def test_bangjo_chat_returns_not_found_when_the_segment_is_missing(ask_bangjo):
-    async def fake_build(db, live, scope, message):
+    async def fake_build(db, live, scope, message, *, session_factory=None):
         return (
             None,
             None,

@@ -70,19 +70,14 @@ def _reconcile_segment(
     """Yield "calculated" per stored window, and a reason for anything unusual."""
     seconds = settings.SEGMENT_OBSERVATION_WINDOW_SECONDS
     closed_end = window_start(datetime.now(UTC), seconds)
-    last_start, earliest = repository.load_reconciliation_bounds(open_db, segment.id)
+    last_start, earliest, next_observation = repository.load_reconciliation_bounds(
+        open_db, segment.id, seconds
+    )
     if earliest is None:
         yield "no_records"
         return
     # Replay recent windows for late inserts; catch up in bounded
     # batches after worker outages, using the durable last fact.
-    next_observation = (
-        repository.first_observation_at(
-            open_db, segment.id, since=last_start + timedelta(seconds=seconds)
-        )
-        if last_start
-        else None
-    )
     start = reconciliation_start(earliest, last_start, next_observation, seconds)
     end = min(closed_end, start + timedelta(seconds=120 * seconds))
     if start >= end:

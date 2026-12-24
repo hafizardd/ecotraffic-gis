@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.live.repository.camera_state import camera_key
 from app.live.repository.frames import encode_frame, store_frame
 from app.live.repository.memory import InMemoryLiveHub
-from app.live.repository.segment_state import save_segment_state
+from app.live.repository.segment_state import save_segment_state_json
 
 LivePublisher = redis.Redis | InMemoryLiveHub
 
@@ -75,18 +75,23 @@ def publish_segment_state(live: LivePublisher, segment_id: str, state: dict) -> 
     if isinstance(live, InMemoryLiveHub):
         saved = {"segment_id": segment_id, **state}
         live.publish(
-            json.dumps({**saved, "type": "segment_update", "data": saved}, default=str)
+            json.dumps(
+                {"type": "segment_update", "segment_id": segment_id, "data": saved},
+                separators=(",", ":"),
+                default=str,
+            )
         )
         return
-    saved = save_segment_state(
+    raw_saved = save_segment_state_json(
         live,
         segment_id,
         state,
         ttl_seconds=settings.SEGMENT_LATEST_STATE_TTL_SECONDS,
     )
+    # Wrap raw JSON directly so we neither duplicate top-level fields nor re-parse.
     live.publish(
         f"emissions:segment:{segment_id}",
-        json.dumps({**saved, "type": "segment_update", "data": saved}),
+        f'{{"type":"segment_update","segment_id":{json.dumps(segment_id)},"data":{raw_saved}}}',
     )
 
 

@@ -37,7 +37,6 @@ async def initial_state(db: AsyncSession, live: LiveStore) -> list[dict]:
         ),
         *(
             {
-                **state,
                 "type": "segment_update",
                 "segment_id": segment_id,
                 "data": state,

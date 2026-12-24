@@ -12,9 +12,18 @@ from app.segments import repository as segment_repository
 from app.segments.model import RoadSegment
 
 
-async def get_all(db: AsyncSession) -> dict[str, DisplayFact]:
+async def get_all(
+    db: AsyncSession, *, known_segment_ids: list[str] | None = None
+) -> dict[str, DisplayFact]:
     """One fact per road segment: measured where possible, else borrowed."""
     observed = await repository.latest_observed_facts(db)
+    if known_segment_ids is not None and all(
+        segment_id in observed for segment_id in known_segment_ids
+    ):
+        return {
+            segment_id: DisplayFact(emission=observed[segment_id], data_status=OBSERVED)
+            for segment_id in known_segment_ids
+        }
     all_ids = set(await segment_repository.list_road_segment_ids(db))
     missing = sorted(all_ids - set(observed))
     nearest = await segment_repository.nearest_by_segment(db, missing, sorted(observed))
