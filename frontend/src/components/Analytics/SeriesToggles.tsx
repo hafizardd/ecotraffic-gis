@@ -19,11 +19,12 @@ export default function SeriesToggles<T extends string>({
       variant="series"
       spacing={1}
       value={active}
-      onValueChange={(next) =>
+      onValueChange={(next) => {
+        const nextSet = new Set(next);
         onChange(
-          items.map((item) => item.key).filter((key) => next.includes(key)),
-        )
-      }
+          items.map((item) => item.key).filter((key) => nextSet.has(key)),
+        );
+      }}
       aria-label={label}
       className="w-auto flex-wrap"
     >

@@ -13,7 +13,7 @@ import {
   pageWindow,
   validRealtimeSegment,
 } from "../src/utils/emissionAnalytics.ts";
-import { fmtChartTickId } from "../src/utils/format.ts";
+import { EMPTY_VALUE, formatChartTick } from "../src/i18n/format.ts";
 
 const now = "2026-09-10T12:00:00.000Z";
 const filter = { timeRange: "1h", from: null, to: null };
@@ -167,25 +167,28 @@ test("select search is case-insensitive and trims the query", () => {
 
 test("chart ticks add calendar context when an analytical range spans days", () => {
   const value = "2026-09-10T12:30:00.000Z";
-  const intraday = fmtChartTickId(
+  const intraday = formatChartTick(
     value,
+    "id",
     "2026-09-10T00:00:00.000Z",
     "2026-09-10T23:00:00.000Z",
   );
-  const multiDay = fmtChartTickId(
+  const multiDay = formatChartTick(
     value,
+    "id",
     "2026-09-08T00:00:00.000Z",
     "2026-09-12T00:00:00.000Z",
   );
-  const month = fmtChartTickId(
+  const month = formatChartTick(
     value,
+    "id",
     "2026-08-20T00:00:00.000Z",
     "2026-09-12T00:00:00.000Z",
   );
   assert.match(intraday, /\d{2}[:.]\d{2}/);
   assert.match(multiDay, /10\s+Sep/i);
   assert.match(month, /10\s+Sep/i);
-  assert.equal(fmtChartTickId("invalid"), "Data tidak tersedia");
+  assert.equal(formatChartTick("invalid", "id"), EMPTY_VALUE);
 });
 
 test("newest includes CSV and live without an implicit date cutoff", () => {

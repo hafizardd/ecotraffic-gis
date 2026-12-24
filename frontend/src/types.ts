@@ -1,4 +1,4 @@
-export interface CameraProperties {
+interface CameraProperties {
   id: string;
   name: string;
   camera_id: string;
@@ -29,7 +29,31 @@ export interface CameraFeatureCollection {
   features: CameraFeature[];
 }
 
-export interface EmissionUpdate {
+interface EmissionMeasurementFields {
+  car: number;
+  motorcycle: number;
+  bus: number;
+  truck: number;
+  total_tsp_g_per_min: number;
+  total_tsp_kg_per_hr: number;
+  total_nox_g_per_min: number;
+  total_nox_kg_per_hr: number;
+  total_so2_g_per_min: number;
+  total_so2_kg_per_hr: number;
+  total_hc_g_per_min: number;
+  total_hc_kg_per_hr: number;
+  total_co_g_per_min: number;
+  total_co_kg_per_hr: number;
+  total_co2_g_per_min: number;
+  total_co2_kg_per_hr: number;
+  total_ch4_g_per_min: number;
+  total_ch4_kg_per_hr: number;
+  total_n2o_g_per_min: number;
+  total_n2o_kg_per_hr: number;
+  cycle_duration_s: number;
+}
+
+export interface EmissionUpdate extends EmissionMeasurementFields {
   type?: "emission_update";
   camera_id: string;
   timestamp: string;
@@ -55,27 +79,6 @@ export interface EmissionUpdate {
   aggregation_sample_count?: number;
   aggregation_latency_s?: number;
   job_id?: string;
-  car: number;
-  motorcycle: number;
-  bus: number;
-  truck: number;
-  total_tsp_g_per_min: number;
-  total_tsp_kg_per_hr: number;
-  total_nox_g_per_min: number;
-  total_nox_kg_per_hr: number;
-  total_so2_g_per_min: number;
-  total_so2_kg_per_hr: number;
-  total_hc_g_per_min: number;
-  total_hc_kg_per_hr: number;
-  total_co_g_per_min: number;
-  total_co_kg_per_hr: number;
-  total_co2_g_per_min: number;
-  total_co2_kg_per_hr: number;
-  total_ch4_g_per_min: number;
-  total_ch4_kg_per_hr: number;
-  total_n2o_g_per_min: number;
-  total_n2o_kg_per_hr: number;
-  cycle_duration_s: number;
   source_mode?:
     "LIVE" | "HISTORICAL" | "REPLAY" | "SYNTHETIC" | "SNAPSHOT_REAL";
   processed_at?: string;
@@ -86,30 +89,9 @@ export interface EmissionUpdate {
   instant_emission?: Record<string, number>;
 }
 
-export interface EmissionRow {
+interface EmissionRow extends EmissionMeasurementFields {
   id: string;
   timestamp: string;
-  car: number;
-  motorcycle: number;
-  bus: number;
-  truck: number;
-  total_tsp_g_per_min: number;
-  total_tsp_kg_per_hr: number;
-  total_nox_g_per_min: number;
-  total_nox_kg_per_hr: number;
-  total_so2_g_per_min: number;
-  total_so2_kg_per_hr: number;
-  total_hc_g_per_min: number;
-  total_hc_kg_per_hr: number;
-  total_co_g_per_min: number;
-  total_co_kg_per_hr: number;
-  total_co2_g_per_min: number;
-  total_co2_kg_per_hr: number;
-  total_ch4_g_per_min: number;
-  total_ch4_kg_per_hr: number;
-  total_n2o_g_per_min: number;
-  total_n2o_kg_per_hr: number;
-  cycle_duration_s: number;
 }
 
 export interface CameraEmissionsResponse {
@@ -118,7 +100,7 @@ export interface CameraEmissionsResponse {
   emissions: EmissionRow[];
 }
 
-export interface SegmentProperties {
+interface SegmentProperties {
   segment_id: string;
   name: string;
   length_km: number;
@@ -146,7 +128,7 @@ export interface SegmentProperties {
   is_static?: boolean;
   is_interpolated?: boolean;
 }
-export interface PopulationContext {
+interface PopulationContext {
   primary?: {
     district_name?: string;
     population?: number | null;
@@ -215,7 +197,7 @@ export interface SegmentUpdateData {
 
 export type PollutantKey =
   "tsp" | "co" | "nox" | "so2" | "hc" | "co2" | "ch4" | "n2o";
-export type PollutantRates = Record<PollutantKey, number | null>;
+type PollutantRates = Record<PollutantKey, number | null>;
 export type VehicleRates = Record<
   "car" | "motorcycle" | "bus" | "truck",
   number
@@ -287,7 +269,7 @@ export interface RealtimeSegmentEmission {
   category_pollutant_breakdown_g_h: Record<string, Record<string, number>>;
   calculation_metadata: Record<string, unknown>;
 }
-export interface HistoryRecordDetail {
+interface HistoryRecordDetail {
   calculation_version: number;
   calculation_mode: string;
   vkt_km_h: VehicleRates | null;
@@ -330,14 +312,6 @@ export interface AnalyticsResponse<T> {
   to: string;
   data: T[];
 }
-export interface EmissionHistoryResponse extends AnalyticsResponse<EmissionHistoryRecord> {
-  total: number;
-  page: number;
-  page_size: number;
-  sort: string;
-  order: "asc" | "desc";
-  units: { emissions: string; volume_per_hour: string; vkt_km_h: string };
-}
 export interface EmissionHistoryCursorResponse {
   from: string | null;
   to: string | null;
@@ -369,13 +343,13 @@ export interface LatestSegmentEmissionsResponse {
   };
 }
 export type VehicleKey = "car" | "motorcycle" | "bus" | "truck";
-export type VehicleTotals = Record<VehicleKey, number | null>;
-export interface VehicleCompositionSlice {
+type VehicleTotals = Record<VehicleKey, number | null>;
+interface VehicleCompositionSlice {
   key: VehicleKey;
   vehicles_per_hour: number | null;
   share: number | null;
 }
-export interface VehicleRankingRow {
+interface VehicleRankingRow {
   rank: number;
   segment_id: string;
   segment_name: string;
@@ -388,7 +362,7 @@ export interface VehicleRankingRow {
   sample_count: number;
   estimated_sample_count: number;
 }
-export interface VehicleSeriesPoint {
+interface VehicleSeriesPoint {
   timestamp: string;
   car_veh_h: number | null;
   motorcycle_veh_h: number | null;
@@ -429,19 +403,7 @@ export interface BangJoMessage {
   retryOf?: string;
 }
 
-export interface ChartPoint {
-  timestamp: string;
-  tsp: number;
-  nox: number;
-  so2: number;
-  hc: number;
-  co: number;
-  co2: number;
-  ch4: number;
-  n2o: number;
-}
-
-export interface BangJoAnswer {
+interface BangJoAnswer {
   content: string;
   source?: string;
   citations?: { label: string; source?: string }[];

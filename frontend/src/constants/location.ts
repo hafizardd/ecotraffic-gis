@@ -1,6 +1,6 @@
 // Human place names are invariant across languages; internal camera and
 // segment identifiers are never shown in the interface.
-export const LOCATION = {
+const LOCATION = {
   name: "Simpang Balaikota",
   road: "Jalan Kenari",
 } as const;

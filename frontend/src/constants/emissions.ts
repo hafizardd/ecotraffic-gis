@@ -49,7 +49,7 @@ export const EMISSION_DEFINITIONS = [
   },
 ] as const;
 
-export type EmissionKey = (typeof EMISSION_DEFINITIONS)[number]["key"];
+type EmissionKey = (typeof EMISSION_DEFINITIONS)[number]["key"];
 
 // CO₂ leads as the headline pollutant; the rest follow by typical mass.
 const DISPLAY_ORDER: EmissionKey[] = [

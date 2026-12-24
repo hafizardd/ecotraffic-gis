@@ -5,9 +5,10 @@ import { flushTelemetry, reportTelemetry } from "@/services/telemetry";
 
 export default function BrowserTelemetry() {
   useEffect(() => {
+    let loadTimer: number | undefined;
     const load = () => {
       // Run after loadEventEnd is populated.
-      window.setTimeout(() => {
+      loadTimer = window.setTimeout(() => {
         const navigation = performance.getEntriesByType("navigation")[0] as
           PerformanceNavigationTiming | undefined;
         if (navigation?.loadEventEnd) {
@@ -33,6 +34,9 @@ export default function BrowserTelemetry() {
     window.addEventListener("pagehide", flushTelemetry);
     document.addEventListener("visibilitychange", hidden);
     return () => {
+      if (loadTimer !== undefined) {
+        window.clearTimeout(loadTimer);
+      }
       window.removeEventListener("load", load);
       window.removeEventListener("error", error);
       window.removeEventListener("unhandledrejection", rejection);

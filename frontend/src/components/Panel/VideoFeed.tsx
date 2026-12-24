@@ -7,8 +7,6 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMjpegStream, type StreamStatus } from "@/hooks/useMjpegStream";
 import { formatTimeWib } from "@/i18n/format";
 
-export type { StreamStatus };
-
 // The feed is dark in both themes, so its status colours are fixed.
 const STATUS_DOT = {
   live: "bg-[#6cd2a7]",
@@ -76,11 +74,9 @@ function resolveOfflineMeta(
 function VideoFeed({
   cameraId,
   unavailable = false,
-  onStatusChange,
 }: {
   cameraId: string | null;
   unavailable?: boolean;
-  onStatusChange?: (status: StreamStatus) => void;
 }) {
   const { t, lang } = useLanguage();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -95,10 +91,6 @@ function VideoFeed({
     paused,
     unavailable,
   });
-
-  useEffect(() => {
-    onStatusChange?.(effectiveStatus);
-  }, [effectiveStatus, onStatusChange]);
 
   // Promote the same canvas to the top layer; keep one connection and decoder.
   useEffect(() => {
