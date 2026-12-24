@@ -4,8 +4,10 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from sqlalchemy.dialects import postgresql
 
 from app.analytics.domain import VEHICLE_KEYS
+from app.bangjo import repository
 from app.bangjo.client import BangJoLLMError, ask
 from app.bangjo.domain import guardrails, project_knowledge
 from app.bangjo.domain.answer import validate_markdown
@@ -473,6 +475,26 @@ class _FakeDB:
     async def execute(self, statement, *args, **kwargs):
         self.statements.append(statement)
         return self._results.pop(0)
+
+
+@pytest.mark.asyncio
+async def test_hourly_counts_accept_the_fractional_counts_the_tracker_stores():
+    """Counts are stored as ``6.0``, which Postgres refuses to cast to INTEGER."""
+    statements = []
+
+    class Database:
+        async def execute(self, statement):
+            statements.append(str(statement.compile(dialect=postgresql.dialect())))
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=list))
+
+    await repository.hourly_interval_counts_since(
+        Database(),  # ty: ignore[invalid-argument-type]
+        uuid.uuid4(),
+        datetime.now(UTC),
+    )
+
+    assert statements[0].count("AS FLOAT") == len(VEHICLE_KEYS)
+    assert "AS INTEGER" not in statements[0]
 
 
 @pytest.mark.asyncio

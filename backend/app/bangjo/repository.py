@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 
 import redis.asyncio as aioredis
-from sqlalchemy import Float, Integer, Row, RowMapping, cast, func, select
+from sqlalchemy import Float, Row, RowMapping, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics.domain import VEHICLE_KEYS
@@ -100,7 +100,7 @@ async def hourly_interval_counts_since(
                 )
             ).label("duration_seconds"),
             *[
-                func.sum(func.coalesce(cast(raw_counts[key].astext, Integer), 0)).label(
+                func.sum(func.coalesce(cast(raw_counts[key].astext, Float), 0.0)).label(
                     key
                 )
                 for key in VEHICLE_KEYS
