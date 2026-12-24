@@ -87,10 +87,9 @@ async def chat(
             db, live, scope, payload.message
         )
     else:
-        async with get_session_factory()() as session:
-            context, label, error = await contexts.build_for_scope(
-                session, live, scope, payload.message
-            )
+        context, label, error = await contexts.build_for_scope(
+            None, live, scope, payload.message, session_factory=get_session_factory()
+        )
     if error is not None:
         timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
         return error

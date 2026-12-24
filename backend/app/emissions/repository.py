@@ -224,23 +224,27 @@ def save_observation(
     open_db: SyncSessions,
     observation: SegmentTrafficObservation,
     camera_database_id: str,
-) -> None:
+    road_segment_database_id: uuid.UUID | None = None,
+) -> uuid.UUID:
     with open_db() as db:
-        segment = db.execute(
-            select(RoadSegment).where(
-                RoadSegment.road_segment_id == observation.road_segment_id
-            )
-        ).scalar_one()
+        if road_segment_database_id is None:
+            segment = db.execute(
+                select(RoadSegment.id).where(
+                    RoadSegment.road_segment_id == observation.road_segment_id
+                )
+            ).scalar_one()
+            road_segment_database_id = getattr(segment, "id", segment)
         db.add(
             SegmentTrafficObservationRecord(
                 **observation_row(
                     observation,
-                    road_segment_database_id=segment.id,
+                    road_segment_database_id=road_segment_database_id,
                     camera_database_id=camera_database_id,
                 )
             )
         )
         db.flush()
+    return road_segment_database_id
 
 
 def last_live_period_start(
@@ -316,9 +320,9 @@ def latest_live(open_db: SyncSessions, segment_id: uuid.UUID) -> SegmentEmission
 
 
 def load_reconciliation_bounds(
-    open_db: SyncSessions, segment_id: uuid.UUID
-) -> tuple[datetime | None, datetime | None]:
-    """Read last live period_start and earliest observation in one round-trip."""
+    open_db: SyncSessions, segment_id: uuid.UUID, window_seconds: int
+) -> tuple[datetime | None, datetime | None, datetime | None]:
+    """Read last live period_start, earliest obs, and next obs since last in one trip."""
     last_live_subq = (
         select(func.max(SegmentEmission.period_start))
         .where(
@@ -333,9 +337,20 @@ def load_reconciliation_bounds(
         .where(SegmentTrafficObservationRecord.road_segment_id == segment_id)
         .scalar_subquery()
     )
+    next_obs_subq = (
+        select(func.min(SegmentTrafficObservationRecord.captured_at))
+        .where(
+            SegmentTrafficObservationRecord.road_segment_id == segment_id,
+            SegmentTrafficObservationRecord.captured_at
+            >= last_live_subq + text(f"make_interval(secs => {int(window_seconds)})"),
+        )
+        .scalar_subquery()
+    )
     with open_db() as db:
-        last_start, earliest = db.execute(select(last_live_subq, earliest_subq)).one()
-    return last_start, earliest
+        last_start, earliest, next_obs = db.execute(
+            select(last_live_subq, earliest_subq, next_obs_subq)
+        ).one()
+    return last_start, earliest, next_obs
 
 
 def load_reconciliation_batch(

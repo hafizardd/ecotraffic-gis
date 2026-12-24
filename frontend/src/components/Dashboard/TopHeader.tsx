@@ -28,11 +28,11 @@ export default function TopHeader({
 
   return (
     <header className="shrink-0 border-b pt-safe">
-      <div className="flex h-12 items-stretch">
+      <div className="flex flex-wrap items-stretch md:h-12 md:flex-nowrap">
         <MobileNav />
         <button
           type="button"
-          className="hidden w-12 shrink-0 place-items-center border-r transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:grid"
+          className="hidden h-12 w-12 shrink-0 place-items-center border-r transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:grid"
           aria-label={sidebarLabel}
           title={sidebarLabel}
           aria-expanded={sidebarOpen}
@@ -43,16 +43,18 @@ export default function TopHeader({
         </button>
         <Link
           href="/"
-          className="flex min-w-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:w-48 lg:shrink-0 lg:border-r lg:px-4"
+          className="flex h-12 min-w-0 items-center gap-2 px-3 font-heading text-base font-medium whitespace-nowrap transition-colors duration-150 -outline-offset-2! hover:bg-accent lg:w-48 lg:shrink-0 lg:border-r lg:px-4"
         >
           <BrandLogo size={24} />
           <span className="truncate">EcoTraffic GIS</span>
         </Link>
-        <div className="hidden min-w-0 flex-1 items-center gap-6 px-5 md:flex">
-          <span className="truncate text-sm">{LOCATION_LINE}</span>
+        <div className="order-last flex h-9 w-full min-w-0 items-center gap-6 border-t px-4 md:order-none md:h-12 md:w-auto md:flex-1 md:border-t-0 md:px-5">
+          <span className="hidden truncate text-sm md:inline">
+            {LOCATION_LINE}
+          </span>
           <ConnectionStatus className="min-w-0" />
         </div>
-        <div className="ml-auto flex items-stretch">
+        <div className="ml-auto flex h-12 items-stretch">
           <button
             type="button"
             className={`${CELL} w-12 hover:bg-accent`}
@@ -87,7 +89,6 @@ export default function TopHeader({
           </button>
         </div>
       </div>
-      <ConnectionStatus className="h-9 border-t px-4 md:hidden" />
     </header>
   );
 }

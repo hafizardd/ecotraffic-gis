@@ -1,7 +1,11 @@
 import logging
+import queue
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 
@@ -44,6 +48,56 @@ logger = logging.getLogger(__name__)
 _MAX_PENDING_WINDOWS = 10
 
 
+class BackgroundDbWriter:
+    """Single daemon thread draining blocking DB writes off the YOLO inference loop."""
+
+    def __init__(self, maxsize: int = 64) -> None:
+        self._queue: queue.Queue[Callable[[], Any] | None] = queue.Queue(
+            maxsize=maxsize
+        )
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+
+    def start(self) -> None:
+        with self._lock:
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(
+                    target=self._run,
+                    name="tracking-db-writer",
+                    daemon=True,
+                )
+                self._thread.start()
+
+    def submit(self, task: Callable[[], Any], *, camera_id: str) -> None:
+        self.start()
+        try:
+            self._queue.put_nowait(task)
+        except queue.Full:
+            metrics.TRACK_ERRORS.labels(camera_id, "db_queue_full").inc()
+            logger.warning("tracking_db_writer_full", extra={"camera_id": camera_id})
+
+    def stop(self, timeout: float = 5.0) -> None:
+        with self._lock:
+            thread = self._thread
+        if thread is None or not thread.is_alive():
+            return
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            return
+        thread.join(timeout=timeout)
+
+    def _run(self) -> None:
+        while True:
+            task = self._queue.get()
+            if task is None:
+                return
+            try:
+                task()
+            except Exception:
+                logger.exception("tracking_db_writer_task_failed")
+
+
 @dataclass(frozen=True, slots=True)
 class Tracker:
     """What one camera's frames are processed with."""
@@ -52,6 +106,7 @@ class Tracker:
     detector: Detector
     live: LivePublisher
     open_db: SyncSessions
+    db_writer: BackgroundDbWriter | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +217,29 @@ def _count_flow(
     )
     if completed_flow is None:
         return state, flow_exits
+    if tracker.db_writer is not None:
+        counts, duration, observed_at = completed_flow
+        camera_id = tracker.camera.camera_id
+        camera_db_id = str(tracker.camera.id)
+        open_db = tracker.open_db
+        live = tracker.live
+        mappings = state.mappings
+
+        def _persist_flow() -> None:
+            _, status = flow.store(
+                open_db,
+                mappings,
+                camera_id,
+                camera_db_id,
+                counts,
+                observed_at,
+                duration,
+            )
+            if status == "observation_stored":
+                flow.reconcile_in_background(open_db, live)
+
+        tracker.db_writer.submit(_persist_flow, camera_id=camera_id)
+        return state, flow_exits
     if len(state.pending_windows) >= _MAX_PENDING_WINDOWS:
         logger.error(
             "tracking_flow_retry_buffer_full",
@@ -238,14 +316,23 @@ def _record_emission(
                 "tracking_emission_publish_failed",
                 extra={"camera_id": camera_id},
             )
-    for completed in current.completed:
-        try:
-            emission_repository.save_aggregates(tracker.open_db, (completed,))
-        except Exception:
-            logger.exception(
-                "tracking_historical_emission_store_failed",
-                extra={"camera_id": camera_id},
+    if current.completed:
+        completed_batch = tuple(current.completed)
+        if tracker.db_writer is not None:
+            open_db = tracker.open_db
+            tracker.db_writer.submit(
+                lambda: emission_repository.save_aggregates(open_db, completed_batch),
+                camera_id=camera_id,
             )
+        else:
+            for completed in completed_batch:
+                try:
+                    emission_repository.save_aggregates(tracker.open_db, (completed,))
+                except Exception:
+                    logger.exception(
+                        "tracking_historical_emission_store_failed",
+                        extra={"camera_id": camera_id},
+                    )
     return replace(
         state,
         emission_windows=emission_windows,

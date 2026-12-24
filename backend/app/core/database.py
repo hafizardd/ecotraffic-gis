@@ -81,6 +81,16 @@ def get_sync_db():
         session.close()
 
 
+@contextmanager
+def get_sync_read_db():
+    factory = get_sync_session_factory()
+    session = factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
 # How repository functions for blocking workers open one transaction.
 SyncSessions = Callable[[], AbstractContextManager[Session]]
 
@@ -161,6 +171,13 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
 
 
+async def get_read_db() -> AsyncGenerator[AsyncSession, None]:
+    factory = get_session_factory()
+    async with factory() as session:
+        yield session
+
+
 # scope="function" returns the connection before the response body is sent, so a
 # video stream never holds one for as long as somebody is watching.
 DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
+ReadDbSession = Annotated[AsyncSession, Depends(get_read_db, scope="function")]

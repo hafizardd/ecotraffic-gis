@@ -17,8 +17,10 @@ def _iso(value):
 
 
 async def geojson(db: AsyncSession) -> dict:
-    facts = await display_fact.get_all(db)
     segments = await repository.list_live_with_geojson(db)
+    facts = await display_fact.get_all(
+        db, known_segment_ids=[segment.road_segment_id for segment, _ in segments]
+    )
     now = datetime.now(UTC)
     return {
         "type": "FeatureCollection",

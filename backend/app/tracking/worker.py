@@ -19,7 +19,7 @@ import cv2
 
 from app.cameras.repository import get_active_source
 from app.core.config import settings
-from app.core.database import get_sync_db
+from app.core.database import get_sync_read_db
 from app.observability import metrics
 from app.observability.logging import configure_logging
 from app.tracking.client.capture import open_live_capture, read_live
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
     metrics.TRACK_LAST.labels(camera_id).set(0)
-    camera = get_active_source(get_sync_db, camera_id)
+    camera = get_active_source(get_sync_read_db, camera_id)
     if camera is None:
         logger.warning("tracking_camera_missing", extra={"camera_id": camera_id})
         return
@@ -57,7 +57,7 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 if stop.wait(delay):
                     break
                 # Referer can rotate in DB; refresh without restarting the thread.
-                fresh = get_active_source(get_sync_db, camera_id)
+                fresh = get_active_source(get_sync_read_db, camera_id)
                 url = fresh.stream_url if fresh else camera.stream_url
                 ref = fresh.referer if fresh else camera.referer
                 cap = open_live_capture(cv2, url, ref)
@@ -82,6 +82,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
             consecutive_misses = 0
             state = process(tracker, state, frame, clock.captured_at)
     finally:
+        if tracker.db_writer is not None:
+            tracker.db_writer.stop()
         if cap is not None:
             try:
                 cap.release()
