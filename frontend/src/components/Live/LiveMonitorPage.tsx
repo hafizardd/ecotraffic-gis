@@ -13,13 +13,14 @@ import { Panel } from "@/components/ui/panel";
 import useCameras from "@/hooks/useCameras";
 import useNow from "@/hooks/useNow";
 import {
-  useCameraEmissionMap,
-  useEmissionsConnection,
-  useSegmentEmissionMap,
-} from "@/context/EmissionsContext";
+  useCameraEmissions,
+  useSegmentEmissions,
+} from "@/hooks/useLiveEmissions";
+import { useEmissionsConnection } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchLatestSegmentEmissions } from "@/services/api";
 import { formatLocalizedNumber } from "@/i18n/format";
+import { isNewerSegment } from "@/utils/emissionAnalytics";
 
 function MapLoading() {
   const { t } = useLanguage();
@@ -58,12 +59,17 @@ export default function LiveMonitorPage() {
     loading: camerasLoading,
     error: camerasError,
   } = useCameras();
-  const emissionMap = useCameraEmissionMap();
-  const segmentEmissionMap = useSegmentEmissionMap();
+  const cameraEmissions = useCameraEmissions();
+  const segmentEmissions = useSegmentEmissions();
   const { connectionStatus } = useEmissionsConnection();
   const now = useNow();
 
-  const { data: latestResponse } = useQuery({
+  const {
+    data: latestResponse,
+    dataUpdatedAt,
+    fetchStatus,
+    isError,
+  } = useQuery({
     queryKey: ["latest-segment-emissions"],
     queryFn: ({ signal }) =>
       fetchLatestSegmentEmissions({ source_mode: "CSV_AND_LIVE" }, signal),
@@ -71,26 +77,37 @@ export default function LiveMonitorPage() {
   });
 
   const cameraId =
-    cameras[0]?.properties.camera_id ?? emissionMap.keys().next().value ?? null;
-  const liveEmission = cameraId ? (emissionMap.get(cameraId) ?? null) : null;
+    cameras[0]?.properties.camera_id ??
+    Object.keys(cameraEmissions).at(0) ??
+    null;
+  const liveEmission = cameraId ? (cameraEmissions[cameraId] ?? null) : null;
   const cameraUnavailable = Boolean(camerasError && !cameraId);
-  const liveSegment = segmentEmissionMap.values().next().value ?? null;
+  const liveSegment = Object.values(segmentEmissions).at(0) ?? null;
   const latestSegment = latestResponse?.segments[0] ?? null;
-  const flowSource = liveSegment?.volume_per_hour ? liveSegment : latestSegment;
+  const liveIsNewer =
+    liveSegment?.volume_per_hour &&
+    isNewerSegment(liveSegment, latestSegment ?? undefined);
+  const flowSource = liveIsNewer ? liveSegment : latestSegment;
+  const isRecent = (time: number) => now != null && now - time < CURRENT_MS;
+  // The flow carries no time label, so a saved one waits for the server to
+  // confirm it is still the latest.
+  const flowConfirmed =
+    (fetchStatus === "idle" && !isError) ||
+    isRecent(dataUpdatedAt) ||
+    Boolean(flowSource && isRecent(Date.parse(flowSource.observed_at)));
 
   const flowRate = useMemo(
     () =>
-      flowSource?.volume_per_hour
+      flowConfirmed && flowSource?.volume_per_hour
         ? sumFinite(Object.values(flowSource.volume_per_hour))
         : null,
-    [flowSource],
+    [flowConfirmed, flowSource],
   );
 
   // The strip under the feed claims "now", so an old reading shows as missing
   // here. The panels beside it keep the reading, labelled with its time.
   const current =
-    liveEmission &&
-    (now == null || now - Date.parse(liveEmission.timestamp) < CURRENT_MS)
+    liveEmission && isRecent(Date.parse(liveEmission.timestamp))
       ? liveEmission
       : null;
   const frameLatency = finiteNumber(current?.frame_acquisition_latency_s);

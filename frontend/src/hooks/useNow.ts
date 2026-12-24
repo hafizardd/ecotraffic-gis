@@ -5,8 +5,13 @@ import { useEffect, useState } from "react";
 export default function useNow(intervalMs = 5000): number | null {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(timer);
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, intervalMs);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
   }, [intervalMs]);
   return now;
 }

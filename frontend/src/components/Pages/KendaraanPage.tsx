@@ -15,11 +15,11 @@ import VehicleCompositionPanel from "./VehicleCompositionPanel";
 import VehicleHourlyPanel from "./VehicleHourlyPanel";
 
 export default function KendaraanPage() {
-  const { query } = useEmissionAnalytics();
+  const { filter, resolveQuery } = useEmissionAnalytics();
   const { t, lang } = useLanguage();
   const { data, isFetching, isPending, isError, refetch } = useQuery({
-    queryKey: ["vehicle-analytics", query],
-    queryFn: ({ signal }) => fetchVehicleAnalytics(query, signal),
+    queryKey: ["vehicle-analytics", filter],
+    queryFn: ({ signal }) => fetchVehicleAnalytics(resolveQuery(), signal),
     placeholderData: keepPreviousData,
   });
 
@@ -34,8 +34,8 @@ export default function KendaraanPage() {
       data.sample_count > 0),
   );
   const hasFlow = total != null && total > 0;
-  const rangeFrom = query.from ?? data?.from ?? null;
-  const rangeTo = query.to ?? data?.to ?? null;
+  const rangeFrom = filter.from ?? data?.from ?? null;
+  const rangeTo = filter.to ?? data?.to ?? null;
 
   const slices = new Map(
     (data?.composition ?? []).map((slice) => [slice.key, slice]),

@@ -122,7 +122,7 @@ export type SegmentEmissionDetail = Omit<
 
 // WS `segment_update` payload uses `pollutant_totals` (= `pollutant_totals_g_h` in REST detail).
 // Map via SegmentPanel liveDetail mapper; do not rename without updating both.
-export interface SegmentUpdateData {
+interface SegmentUpdateData {
   emissions_kg_h?: PollutantRates;
   processed_at?: string;
   calculation_version?: number;

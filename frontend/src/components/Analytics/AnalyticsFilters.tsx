@@ -8,16 +8,8 @@ import {
 } from "@/components/ui/segmented-control";
 import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
-import type { EmissionAnalyticsFilter } from "@/types";
+import { ANALYTICS_RANGES } from "@/utils/emissionAnalytics";
 import RangePicker from "./RangePicker";
-
-const RANGES: EmissionAnalyticsFilter["timeRange"][] = [
-  "newest",
-  "1h",
-  "3h",
-  "12h",
-  "24h",
-];
 
 export default function AnalyticsFilters() {
   const { filter, setFilter, refresh } = useEmissionAnalytics();
@@ -36,7 +28,7 @@ export default function AnalyticsFilters() {
           }
         }}
       >
-        {RANGES.map((range) => (
+        {ANALYTICS_RANGES.map((range) => (
           <SegmentedControlItem key={range} value={range}>
             {t(`range.${range}`)}
           </SegmentedControlItem>

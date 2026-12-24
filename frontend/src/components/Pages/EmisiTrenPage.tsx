@@ -18,11 +18,12 @@ import EmisiPeakPanel from "./EmisiPeakPanel";
 import EmisiTrendPanel from "./EmisiTrendPanel";
 
 export default function EmisiTrenPage() {
-  const { filter, query } = useEmissionAnalytics();
+  const { filter, resolveQuery } = useEmissionAnalytics();
   const { t, lang } = useLanguage();
   const { data, isFetching, isPending, isError, refetch } = useQuery({
-    queryKey: ["emission-trend-and-composition", query],
+    queryKey: ["emission-trend-and-composition", filter],
     queryFn: async ({ signal }) => {
+      const query = resolveQuery();
       const [trend, composition] = await Promise.all([
         fetchEmissionTrend(query, signal),
         fetchPollutantComposition(query, signal),
@@ -54,8 +55,8 @@ export default function EmisiTrenPage() {
     () => buildPeakSummary(trendData ?? [], bucket),
     [trendData, bucket],
   );
-  const rangeFrom = query.from ?? data?.trend.from ?? null;
-  const rangeTo = query.to ?? data?.trend.to ?? null;
+  const rangeFrom = filter.from ?? data?.trend.from ?? null;
+  const rangeTo = filter.to ?? data?.trend.to ?? null;
   const windowLabel =
     filter.from && filter.to
       ? formatWindowRangeWib(filter.from, filter.to, lang)

@@ -5,6 +5,47 @@ import type {
   RealtimeSegmentEmission,
 } from "@/types";
 
+export const ANALYTICS_RANGES: EmissionAnalyticsFilter["timeRange"][] = [
+  "newest",
+  "1h",
+  "3h",
+  "12h",
+  "24h",
+];
+
+/** Reads the analytics filter from a URL query, ignoring invalid values. */
+export function filterFromSearch(search: string): EmissionAnalyticsFilter {
+  const params = new URLSearchParams(search);
+  const timeRange =
+    ANALYTICS_RANGES.find((range) => range === params.get("range")) ?? "newest";
+  const from = params.get("from");
+  const to = params.get("to");
+  return from && to && Date.parse(from) < Date.parse(to)
+    ? { timeRange, from, to }
+    : { timeRange, from: null, to: null };
+}
+
+/** Writes the filter into a URL query, keeping the parameters it does not own. */
+export function searchWithFilter(
+  search: string,
+  filter: EmissionAnalyticsFilter,
+): string {
+  const params = new URLSearchParams(search);
+  const values = {
+    range: filter.timeRange === "newest" ? null : filter.timeRange,
+    from: filter.from,
+    to: filter.to,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value) {
+      params.set(key, value);
+    } else {
+      params.delete(key);
+    }
+  }
+  return params.size ? `?${params}` : "";
+}
+
 /**
  * "Now" for a rolling range, on the whole minute. Facts cover closed one-minute
  * windows, so nothing is missed, and viewers in the same minute share one URL
