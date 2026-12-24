@@ -15,13 +15,7 @@ const HISTORY_TURNS = 6;
 const REQUEST_TIMEOUT_MS = 45000;
 
 function newId() {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return crypto.randomUUID();
 }
 
 function loadStored(): BangJoMessage[] {

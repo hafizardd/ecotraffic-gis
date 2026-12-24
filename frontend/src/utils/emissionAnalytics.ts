@@ -4,7 +4,6 @@ import type {
   EmissionTrendPoint,
   RealtimeSegmentEmission,
 } from "@/types";
-import { isValidRealtimeSegment } from "./schemas";
 
 /**
  * "Now" for a rolling range, on the whole minute. Facts cover closed one-minute
@@ -66,12 +65,6 @@ export function analyticsLiveStatus(
   return Math.max(0, now - Date.parse(observedAt)) / 1000 <= staleAfter
     ? "LIVE"
     : "STALE";
-}
-
-export function validRealtimeSegment(
-  value: unknown,
-): value is RealtimeSegmentEmission {
-  return isValidRealtimeSegment(value);
 }
 
 export function pageWindow(current: number, total: number): (number | "gap")[] {
