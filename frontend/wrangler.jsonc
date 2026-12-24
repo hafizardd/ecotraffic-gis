@@ -10,6 +10,13 @@
     // Everything else is served without running the Worker, which has a daily quota.
     "run_worker_first": ["/api/*"],
   },
+  // Workers Logs and traces: only cover /api/* requests, the ones that run the Worker.
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+    },
+  },
   "vars": {
     // The deploy workflow overrides this with its NEXT_PUBLIC_API_URL.
     "API_ORIGIN": "https://lituldust-ecotraffic-gis.hf.space",
