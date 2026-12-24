@@ -15,37 +15,49 @@ from app.analytics.dependencies import (
     LatestFiltersDep,
     ReadAnalyticsDb,
 )
+from app.analytics.schema import (
+    EmissionCompositionResponse,
+    EmissionHistoryCursorResponse,
+    EmissionHistoryDeleteResponse,
+    EmissionHistoryPageResponse,
+    EmissionTrendResponse,
+    LatestSegmentEmissionsResponse,
+    VehicleAnalyticsResponse,
+)
 from app.core.errors import InvalidInput
 from app.live.dependencies import LiveStoreDep
 
 router = APIRouter(prefix="/api/analytics/emissions", tags=["emission-analytics"])
 
 
-@router.get("/latest")
+@router.get("/latest", response_model=LatestSegmentEmissionsResponse)
 async def latest(db: ReadAnalyticsDb, filters: LatestFiltersDep):
     return await service.latest(db, filters)
 
 
-@router.get("/trend")
+@router.get("/trend", response_model=EmissionTrendResponse)
 async def trend(
     db: ReadAnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
 ):
     return await service.trend(db, filters, bucket)
 
 
-@router.get("/composition")
+@router.get("/composition", response_model=EmissionCompositionResponse)
 async def composition(db: ReadAnalyticsDb, filters: FiltersDep):
     return await service.composition(db, filters)
 
 
-@router.get("/vehicles")
+@router.get("/vehicles", response_model=VehicleAnalyticsResponse)
 async def vehicles(
     db: ReadAnalyticsDb, filters: FiltersDep, bucket: str | None = Query(None)
 ):
     return await service.vehicles(db, filters, bucket)
 
 
-@router.get("/history")
+@router.get(
+    "/history",
+    response_model=EmissionHistoryPageResponse | EmissionHistoryCursorResponse,
+)
 async def history(
     db: ReadAnalyticsDb,
     params: Annotated[FilterParams, Depends()],
@@ -80,7 +92,7 @@ async def history(
     )
 
 
-@router.delete("/history")
+@router.delete("/history", response_model=EmissionHistoryDeleteResponse)
 async def delete_history(
     db: AnalyticsDb,
     live: LiveStoreDep,

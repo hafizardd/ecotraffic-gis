@@ -16,9 +16,11 @@ dependencies = [
     "pydantic>=2.7.0,<3.0.0",
     "pydantic-settings>=2.2.1",
     "httpx>=0.27.0",
-    "python-dotenv>=1.0.1",
-    "python-multipart>=0.0.18",
     "prometheus-client>=0.22.1",
+    "m3u8>=6.0.0",
+    "structlog>=26.1.0",
+    "tenacity>=9.2.1",
+    "orjson>=3.13.0",
 ]
 
 [dependency-groups]

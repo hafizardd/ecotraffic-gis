@@ -6,7 +6,6 @@ import BrandLogo from "@/components/ui/BrandLogo";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import { LOCATION_LINE } from "@/constants/location";
-import { requestBangJoOpen } from "@/utils/selectionStore";
 import ConnectionStatus from "./ConnectionStatus";
 import MobileNav from "./MobileNav";
 
@@ -16,9 +15,11 @@ const CELL =
 export default function TopHeader({
   sidebarOpen,
   onSidebarToggle,
+  onBangJoOpen,
 }: {
   sidebarOpen: boolean;
   onSidebarToggle: () => void;
+  onBangJoOpen: () => void;
 }) {
   const { t, lang, setLang } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -82,7 +83,7 @@ export default function TopHeader({
             className={`${CELL} w-12 gap-2 border-l-0 bg-primary text-primary-foreground hover:bg-primary/85 md:w-auto md:px-4`}
             aria-label={t("bangjo.open")}
             aria-haspopup="dialog"
-            onClick={requestBangJoOpen}
+            onClick={onBangJoOpen}
           >
             <Bot className="size-4" aria-hidden="true" />
             <span className="hidden md:inline">{t("bangjo.open")}</span>

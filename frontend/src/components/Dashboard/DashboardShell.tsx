@@ -13,9 +13,16 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [bangJoActivated, setBangJoActivated] = useState(false);
+  const [bangJoOpen, setBangJoOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef(pathname);
   const title = t(findNavItem(pathname).labelKey);
+
+  const openBangJo = () => {
+    setBangJoActivated(true);
+    setBangJoOpen(true);
+  };
 
   useEffect(() => {
     if (previousPathRef.current === pathname) {
@@ -41,6 +48,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         <TopHeader
           sidebarOpen={sidebarOpen}
           onSidebarToggle={() => setSidebarOpen((value) => !value)}
+          onBangJoOpen={openBangJo}
         />
         <span className="sr-only" role="status">
           {t("a11y.viewChanged", { view: title })}
@@ -61,7 +69,11 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
             >
               {children}
             </main>
-            <BangJoWidget />
+            <BangJoWidget
+              activated={bangJoActivated}
+              open={bangJoOpen}
+              onOpenChange={setBangJoOpen}
+            />
           </div>
         </div>
       </div>

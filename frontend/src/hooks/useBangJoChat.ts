@@ -7,7 +7,6 @@ import { stripInternalIds } from "@/i18n/format";
 import { fetchBangJoReply } from "@/services/api";
 import type { BangJoMessage } from "@/types";
 import { parseStoredBangJoMessages } from "@/utils/schemas";
-import { getSelection } from "@/utils/selectionStore";
 
 const STORAGE_KEY = "ecotraffic.bangjo.messages";
 const MAX_STORED = 40;
@@ -78,10 +77,9 @@ export default function useBangJoChat() {
     }) => {
       const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
       try {
-        const selection = getSelection();
         return await fetchBangJoReply(
           content,
-          { road_segment_id: selection.segmentId ?? null },
+          { road_segment_id: null },
           history,
           lang,
           controller.signal,
@@ -114,7 +112,10 @@ export default function useBangJoChat() {
           id: newId(),
           role: "assistant",
           content: answer,
-          citations: reply.answer?.citations,
+          citations: reply.answer?.citations?.map((c) => ({
+            label: c.label,
+            source: c.source ?? undefined,
+          })),
           contextLabel: contextLabel || undefined,
           timestamp: new Date().toISOString(),
         },

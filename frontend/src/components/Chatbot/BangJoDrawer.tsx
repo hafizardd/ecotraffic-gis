@@ -8,17 +8,13 @@ import BangJoPanel from "./BangJoPanel";
 export default function BangJoDrawer({
   open,
   minimized,
-  pendingQuestion,
   onOpenChange,
   onMinimize,
-  onQuestionHandled,
 }: {
   open: boolean;
   minimized: boolean;
-  pendingQuestion: string | null;
   onOpenChange: (next: boolean) => void;
   onMinimize: () => void;
-  onQuestionHandled: () => void;
 }) {
   const [mobile, setMobile] = useState(false);
   const { messages, isTyping, sendMessage, clearChat } = useBangJoChat();
@@ -30,14 +26,6 @@ export default function BangJoDrawer({
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-
-  useEffect(() => {
-    if (!pendingQuestion) {
-      return;
-    }
-    sendMessage(pendingQuestion);
-    onQuestionHandled();
-  }, [pendingQuestion, sendMessage, onQuestionHandled]);
 
   const blocking = mobile && !minimized;
   return (
