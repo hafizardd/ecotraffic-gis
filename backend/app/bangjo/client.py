@@ -6,6 +6,12 @@ import time
 from functools import cache
 
 import httpx
+from tenacity import (
+    AsyncRetrying,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
 
 from app.bangjo.domain.answer import strip_reasoning, validate_markdown
 from app.bangjo.domain.conversation import (
@@ -31,6 +37,14 @@ class BangJoLLMError(RuntimeError):
 
 
 _RETRYABLE_LLM_STATUS = (429, 500, 502, 503, 504)
+
+
+class _RetryableAttemptError(RuntimeError):
+    """Signal tenacity to advance to the next fallback model attempt."""
+
+
+def _is_retryable_attempt_error(exc: BaseException) -> bool:
+    return isinstance(exc, _RetryableAttemptError)
 
 
 @cache
@@ -117,134 +131,166 @@ async def ask(
     started = time.monotonic()
     reason = "llm_error"
 
-    for attempt in _llm_attempts():
-        result: dict | None = None
-        llm_ms: float | None = None
-        parse_ms: float | None = None
+    attempts = _llm_attempts()
+    attempt_idx = 0
+    try:
+        async for retry_state in AsyncRetrying(
+            stop=stop_after_attempt(len(attempts)),
+            wait=wait_exponential_jitter(multiplier=0.1, max=0.5),
+            retry=retry_if_exception(_is_retryable_attempt_error),
+            reraise=True,
+        ):
+            attempt = attempts[attempt_idx]
+            attempt_idx += 1
+            result: dict | None = None
+            llm_ms: float | None = None
+            parse_ms: float | None = None
 
-        try:
-            client = get_http_client()
-            result = await _call(client, attempt, conversation)
-            if result["finish_reason"] == "length":
-                reason = "length"
-                logger.warning(
-                    "bangjo_llm_attempt_failed",
-                    extra=_diagnostics(attempt, result, estimated_input, reason),
-                )
-                continue
-            llm_ms = round((time.monotonic() - started) * 1000, 2)
-            parse_started = time.monotonic()
-            try:
-                content = validate_markdown(result["raw"])
-            except ValueError:
-                logger.warning(
-                    "bangjo_llm_parse_failed",
-                    extra=_diagnostics(attempt, result, estimated_input),
-                )
-                tail = [
-                    {"role": "assistant", "content": result["raw"]},
-                    {"role": "user", "content": CORRECTIVE_PROMPT},
-                ]
-                retry = fit_messages(
-                    system,
-                    user_turn(message, used_context),
-                    history,
-                    budget,
-                    tail,
-                )
-                if retry is None:
-                    retry = [
-                        {"role": "system", "content": system},
-                        {
-                            "role": "user",
-                            "content": user_turn(message, used_context),
+            with retry_state:
+                try:
+                    client = get_http_client()
+                    result = await _call(client, attempt, conversation)
+                    if result["finish_reason"] == "length":
+                        reason = "length"
+                        logger.warning(
+                            "bangjo_llm_attempt_failed",
+                            extra=_diagnostics(
+                                attempt, result, estimated_input, reason
+                            ),
+                        )
+                        raise _RetryableAttemptError(reason)
+                    llm_ms = round((time.monotonic() - started) * 1000, 2)
+                    parse_started = time.monotonic()
+                    try:
+                        content = validate_markdown(result["raw"])
+                    except ValueError:
+                        logger.warning(
+                            "bangjo_llm_parse_failed",
+                            extra=_diagnostics(attempt, result, estimated_input),
+                        )
+                        tail = [
+                            {"role": "assistant", "content": result["raw"]},
+                            {"role": "user", "content": CORRECTIVE_PROMPT},
+                        ]
+                        retry = fit_messages(
+                            system,
+                            user_turn(message, used_context),
+                            history,
+                            budget,
+                            tail,
+                        )
+                        if retry is None:
+                            retry = [
+                                {"role": "system", "content": system},
+                                {
+                                    "role": "user",
+                                    "content": user_turn(message, used_context),
+                                },
+                                *tail,
+                            ]
+                        result = await _call(client, attempt, retry)
+                        if result["finish_reason"] == "length":
+                            reason = "length"
+                            logger.warning(
+                                "bangjo_llm_attempt_failed",
+                                extra=_diagnostics(
+                                    attempt, result, estimated_input, reason
+                                ),
+                            )
+                            raise _RetryableAttemptError(reason)
+                        content = validate_markdown(result["raw"])
+                    parse_ms = round((time.monotonic() - parse_started) * 1000, 2)
+                    logger.info(
+                        "bangjo_llm_call",
+                        extra={
+                            "source": "llm",
+                            "latency_s": round(time.monotonic() - started, 3),
+                            "input_tokens": result["usage"].get("prompt_tokens"),
+                            "output_tokens": result["usage"].get("completion_tokens"),
+                            "finish_reason": result["finish_reason"],
+                            "model": attempt["model"],
+                            "language": language,
+                            "llm_ms": llm_ms,
+                            "parse_ms": parse_ms,
+                            "estimated_input_tokens": estimated_input,
+                            "max_tokens": settings.BANGJO_MAX_TOKENS,
+                            **(timings or {}),
                         },
-                        *tail,
-                    ]
-                result = await _call(client, attempt, retry)
-                if result["finish_reason"] == "length":
-                    reason = "length"
+                    )
+                    return {"content": content, "source": "llm"}
+                except _RetryableAttemptError:
+                    raise
+                except httpx.TimeoutException as exc:
+                    reason = "timeout"
                     logger.warning(
                         "bangjo_llm_attempt_failed",
                         extra=_diagnostics(attempt, result, estimated_input, reason),
                     )
-                    continue
-                content = validate_markdown(result["raw"])
-            parse_ms = round((time.monotonic() - parse_started) * 1000, 2)
-            logger.info(
-                "bangjo_llm_call",
-                extra={
-                    "source": "llm",
-                    "latency_s": round(time.monotonic() - started, 3),
-                    "input_tokens": result["usage"].get("prompt_tokens"),
-                    "output_tokens": result["usage"].get("completion_tokens"),
-                    "finish_reason": result["finish_reason"],
-                    "model": attempt["model"],
-                    "language": language,
-                    "llm_ms": llm_ms,
-                    "parse_ms": parse_ms,
-                    "estimated_input_tokens": estimated_input,
-                    "max_tokens": settings.BANGJO_MAX_TOKENS,
-                    **(timings or {}),
-                },
-            )
-            return {"content": content, "source": "llm"}
-        except httpx.TimeoutException:
-            reason = "timeout"
-            logger.warning(
-                "bangjo_llm_attempt_failed",
-                extra=_diagnostics(attempt, result, estimated_input, reason),
-            )
-            continue
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code if exc.response is not None else None
-            reason = "payload_too_large" if status == 413 else "http_error"
-            logger.warning(
-                "bangjo_llm_attempt_failed",
-                extra={
-                    **_diagnostics(attempt, result, estimated_input, reason),
-                    "status": status,
-                },
-            )
-            if status == 413:
-                # Defense in depth: the budget should prevent this, but if the
-                # provider still rejects it, retry once with no history and the
-                # most compact context instead of failing the user.
-                minimal = compact_context(context, message, minimal=True)
-                reduced = fit_messages(system, user_turn(message, minimal), [], budget)
-                if reduced is not None:
-                    try:
-                        result = await _call(get_http_client(), attempt, reduced)
-                        content = validate_markdown(result["raw"])
-                        logger.info(
-                            "bangjo_llm_call",
-                            extra={
-                                "source": "llm_reduced",
-                                "model": attempt["model"],
-                                **(timings or {}),
-                            },
+                    raise _RetryableAttemptError(reason) from exc
+                except httpx.HTTPStatusError as exc:
+                    status = (
+                        exc.response.status_code if exc.response is not None else None
+                    )
+                    reason = "payload_too_large" if status == 413 else "http_error"
+                    logger.warning(
+                        "bangjo_llm_attempt_failed",
+                        extra={
+                            **_diagnostics(attempt, result, estimated_input, reason),
+                            "status": status,
+                        },
+                    )
+                    if status == 413:
+                        # Defense in depth: the budget should prevent this, but if the
+                        # provider still rejects it, retry once with no history and the
+                        # most compact context instead of failing the user.
+                        minimal = compact_context(context, message, minimal=True)
+                        reduced = fit_messages(
+                            system, user_turn(message, minimal), [], budget
                         )
-                        return {"content": content, "source": "llm"}
-                    except Exception:
-                        logger.warning("bangjo_llm_reduced_failed", exc_info=True)
-                raise BangJoLLMError(reason)
-            if status not in _RETRYABLE_LLM_STATUS:
-                raise BangJoLLMError(reason)
-            continue
-        except ValueError:
-            logger.warning(
-                "bangjo_llm_attempt_failed",
-                extra=_diagnostics(attempt, result, estimated_input, "parse_error"),
-            )
-            raise BangJoLLMError("parse_error")
-        except BangJoLLMError:
-            raise
-        except Exception:
-            logger.exception(
-                "bangjo_llm_attempt_failed",
-                extra=_diagnostics(attempt, result, estimated_input, "llm_error"),
-            )
-            raise BangJoLLMError("llm_error")
+                        if reduced is not None:
+                            try:
+                                result = await _call(
+                                    get_http_client(), attempt, reduced
+                                )
+                                content = validate_markdown(result["raw"])
+                                logger.info(
+                                    "bangjo_llm_call",
+                                    extra={
+                                        "source": "llm_reduced",
+                                        "model": attempt["model"],
+                                        **(timings or {}),
+                                    },
+                                )
+                                return {"content": content, "source": "llm"}
+                            except Exception:
+                                logger.warning(
+                                    "bangjo_llm_reduced_failed", exc_info=True
+                                )
+                        raise BangJoLLMError(reason)
+                    if status not in _RETRYABLE_LLM_STATUS:
+                        raise BangJoLLMError(reason)
+                    raise _RetryableAttemptError(reason) from exc
+                except ValueError:
+                    logger.warning(
+                        "bangjo_llm_attempt_failed",
+                        extra=_diagnostics(
+                            attempt, result, estimated_input, "parse_error"
+                        ),
+                    )
+                    raise BangJoLLMError("parse_error")
+                except BangJoLLMError:
+                    raise
+                except Exception:
+                    logger.exception(
+                        "bangjo_llm_attempt_failed",
+                        extra=_diagnostics(
+                            attempt, result, estimated_input, "llm_error"
+                        ),
+                    )
+                    raise BangJoLLMError("llm_error")
+
+    except _RetryableAttemptError:
+        pass
 
     logger.warning("bangjo_llm_failed", extra={"reason": reason, **(timings or {})})
     raise BangJoLLMError(reason)

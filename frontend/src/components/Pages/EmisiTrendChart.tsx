@@ -80,7 +80,7 @@ function EmisiTrendChart({
           initialDimension={TREND_CHART_CONFIG.initialDimension}
         >
           <LineChart
-            data={model.chartData}
+            data={model.chartData as Record<string, unknown>[]}
             margin={TREND_CHART_CONFIG.margin}
             accessibilityLayer
           >

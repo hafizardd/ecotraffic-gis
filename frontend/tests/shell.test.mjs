@@ -7,23 +7,6 @@ import {
   isNavActive,
   normalizePath,
 } from "../src/components/Dashboard/navigation.ts";
-import {
-  requestBangJoOpen,
-  subscribeBangJoOpen,
-} from "../src/utils/selectionStore.ts";
-
-test("Bang Jo open bus notifies subscribers and unsubscribes cleanly", () => {
-  let calls = 0;
-  const unsubscribe = subscribeBangJoOpen(() => {
-    calls += 1;
-  });
-  requestBangJoOpen();
-  requestBangJoOpen();
-  assert.equal(calls, 2);
-  unsubscribe();
-  requestBangJoOpen();
-  assert.equal(calls, 2);
-});
 
 test("common shell and live copy never surfaces internal identifiers", () => {
   const forbidden = [

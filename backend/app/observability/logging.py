@@ -1,9 +1,10 @@
-import json
 import logging
 import os
 import traceback
 from contextvars import ContextVar
 from datetime import UTC, datetime
+
+import structlog
 
 request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 _STANDARD = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
@@ -31,32 +32,70 @@ def safe(value):
     return value
 
 
-class JsonFormatter(logging.Formatter):
-    def format(self, record):
-        data = {
-            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
-            "level": record.levelname,
-            "service": os.getenv("SERVICE_NAME", "backend"),
-            "environment": os.getenv("APP_ENV", "development"),
-            "logger": record.name,
-            "message": record.getMessage(),
-        }
-        data.update(
-            safe({k: v for k, v in record.__dict__.items() if k not in _STANDARD})
-        )
-        if request_id.get():
-            data["request_id"] = request_id.get()
-        if record.exc_info:
+def _redact_processor(_logger, _method_name, event_dict):
+    return {
+        k: "[REDACTED]" if any(s in str(k).lower() for s in _SENSITIVE) else safe(v)
+        for k, v in event_dict.items()
+    }
+
+
+def _enrich_processor(_logger, _method_name, event_dict):
+    event_dict.setdefault("service", os.getenv("SERVICE_NAME", "backend"))
+    event_dict.setdefault("environment", os.getenv("APP_ENV", "development"))
+    current_request_id = request_id.get()
+    if current_request_id:
+        event_dict["request_id"] = current_request_id
+    record = event_dict.get("_record")
+    if isinstance(record, logging.LogRecord):
+        event_dict["timestamp"] = datetime.fromtimestamp(
+            record.created, UTC
+        ).isoformat()
+        event_dict["level"] = record.levelname
+        event_dict["logger"] = record.name
+        event_dict["message"] = record.getMessage()
+        for k, v in record.__dict__.items():
+            if k not in _STANDARD and k not in event_dict:
+                event_dict[k] = v
+        if record.exc_info and record.exc_info[0] is not None:
             # Exception messages can contain SQL parameters or credentials. Keep type and stack locations only.
-            data["exception_type"] = record.exc_info[0].__name__
-            data["stack"] = [
+            event_dict["exception_type"] = record.exc_info[0].__name__
+            event_dict["stack"] = [
                 {"file": f.filename, "line": f.lineno, "function": f.name}
                 for f in traceback.extract_tb(record.exc_info[2])
             ]
-        return json.dumps(data, default=str)
+        event_dict.pop("event", None)
+    return event_dict
+
+
+_PRE_CHAIN = [
+    structlog.contextvars.merge_contextvars,
+    _enrich_processor,
+    _redact_processor,
+]
+
+
+class JsonFormatter(structlog.stdlib.ProcessorFormatter):
+    def __init__(self) -> None:
+        super().__init__(
+            processor=structlog.processors.JSONRenderer(default=str),
+            foreign_pre_chain=_PRE_CHAIN,
+        )
 
 
 def configure_logging():
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.stdlib.filter_by_level,
+            structlog.stdlib.add_log_level,
+            structlog.stdlib.add_logger_name,
+            _redact_processor,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=True,
+    )
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(

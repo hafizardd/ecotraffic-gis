@@ -1,10 +1,28 @@
 import type {
+  BangJoReply as ApiBangJoReply,
   CameraEmissionsResponse as ApiCameraEmissionsResponse,
   CameraFeature as ApiCameraFeature,
   CameraProperties as ApiCameraProperties,
+  EmissionHistoryCursorResponse as ApiEmissionHistoryCursorResponse,
+  EmissionHistoryDeleteResponse as ApiEmissionHistoryDeleteResponse,
+  EmissionHistoryRecord as ApiEmissionHistoryRecord,
   EmissionRow as ApiEmissionRow,
+  EmissionTrendPoint as ApiEmissionTrendPoint,
+  LatestSegmentEmissionsResponse as ApiLatestSegmentEmissionsResponse,
+  PollutantCompositionItem as ApiPollutantCompositionItem,
+  PopulationContext as ApiPopulationContext,
+  RealtimeSegmentEmission as ApiRealtimeSegmentEmission,
   SegmentEmissionResponse as ApiSegmentEmissionResponse,
+  SegmentProperties as ApiSegmentProperties,
+  VehicleAnalyticsResponse as ApiVehicleAnalyticsResponse,
+  VehicleRates as ApiVehicleRates,
 } from "@/generated/api";
+
+export type PollutantKey =
+  "tsp" | "co" | "nox" | "so2" | "hc" | "co2" | "ch4" | "n2o";
+type PollutantRates = Record<PollutantKey, number | null>;
+export type VehicleKey = "car" | "motorcycle" | "bus" | "truck";
+export type VehicleRates = ApiVehicleRates;
 
 type CameraProperties = Omit<
   ApiCameraProperties,
@@ -72,58 +90,19 @@ export interface EmissionUpdate extends EmissionMeasurementFields {
 
 export type CameraEmissionsResponse = ApiCameraEmissionsResponse;
 
-interface SegmentProperties {
-  segment_id: string;
-  name: string;
-  length_km: number;
-  pollutant_totals: Record<string, number> | null;
-  volume_per_hour: Record<string, number> | null;
-  total_emission_g_h: number | null;
-  freshness_status?: "fresh" | "aging" | "stale" | "unknown";
-  data_age_seconds?: number | null;
-  vehicle_count_semantics?: string;
-  source_cameras?: string[];
-  population?: number | null;
-  population_district?: string | null;
-  population_context?: PopulationContext | null;
-  period_start?: string | null;
-  period_end?: string | null;
-  observed_at?: string | null;
-  calculated_at?: string | null;
-  source_streams?: string[];
-  aggregation_policy?: string | null;
-  source_observation_count?: number | null;
-  volume_status?: string;
-  calculation_version?: number | null;
-  data_status?: "observed" | "estimated" | "unavailable";
-  borrowed_from?: string | null;
-  is_static?: boolean;
-  is_interpolated?: boolean;
-}
-interface PopulationContext {
-  primary?: {
-    district_name?: string;
-    population?: number | null;
-    method?: string;
-  } | null;
-  intersecting?: {
-    district_name: string;
-    population: number | null;
-    overlap_share: number | null;
-  }[];
-  buffer_distance_m?: number;
-  source?: string;
-  calculated_at?: string;
-}
+type PopulationContext = ApiPopulationContext;
+
 export interface SegmentFeature {
   type: "Feature";
   geometry: { type: "LineString"; coordinates: [number, number][] };
-  properties: SegmentProperties;
+  properties: ApiSegmentProperties;
 }
+
 export interface SegmentFeatureCollection {
   type: "FeatureCollection";
   features: SegmentFeature[];
 }
+
 export type SegmentEmissionDetail = Omit<
   ApiSegmentEmissionResponse,
   | "volume_per_hour"
@@ -140,6 +119,7 @@ export type SegmentEmissionDetail = Omit<
   population_context?: PopulationContext | null;
   data_status?: "observed" | "estimated" | "unavailable";
 };
+
 // WS `segment_update` payload uses `pollutant_totals` (= `pollutant_totals_g_h` in REST detail).
 // Map via SegmentPanel liveDetail mapper; do not rename without updating both.
 export interface SegmentUpdateData {
@@ -158,19 +138,12 @@ export interface SegmentUpdateData {
   population_context?: PopulationContext | null;
 }
 
-export type PollutantKey =
-  "tsp" | "co" | "nox" | "so2" | "hc" | "co2" | "ch4" | "n2o";
-type PollutantRates = Record<PollutantKey, number | null>;
-export type VehicleRates = Record<
-  "car" | "motorcycle" | "bus" | "truck",
-  number
->;
-
 export interface EmissionAnalyticsFilter {
   timeRange: "newest" | "1h" | "3h" | "12h" | "24h";
   from: string | null;
   to: string | null;
 }
+
 export interface AnalyticsQuery {
   from?: string;
   to?: string;
@@ -181,173 +154,50 @@ export interface AnalyticsQuery {
   quality_status?: "observed" | "estimated";
   source_mode?: string;
 }
-export type EmissionTrendPoint = Record<
-  `${PollutantKey}_kg_h`,
-  number | null
+
+export type EmissionTrendPoint = ApiEmissionTrendPoint;
+export type PollutantComposition = ApiPollutantCompositionItem;
+export type RealtimeSegmentEmission = Omit<
+  ApiRealtimeSegmentEmission,
+  "emissions_kg_h"
 > & {
-  timestamp: string;
-  segment_count: number;
-  sample_count: number;
-  estimated_sample_count: number;
+  emissions_kg_h: PollutantRates;
 };
-export interface PollutantComposition {
-  pollutant: string;
-  key: PollutantKey;
-  kg_h: number | null;
-}
-export interface RealtimeSegmentEmission {
-  id: string;
-  segment_id: string;
-  segment_name: string;
-  corridor_id: string;
-  corridor_name: string;
-  period_start: string;
-  period_end: string;
-  observed_at: string;
-  processed_at: string;
-  calculation_version: number;
-  source_mode:
-    | "CSV_HISTORY"
-    | "LIVE"
-    | "HISTORICAL"
-    | "SYNTHETIC"
-    | "REPLAY"
-    | "SNAPSHOT_REAL";
-  vehicle_count_semantics:
-    "interval_count" | "snapshot_occupancy" | "vehicles_per_hour" | "unknown";
-  calculation_mode: "flow_based_segment" | "live_occupancy_estimate";
-  quality_status: "observed" | "estimated";
-  freshness_seconds: number;
-  stale_after_seconds: number;
-  freshness_status: "fresh" | "stale";
+export type EmissionHistoryRecord = Omit<
+  ApiEmissionHistoryRecord,
+  "emissions_kg_h"
+> & {
   emissions_kg_h: PollutantRates;
-  volume_per_hour: VehicleRates | null;
-  vkt_km_h: VehicleRates | null;
-  raw_counts: VehicleRates;
-  source_cameras: string[];
-  source_streams: string[];
-  source_observation_count: number;
-  observation_duration_seconds: number;
-  aggregation_policy: string;
-  category_pollutant_breakdown_g_h: Record<string, Record<string, number>>;
-  calculation_metadata: Record<string, unknown>;
-}
-interface HistoryRecordDetail {
-  calculation_version: number;
-  calculation_mode: string;
-  vkt_km_h: VehicleRates | null;
-  source_cameras: string[];
-  source_streams: string[];
-  source_observation_count: number;
-  observation_duration_seconds: number;
-}
-export interface EmissionHistoryRecord {
-  id: string;
-  period_start: string;
-  period_end: string;
-  observed_at: string;
-  processed_at: string;
-  segment_id: string;
-  segment_name: string;
-  corridor_id: string;
-  corridor_name: string;
-  source_mode:
-    | "CSV_HISTORY"
-    | "LIVE"
-    | "HISTORICAL"
-    | "SYNTHETIC"
-    | "REPLAY"
-    | "SNAPSHOT_REAL";
-  quality_status: "observed" | "estimated";
-  freshness_status: "fresh" | "stale";
-  vehicle_count_semantics: string;
-  is_interpolated: boolean;
-  interpolation_method: "linear" | "forward_fill" | "backward_fill" | null;
-  emissions_kg_h: PollutantRates;
-  total_emissions_kg_h: number | null;
-  volume_per_hour: VehicleRates | null;
-  total_vehicles_per_hour: number | null;
-  units: { emissions: string; volume_per_hour: string; vkt_km_h: string };
-  detail: HistoryRecordDetail;
-}
+};
+
 export interface AnalyticsResponse<T> {
   from: string;
   to: string;
   data: T[];
 }
-export interface EmissionHistoryCursorResponse {
-  from: string | null;
-  to: string | null;
+
+export type EmissionHistoryCursorResponse = Omit<
+  ApiEmissionHistoryCursorResponse,
+  "data"
+> & {
   data: EmissionHistoryRecord[];
-  next_cursor: string | null;
-  has_more: boolean;
-  page_size: number;
-  sort: string;
-  order: "asc" | "desc";
-  units: { emissions: string; volume_per_hour: string; vkt_km_h: string };
-}
-export interface EmissionHistoryDeleteResponse {
-  deleted?: number;
-  matched?: number;
-  truncated: boolean;
-}
-export interface LatestSegmentEmissionsResponse {
-  timestamp: string;
+};
+
+export type EmissionHistoryDeleteResponse = ApiEmissionHistoryDeleteResponse;
+export type LatestSegmentEmissionsResponse = Omit<
+  ApiLatestSegmentEmissionsResponse,
+  "segments" | "summary"
+> & {
   segments: RealtimeSegmentEmission[];
-  summary: {
+  summary: Omit<
+    ApiLatestSegmentEmissionsResponse["summary"],
+    "emissions_kg_h"
+  > & {
     emissions_kg_h: PollutantRates;
-    segment_count: number;
-    estimated_segment_count: number;
-    freshness_seconds: number | null;
-    stale_after_seconds: number;
-    observed_at: string | null;
-    processed_at: string | null;
-    source_mode: "CSV_HISTORY" | "LIVE" | "HISTORICAL";
   };
-}
-export type VehicleKey = "car" | "motorcycle" | "bus" | "truck";
-type VehicleTotals = Record<VehicleKey, number | null>;
-interface VehicleCompositionSlice {
-  key: VehicleKey;
-  vehicles_per_hour: number | null;
-  share: number | null;
-}
-interface VehicleRankingRow {
-  rank: number;
-  segment_id: string;
-  segment_name: string;
-  corridor_name: string;
-  car_veh_h: number | null;
-  motorcycle_veh_h: number | null;
-  bus_veh_h: number | null;
-  truck_veh_h: number | null;
-  total_veh_h: number | null;
-  sample_count: number;
-  estimated_sample_count: number;
-}
-interface VehicleSeriesPoint {
-  timestamp: string;
-  car_veh_h: number | null;
-  motorcycle_veh_h: number | null;
-  bus_veh_h: number | null;
-  truck_veh_h: number | null;
-  segment_count: number;
-}
-export interface VehicleAnalyticsResponse {
-  from: string;
-  to: string;
-  bucket: string;
-  units: { volume_per_hour: string; vkt_km_h: string };
-  totals: VehicleTotals;
-  total_vehicles_per_hour: number | null;
-  vkt: VehicleTotals;
-  total_vkt_km_h: number | null;
-  composition: VehicleCompositionSlice[];
-  ranking: VehicleRankingRow[];
-  series: VehicleSeriesPoint[];
-  sample_count: number;
-  estimated_sample_count: number;
-}
+};
+export type VehicleAnalyticsResponse = ApiVehicleAnalyticsResponse;
+
 export interface SegmentUpdate {
   type: "segment_update";
   segment_id: string;
@@ -366,21 +216,7 @@ export interface BangJoMessage {
   retryOf?: string;
 }
 
-interface BangJoAnswer {
-  content: string;
-  source?: string;
-  citations?: { label: string; source?: string }[];
-}
-
-export interface BangJoReply {
-  needs_selection: boolean;
-  answer: BangJoAnswer | null;
-  context_label: string | null;
-  candidates?: { road_segment_id: string; name: string; count?: number }[];
-  detail?: string;
-  blocked?: boolean;
-  message?: string | null;
-}
+export type BangJoReply = ApiBangJoReply;
 
 // Active map selection sent so Bang Jo answers match the screen.
 export interface BangJoChatFocus {

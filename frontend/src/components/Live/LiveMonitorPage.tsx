@@ -81,11 +81,7 @@ export default function LiveMonitorPage() {
   const flowRate = useMemo(
     () =>
       flowSource?.volume_per_hour
-        ? sumFinite(
-            Object.values(
-              flowSource.volume_per_hour as Record<string, unknown>,
-            ),
-          )
+        ? sumFinite(Object.values(flowSource.volume_per_hour))
         : null,
     [flowSource],
   );

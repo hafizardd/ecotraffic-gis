@@ -5,6 +5,39 @@
  * Real-time vehicle carbon emission monitoring for Yogyakarta
  * OpenAPI spec version: 0.2.0
  */
+export interface AnalyticsUnits {
+  emissions: string;
+  volume_per_hour: string;
+  vkt_km_h: string;
+}
+
+export interface BangJoCitation {
+  label: string;
+  source?: string | null;
+}
+
+export interface BangJoAnswer {
+  content: string;
+  source?: string | null;
+  citations?: BangJoCitation[] | null;
+}
+
+export interface BangJoCandidate {
+  road_segment_id: string;
+  name: string;
+  count?: number | null;
+}
+
+export interface BangJoReply {
+  needs_selection: boolean;
+  answer?: BangJoAnswer | null;
+  context_label?: string | null;
+  candidates?: BangJoCandidate[] | null;
+  detail?: string | null;
+  blocked?: boolean | null;
+  message?: string | null;
+}
+
 /**
  * Single emission record - one detection cycle.
  */
@@ -108,6 +141,182 @@ export interface ChatRequest {
   history?: HistoryTurn[];
 }
 
+export type PollutantCompositionItemKey =
+  (typeof PollutantCompositionItemKey)[keyof typeof PollutantCompositionItemKey];
+
+export const PollutantCompositionItemKey = {
+  tsp: "tsp",
+  co: "co",
+  nox: "nox",
+  so2: "so2",
+  hc: "hc",
+  co2: "co2",
+  ch4: "ch4",
+  n2o: "n2o",
+} as const;
+
+export interface PollutantCompositionItem {
+  pollutant: string;
+  key: PollutantCompositionItemKey;
+  kg_h?: number | null;
+}
+
+export interface EmissionCompositionResponse {
+  from: string;
+  to: string;
+  segment_id?: string | null;
+  corridor_id?: string | null;
+  search?: string | null;
+  quality_status?: string | null;
+  source_mode?: string | null;
+  units: AnalyticsUnits;
+  aggregation: string;
+  excluded_source_modes: string[];
+  sample_count: number;
+  estimated_sample_count: number;
+  data: PollutantCompositionItem[];
+}
+
+export type EmissionHistoryCursorResponseOrder =
+  (typeof EmissionHistoryCursorResponseOrder)[keyof typeof EmissionHistoryCursorResponseOrder];
+
+export const EmissionHistoryCursorResponseOrder = {
+  asc: "asc",
+  desc: "desc",
+} as const;
+
+export type EmissionHistoryRecordSourceMode =
+  (typeof EmissionHistoryRecordSourceMode)[keyof typeof EmissionHistoryRecordSourceMode];
+
+export const EmissionHistoryRecordSourceMode = {
+  CSV_HISTORY: "CSV_HISTORY",
+  LIVE: "LIVE",
+  HISTORICAL: "HISTORICAL",
+  SYNTHETIC: "SYNTHETIC",
+  REPLAY: "REPLAY",
+  SNAPSHOT_REAL: "SNAPSHOT_REAL",
+} as const;
+
+export type EmissionHistoryRecordQualityStatus =
+  (typeof EmissionHistoryRecordQualityStatus)[keyof typeof EmissionHistoryRecordQualityStatus];
+
+export const EmissionHistoryRecordQualityStatus = {
+  observed: "observed",
+  estimated: "estimated",
+} as const;
+
+export type EmissionHistoryRecordFreshnessStatus =
+  (typeof EmissionHistoryRecordFreshnessStatus)[keyof typeof EmissionHistoryRecordFreshnessStatus];
+
+export const EmissionHistoryRecordFreshnessStatus = {
+  fresh: "fresh",
+  stale: "stale",
+} as const;
+
+export interface PollutantRates {
+  tsp?: number | null;
+  co?: number | null;
+  nox?: number | null;
+  so2?: number | null;
+  hc?: number | null;
+  co2?: number | null;
+  ch4?: number | null;
+  n2o?: number | null;
+}
+
+export interface VehicleRates {
+  car: number;
+  motorcycle: number;
+  bus: number;
+  truck: number;
+}
+
+export interface HistoryRecordDetail {
+  calculation_version: number;
+  calculation_mode: string;
+  vkt_km_h?: VehicleRates | null;
+  source_cameras: string[];
+  source_streams: string[];
+  source_observation_count?: number | null;
+  observation_duration_seconds?: number | null;
+}
+
+export interface EmissionHistoryRecord {
+  id: string;
+  period_start: string;
+  period_end: string;
+  observed_at: string;
+  processed_at: string;
+  segment_id: string;
+  segment_name: string;
+  corridor_id: string;
+  corridor_name: string;
+  source_mode: EmissionHistoryRecordSourceMode;
+  quality_status: EmissionHistoryRecordQualityStatus;
+  freshness_status: EmissionHistoryRecordFreshnessStatus;
+  vehicle_count_semantics: string;
+  is_interpolated: boolean;
+  interpolation_method?: string | null;
+  emissions_kg_h: PollutantRates;
+  total_emissions_kg_h?: number | null;
+  volume_per_hour?: VehicleRates | null;
+  total_vehicles_per_hour?: number | null;
+  units: AnalyticsUnits;
+  detail: HistoryRecordDetail;
+}
+
+export interface EmissionHistoryCursorResponse {
+  from?: string | null;
+  to?: string | null;
+  segment_id?: string | null;
+  corridor_id?: string | null;
+  search?: string | null;
+  quality_status?: string | null;
+  source_mode?: string | null;
+  units: AnalyticsUnits;
+  aggregation: string;
+  excluded_source_modes: string[];
+  page_size: number;
+  sort: string;
+  order: EmissionHistoryCursorResponseOrder;
+  next_cursor?: string | null;
+  has_more: boolean;
+  data: EmissionHistoryRecord[];
+}
+
+export interface EmissionHistoryDeleteResponse {
+  deleted?: number | null;
+  matched?: number | null;
+  truncated: boolean;
+}
+
+export type EmissionHistoryPageResponseOrder =
+  (typeof EmissionHistoryPageResponseOrder)[keyof typeof EmissionHistoryPageResponseOrder];
+
+export const EmissionHistoryPageResponseOrder = {
+  asc: "asc",
+  desc: "desc",
+} as const;
+
+export interface EmissionHistoryPageResponse {
+  from: string;
+  to: string;
+  segment_id?: string | null;
+  corridor_id?: string | null;
+  search?: string | null;
+  quality_status?: string | null;
+  source_mode?: string | null;
+  units: AnalyticsUnits;
+  aggregation: string;
+  excluded_source_modes: string[];
+  page: number;
+  page_size: number;
+  total: number;
+  sort: string;
+  order: EmissionHistoryPageResponseOrder;
+  data: EmissionHistoryRecord[];
+}
+
 /**
  * Aggregated mean snapshot counts across all cameras.
  */
@@ -152,6 +361,41 @@ export interface EmissionSummaryResponse {
   freshness_status?: string;
 }
 
+export interface EmissionTrendPoint {
+  timestamp: string;
+  tsp_kg_h?: number | null;
+  co_kg_h?: number | null;
+  nox_kg_h?: number | null;
+  so2_kg_h?: number | null;
+  hc_kg_h?: number | null;
+  co2_kg_h?: number | null;
+  ch4_kg_h?: number | null;
+  n2o_kg_h?: number | null;
+  segment_count: number;
+  sample_count: number;
+  estimated_sample_count: number;
+}
+
+export interface EmissionTrendResponse {
+  from: string;
+  to: string;
+  segment_id?: string | null;
+  corridor_id?: string | null;
+  search?: string | null;
+  quality_status?: string | null;
+  source_mode?: string | null;
+  units: AnalyticsUnits;
+  aggregation: string;
+  excluded_source_modes: string[];
+  bucket: string;
+  data: EmissionTrendPoint[];
+}
+
+export interface GeoJSONLineString {
+  type?: "LineString";
+  coordinates: number[][];
+}
+
 export type ValidationErrorCtx = { [key: string]: unknown };
 
 export interface ValidationError {
@@ -170,6 +414,150 @@ export type InternalBroadcastPayloadItemsItem = { [key: string]: unknown };
 
 export interface InternalBroadcastPayload {
   items: InternalBroadcastPayloadItemsItem[];
+}
+
+export type LatestEmissionsSummarySourceMode =
+  (typeof LatestEmissionsSummarySourceMode)[keyof typeof LatestEmissionsSummarySourceMode];
+
+export const LatestEmissionsSummarySourceMode = {
+  CSV_HISTORY: "CSV_HISTORY",
+  LIVE: "LIVE",
+  HISTORICAL: "HISTORICAL",
+} as const;
+
+export interface LatestEmissionsSummary {
+  emissions_kg_h: PollutantRates;
+  segment_count: number;
+  estimated_segment_count: number;
+  freshness_seconds?: number | null;
+  stale_after_seconds: number;
+  observed_at?: string | null;
+  processed_at?: string | null;
+  source_mode: LatestEmissionsSummarySourceMode;
+}
+
+export type RealtimeSegmentEmissionSourceMode =
+  (typeof RealtimeSegmentEmissionSourceMode)[keyof typeof RealtimeSegmentEmissionSourceMode];
+
+export const RealtimeSegmentEmissionSourceMode = {
+  CSV_HISTORY: "CSV_HISTORY",
+  LIVE: "LIVE",
+  HISTORICAL: "HISTORICAL",
+  SYNTHETIC: "SYNTHETIC",
+  REPLAY: "REPLAY",
+  SNAPSHOT_REAL: "SNAPSHOT_REAL",
+} as const;
+
+export type RealtimeSegmentEmissionQualityStatus =
+  (typeof RealtimeSegmentEmissionQualityStatus)[keyof typeof RealtimeSegmentEmissionQualityStatus];
+
+export const RealtimeSegmentEmissionQualityStatus = {
+  observed: "observed",
+  estimated: "estimated",
+} as const;
+
+export type RealtimeSegmentEmissionFreshnessStatus =
+  (typeof RealtimeSegmentEmissionFreshnessStatus)[keyof typeof RealtimeSegmentEmissionFreshnessStatus];
+
+export const RealtimeSegmentEmissionFreshnessStatus = {
+  fresh: "fresh",
+  stale: "stale",
+} as const;
+
+export type RealtimeSegmentEmissionCategoryPollutantBreakdownGH = {
+  [key: string]: { [key: string]: number };
+} | null;
+
+export type RealtimeSegmentEmissionCalculationMetadata = {
+  [key: string]: unknown;
+};
+
+export interface RealtimeSegmentEmission {
+  id: string;
+  segment_id: string;
+  segment_name: string;
+  corridor_id: string;
+  corridor_name: string;
+  period_start: string;
+  period_end: string;
+  observed_at: string;
+  processed_at: string;
+  calculation_version: number;
+  source_mode: RealtimeSegmentEmissionSourceMode;
+  vehicle_count_semantics: string;
+  calculation_mode: string;
+  quality_status: RealtimeSegmentEmissionQualityStatus;
+  freshness_seconds: number;
+  stale_after_seconds: number;
+  freshness_status: RealtimeSegmentEmissionFreshnessStatus;
+  emissions_kg_h: PollutantRates;
+  volume_per_hour?: VehicleRates | null;
+  vkt_km_h?: VehicleRates | null;
+  raw_counts: VehicleRates;
+  source_cameras: string[];
+  source_streams: string[];
+  source_observation_count?: number | null;
+  observation_duration_seconds?: number | null;
+  aggregation_policy?: string | null;
+  category_pollutant_breakdown_g_h?: RealtimeSegmentEmissionCategoryPollutantBreakdownGH;
+  is_interpolated?: boolean;
+  interpolation_method?: string | null;
+  calculation_metadata: RealtimeSegmentEmissionCalculationMetadata;
+  units: AnalyticsUnits;
+}
+
+export interface LatestSegmentEmissionsResponse {
+  timestamp: string;
+  segments: RealtimeSegmentEmission[];
+  units: AnalyticsUnits;
+  summary: LatestEmissionsSummary;
+}
+
+export interface NullableVehicleRates {
+  car?: number | null;
+  motorcycle?: number | null;
+  bus?: number | null;
+  truck?: number | null;
+}
+
+export interface PopulationPrimary {
+  district_name?: string | null;
+  population?: number | null;
+  method?: string | null;
+}
+
+export interface PopulationIntersecting {
+  district_name: string;
+  population?: number | null;
+  overlap_share?: number | null;
+}
+
+export interface PopulationContext {
+  primary?: PopulationPrimary | null;
+  intersecting?: PopulationIntersecting[];
+  buffer_distance_m?: number | null;
+  source?: string | null;
+  calculated_at?: string | null;
+}
+
+export type SegmentDiagnosticsResponseLatestObservationTimePerSegment = {
+  [key: string]: string | null;
+};
+
+export type SegmentDiagnosticsResponseLatestCalculationTimePerSegment = {
+  [key: string]: string | null;
+};
+
+export interface SegmentDiagnosticsResponse {
+  total_segments: number;
+  segments_with_active_mappings: number;
+  segments_with_recent_observations: number;
+  segments_with_current_calculations: number;
+  segments_without_camera_coverage: string[];
+  cameras_without_mappings: string[];
+  cameras_with_stale_mappings: string[];
+  latest_observation_time_per_segment: SegmentDiagnosticsResponseLatestObservationTimePerSegment;
+  latest_calculation_time_per_segment: SegmentDiagnosticsResponseLatestCalculationTimePerSegment;
 }
 
 export interface SegmentEmissionMapItem {
@@ -234,6 +622,126 @@ export interface SegmentEmissionResponse {
   borrowed_from?: string | null;
   is_static?: boolean;
   is_interpolated?: boolean;
+}
+
+export type SegmentPropertiesDataStatus =
+  (typeof SegmentPropertiesDataStatus)[keyof typeof SegmentPropertiesDataStatus];
+
+export const SegmentPropertiesDataStatus = {
+  observed: "observed",
+  estimated: "estimated",
+  unavailable: "unavailable",
+} as const;
+
+export type SegmentPropertiesPollutantTotals = { [key: string]: number } | null;
+
+export type SegmentPropertiesVolumePerHour = { [key: string]: number } | null;
+
+export interface SegmentProperties {
+  segment_id: string;
+  name: string;
+  length_km: number;
+  pollutant_totals?: SegmentPropertiesPollutantTotals;
+  volume_per_hour?: SegmentPropertiesVolumePerHour;
+  total_emission_g_h?: number | null;
+  freshness_status?: string;
+  data_age_seconds?: number | null;
+  vehicle_count_semantics?: string;
+  source_cameras?: string[];
+  population?: number | null;
+  population_district?: string | null;
+  population_context?: PopulationContext | null;
+  period_start?: string | null;
+  period_end?: string | null;
+  observed_at?: string | null;
+  calculated_at?: string | null;
+  source_streams?: string[];
+  aggregation_policy?: string | null;
+  source_observation_count?: number | null;
+  volume_status?: string;
+  calculation_version?: number | null;
+  data_status?: SegmentPropertiesDataStatus;
+  borrowed_from?: string | null;
+  is_static?: boolean;
+  is_interpolated?: boolean;
+}
+
+export interface SegmentFeature {
+  type?: "Feature";
+  geometry: GeoJSONLineString;
+  properties: SegmentProperties;
+}
+
+export interface SegmentFeatureCollection {
+  type?: "FeatureCollection";
+  features: SegmentFeature[];
+}
+
+export interface VehicleUnits {
+  volume_per_hour: string;
+  vkt_km_h: string;
+}
+
+export type VehicleCompositionSliceKey =
+  (typeof VehicleCompositionSliceKey)[keyof typeof VehicleCompositionSliceKey];
+
+export const VehicleCompositionSliceKey = {
+  car: "car",
+  motorcycle: "motorcycle",
+  bus: "bus",
+  truck: "truck",
+} as const;
+
+export interface VehicleCompositionSlice {
+  key: VehicleCompositionSliceKey;
+  vehicles_per_hour?: number | null;
+  share?: number | null;
+}
+
+export interface VehicleRankingRow {
+  rank: number;
+  segment_id: string;
+  segment_name: string;
+  corridor_name: string;
+  car?: number | null;
+  motorcycle?: number | null;
+  bus?: number | null;
+  truck?: number | null;
+  total_veh_h?: number | null;
+  sample_count: number;
+  estimated_sample_count: number;
+}
+
+export interface VehicleSeriesPoint {
+  timestamp: string;
+  car_veh_h?: number | null;
+  motorcycle_veh_h?: number | null;
+  bus_veh_h?: number | null;
+  truck_veh_h?: number | null;
+  segment_count: number;
+}
+
+export interface VehicleAnalyticsResponse {
+  from: string;
+  to: string;
+  segment_id?: string | null;
+  corridor_id?: string | null;
+  search?: string | null;
+  quality_status?: string | null;
+  source_mode?: string | null;
+  aggregation: string;
+  excluded_source_modes: string[];
+  bucket: string;
+  units: VehicleUnits;
+  totals: NullableVehicleRates;
+  total_vehicles_per_hour?: number | null;
+  vkt: NullableVehicleRates;
+  total_vkt_km_h?: number | null;
+  composition: VehicleCompositionSlice[];
+  ranking: VehicleRankingRow[];
+  series: VehicleSeriesPoint[];
+  sample_count: number;
+  estimated_sample_count: number;
 }
 
 export type GetCameraEmissionsApiCamerasCameraIdEmissionsGetParams = {

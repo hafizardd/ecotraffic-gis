@@ -49,3 +49,24 @@ jobs:
       - run: bun check
       - run: bun test
       - run: bun run build
+
+  openapi-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+      - working-directory: backend
+        run: uv sync --locked
+      - working-directory: frontend
+        run: bun install --frozen-lockfile
+      - working-directory: frontend
+        run: |
+          bun run gen:api
+          git diff --exit-code src/generated/api.ts || (echo "::error::frontend/src/generated/api.ts is out of date. Run 'cd frontend && bun run gen:api'." && exit 1)

@@ -23,6 +23,7 @@ from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
+import m3u8
 
 logger = logging.getLogger(__name__)
 
@@ -50,63 +51,30 @@ def is_hls_url(url: str) -> bool:
 
 def parse_master_playlist(text: str, base_url: str) -> str | None:
     """Return the first child media playlist URL if ``text`` is a master playlist."""
-    expect_variant = False
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("#EXT-X-STREAM-INF"):
-            expect_variant = True
-            continue
-        if line.startswith("#"):
-            continue
-        if expect_variant or ".m3u8" in line.lower():
-            return urljoin(base_url, line)
+    playlist = m3u8.loads(text, uri=base_url)
+    if playlist.is_variant and playlist.playlists:
+        uri = playlist.playlists[0].uri
+        return urljoin(base_url, uri) if uri else None
     return None
 
 
 def parse_media_playlist(text: str, base_url: str) -> MediaPlaylist:
     """Parse an HLS media playlist into ordered segments with sequence numbers."""
-    media_seq = 0
-    target_duration = 10.0
-    next_duration: float | None = None
-    segments: list[HlsSegment] = []
-
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
-            try:
-                media_seq = int(line.split(":", 1)[1].strip())
-            except ValueError:
-                pass
-            continue
-        if line.startswith("#EXT-X-TARGETDURATION:"):
-            try:
-                target_duration = max(1.0, float(line.split(":", 1)[1].strip()))
-            except ValueError:
-                pass
-            continue
-        if line.startswith("#EXTINF:"):
-            value = line.split(":", 1)[1].split(",", 1)[0].strip()
-            try:
-                next_duration = max(0.1, float(value))
-            except ValueError:
-                next_duration = target_duration
-            continue
-        if line.startswith("#"):
-            continue
-        duration = next_duration if next_duration is not None else target_duration
-        segments.append(
-            HlsSegment(
-                seq=media_seq + len(segments),
-                duration=duration,
-                url=urljoin(base_url, line),
-            )
+    playlist = m3u8.loads(text, uri=base_url)
+    media_seq = int(playlist.media_sequence or 0)
+    target_duration = max(1.0, float(playlist.target_duration or 10.0))
+    segments = [
+        HlsSegment(
+            seq=media_seq + index,
+            duration=max(
+                0.1,
+                float(seg.duration) if seg.duration is not None else target_duration,
+            ),
+            url=urljoin(base_url, seg.uri or ""),
         )
-        next_duration = None
-
+        for index, seg in enumerate(playlist.segments)
+        if seg.uri
+    ]
     return MediaPlaylist(target_duration=target_duration, segments=segments)
 
 

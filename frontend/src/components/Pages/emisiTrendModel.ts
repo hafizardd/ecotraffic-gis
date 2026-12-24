@@ -69,7 +69,7 @@ function trendValue(
   if (!point) {
     return null;
   }
-  return point[`${key}_kg_h`];
+  return point[`${key}_kg_h`] ?? null;
 }
 
 function buildLogTicks(domain: [number, number]): number[] {

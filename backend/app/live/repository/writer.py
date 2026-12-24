@@ -4,9 +4,9 @@ It goes to Redis, or to the in-memory hub for single-container deployments
 without Redis, where the API shares the hub.
 """
 
-import json
 from typing import Any
 
+import orjson
 import redis
 
 from app.core.config import settings
@@ -45,8 +45,12 @@ def save_snapshot(
     )
 
 
+def _dumps(value: Any) -> str:
+    return orjson.dumps(value, default=str).decode()
+
+
 def publish_camera_state(live: LivePublisher, camera_id: str, state: dict) -> None:
-    serialized = json.dumps(state, separators=(",", ":"))
+    serialized = _dumps(state)
     if isinstance(live, InMemoryLiveHub):
         live.set_latest_emission(
             camera_id, state, ttl_seconds=settings.LATEST_EMISSION_STATE_TTL_SECONDS
@@ -75,11 +79,7 @@ def publish_segment_state(live: LivePublisher, segment_id: str, state: dict) -> 
     if isinstance(live, InMemoryLiveHub):
         saved = {"segment_id": segment_id, **state}
         live.publish(
-            json.dumps(
-                {"type": "segment_update", "segment_id": segment_id, "data": saved},
-                separators=(",", ":"),
-                default=str,
-            )
+            _dumps({"type": "segment_update", "segment_id": segment_id, "data": saved})
         )
         return
     raw_saved = save_segment_state_json(
@@ -91,7 +91,7 @@ def publish_segment_state(live: LivePublisher, segment_id: str, state: dict) -> 
     # Wrap raw JSON directly so we neither duplicate top-level fields nor re-parse.
     live.publish(
         f"emissions:segment:{segment_id}",
-        f'{{"type":"segment_update","segment_id":{json.dumps(segment_id)},"data":{raw_saved}}}',
+        f'{{"type":"segment_update","segment_id":{_dumps(segment_id)},"data":{raw_saved}}}',
     )
 
 
@@ -100,4 +100,4 @@ def publish_tracks(live: LivePublisher, camera_id: str, payload: dict) -> None:
     # boxes from the MJPEG stream, so in-process mode skips them entirely.
     if isinstance(live, InMemoryLiveHub):
         return
-    live.publish(f"tracks:{camera_id}", json.dumps(payload, separators=(",", ":")))
+    live.publish(f"tracks:{camera_id}", _dumps(payload))

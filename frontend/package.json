@@ -9,7 +9,7 @@
     "start": "bun --bun next start",
     "knip": "knip",
     "jscpd": "jscpd",
-    "gen:api": "sh -c 'tmp=$(mktemp) && (cd ../backend && uv run python -c \"import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))\") > \"$tmp\" && OPENAPI_SPEC=\"$tmp\" bunx orval --config orval.config.ts && rm -f \"$tmp\"'"
+    "gen:api": "sh -c 'tmp=$(mktemp) && (cd ../backend && uv run python -c \"import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))\") > \"$tmp\" && OPENAPI_SPEC=\"$tmp\" bunx orval --config orval.config.ts && bun fmt src/generated/api.ts && rm -f \"$tmp\"'"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

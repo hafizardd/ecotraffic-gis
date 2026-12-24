@@ -122,10 +122,14 @@ const MemoHistoryRow = memo(function HistoryDataRow({
         {formatLocalizedNumber(record.total_vehicles_per_hour, lang, 1)}
       </TableCell>
       <TableCell>
-        <Composition volume={record.volume_per_hour} />
+        <Composition volume={record.volume_per_hour ?? null} />
       </TableCell>
       <TableCell className="text-right">
-        {formatLocalizedNumber(totalVkt(record.detail.vkt_km_h), lang, 1)}
+        {formatLocalizedNumber(
+          totalVkt(record.detail.vkt_km_h ?? null),
+          lang,
+          1,
+        )}
       </TableCell>
       <TableCell emphasis className="text-right">
         {formatLocalizedNumber(record.emissions_kg_h?.co2, lang, 1)}

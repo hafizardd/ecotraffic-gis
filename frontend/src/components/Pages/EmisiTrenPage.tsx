@@ -11,6 +11,7 @@ import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatWindowRangeWib } from "@/i18n/format";
 import { fetchEmissionTrend, fetchPollutantComposition } from "@/services/api";
+import type { PollutantKey } from "@/types";
 import { buildPeakSummary } from "@/utils/emissionAnalytics";
 import EmisiCompositionPanel from "./EmisiCompositionPanel";
 import EmisiPeakPanel from "./EmisiPeakPanel";
@@ -37,8 +38,8 @@ export default function EmisiTrenPage() {
   const compositionData = data?.composition.data;
 
   const { compositionByKey, totalMass } = useMemo(() => {
-    const map = new Map(
-      (compositionData ?? []).map((item) => [item.key, item.kg_h]),
+    const map = new Map<PollutantKey, number | null>(
+      (compositionData ?? []).map((item) => [item.key, item.kg_h ?? null]),
     );
     const total = ORDERED_POLLUTANTS.reduce((sum, { key }) => {
       const value = map.get(key);
