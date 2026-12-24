@@ -9,6 +9,7 @@ from app.emissions.domain.display_fact import (
 )
 from app.emissions.model import SegmentEmission
 from app.segments import repository as segment_repository
+from app.segments.model import RoadSegment
 
 
 async def get_all(db: AsyncSession) -> dict[str, DisplayFact]:
@@ -30,14 +31,23 @@ async def get_all(db: AsyncSession) -> dict[str, DisplayFact]:
     }
 
 
-async def get(db: AsyncSession, road_segment_id: str) -> DisplayFact | None:
-    """Display fact for one segment, borrowing when it has no own observation."""
-    observed = await repository.latest_observed_facts(db)
-    emission = observed.get(road_segment_id)
+async def get(
+    db: AsyncSession,
+    road_segment_id: str,
+    *,
+    known_segment: RoadSegment | None = None,
+) -> DisplayFact | None:
+    """Display fact for one segment, borrowing only when it has no own observation."""
+    own = await repository.latest_observed_facts(db, road_segment_id=road_segment_id)
+    emission = own.get(road_segment_id)
     if emission is not None:
         return DisplayFact(emission=emission, data_status=OBSERVED)
-    if await segment_repository.get(db, road_segment_id) is None:
+    if (
+        known_segment is None
+        and await segment_repository.get(db, road_segment_id) is None
+    ):
         return None
+    observed = await repository.latest_observed_facts(db)
     nearest = await segment_repository.nearest_by_segment(
         db, [road_segment_id], list(observed)
     )

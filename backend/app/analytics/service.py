@@ -274,14 +274,14 @@ async def delete_history(
 ) -> dict:
     _check_sort(sort)
     # `beyond` keeps pages 1..N and deletes from page N+1; `page` deletes page N only.
-    total = await repository.count_history(db, filters)
     offset = page * page_size if scope == "beyond" else (page - 1) * page_size
-    matched = (
-        max(0, total - offset)
-        if scope == "beyond"
-        else max(0, min(page_size, total - offset))
-    )
     if dry_run:
+        total = await repository.count_history(db, filters)
+        matched = (
+            max(0, total - offset)
+            if scope == "beyond"
+            else max(0, min(page_size, total - offset))
+        )
         return {
             "matched": matched,
             "truncated": scope == "beyond" and matched > _DELETE_MAX,
@@ -316,10 +316,6 @@ async def export(
         max_size=1024 * 1024, mode="w+", encoding="utf-8", newline=""
     )
     try:
-        if await repository.count_history(db, filters) > _EXPORT_MAX:
-            raise TooLarge(
-                "Export exceeds 100000 records; narrow the date range or segment filter"
-            )
         if format == "csv":
             await _write_csv(db, output, filters)
         else:
@@ -338,7 +334,13 @@ async def _write_csv(
     writer = csv.DictWriter(output, fieldnames=EXPORT_FIELDS)
     writer.writeheader()
     now = datetime.now(UTC)
+    written = 0
     async for row in repository.stream_history(db, filters):
+        written += 1
+        if written > _EXPORT_MAX:
+            raise TooLarge(
+                "Export exceeds 100000 records; narrow the date range or segment filter"
+            )
         writer.writerow(
             export_row(serialize_fact(row, now, settings.fact_stale_after_seconds))
         )
@@ -352,7 +354,13 @@ async def _write_json(
     )
     now = datetime.now(UTC)
     separator = ""
+    written = 0
     async for row in repository.stream_history(db, filters):
+        written += 1
+        if written > _EXPORT_MAX:
+            raise TooLarge(
+                "Export exceeds 100000 records; narrow the date range or segment filter"
+            )
         fact = serialize_fact(row, now, settings.fact_stale_after_seconds)
         output.write(separator + json.dumps(fact, ensure_ascii=False))
         separator = ","

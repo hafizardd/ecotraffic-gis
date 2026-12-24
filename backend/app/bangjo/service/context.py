@@ -19,7 +19,7 @@ from app.bangjo.domain.context import (
     midnight_wib,
     overview_payload,
     segment_context,
-    today_counts,
+    today_counts_from_hourly,
 )
 from app.bangjo.domain.project_knowledge import build_meta_context
 from app.core.config import settings
@@ -41,7 +41,7 @@ async def build(
     if segment is None:
         return None
     now = datetime.now(UTC)
-    display = await display_fact.get(db, road_segment_id)
+    display = await display_fact.get(db, road_segment_id, known_segment=segment)
     emission = display.emission if display else None
     segment_db_id = emission.road_segment_id if emission is not None else segment.id
     camera = await repository.tracked_camera(db)
@@ -50,7 +50,7 @@ async def build(
     series = await repository.facts_since(
         db, segment_db_id, anchor - timedelta(hours=SERIES_WINDOW_HOURS - 1)
     )
-    crossings = await repository.interval_counts_since(
+    hourly_crossings = await repository.hourly_interval_counts_since(
         db, segment.id, midnight_wib(now).astimezone(UTC)
     )
     return {
@@ -58,7 +58,7 @@ async def build(
         "camera": camera_context(camera, now, FreshnessPolicy.from_settings(settings)),
         "segment": segment_context(segment, display, history_summary(history)),
         "hourly_series": [hourly_point(fact) for fact in series],
-        "today": today_counts([tuple(row) for row in crossings], now),
+        "today": today_counts_from_hourly(hourly_crossings, now),
         "live_now": live_now(await _live_state(live)),
     }
 

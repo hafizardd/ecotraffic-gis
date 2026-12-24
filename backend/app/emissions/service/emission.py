@@ -1,7 +1,4 @@
 from datetime import UTC, datetime
-from functools import reduce
-from itertools import groupby
-from operator import add
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +8,7 @@ from app.core.errors import BadRequest, NotFound
 from app.emissions import repository
 from app.emissions.domain.camera_aggregation import EMISSION_RATE_FIELDS
 from app.emissions.domain.display_fact import UNAVAILABLE, DisplayFact
-from app.emissions.model import Emission, EmissionAggregate, SegmentEmission
+from app.emissions.model import Emission, EmissionAggregate
 from app.emissions.schema import (
     CameraEmissionsResponse,
     EmissionRow,
@@ -154,48 +151,7 @@ async def segment_history(
     if bucket != "hour":
         raise BadRequest("Only bucket=hour is supported in v1.")
     start, end = _parse_bound(from_), _parse_bound(to)
-    rows = await repository.list_segment_history(db, segment_id, start, end)
-    # Rows come ordered by period_end, so each hour is one run.
-    return [
-        _hourly_average(hour, road_segment_id, emissions)
-        for hour, run in groupby(rows, key=lambda row: _hour(row[1]))
-        for road_segment_id, emissions in _by_segment(list(run)).items()
-    ]
-
-
-def _hour(emission: SegmentEmission) -> str:
-    return emission.period_end.replace(minute=0, second=0, microsecond=0).isoformat()
-
-
-def _by_segment(
-    rows: list[tuple[str, SegmentEmission]],
-) -> dict[str, list[SegmentEmission]]:
-    return {
-        segment_id: [emission for owner, emission in rows if owner == segment_id]
-        for segment_id in dict.fromkeys(owner for owner, _ in rows)
-    }
-
-
-def _hourly_average(
-    hour: str, road_segment_id: str, emissions: list[SegmentEmission]
-) -> dict:
-    return {
-        "bucket_start": hour,
-        "segment_id": road_segment_id,
-        "avg_total_emission_g_h": _mean_total(
-            [emission.pollutant_totals_g_h for emission in emissions]
-        ),
-        "avg_volume_per_hour": _mean_total(
-            [emission.volume_per_hour for emission in emissions]
-        ),
-        "sample_count": len(emissions),
-    }
-
-
-def _mean_total(rates: list[dict | None]) -> float:
-    totals = (sum(float(v) for v in (rate or {}).values()) for rate in rates)
-    # Not sum(): it rounds floats differently from adding one sample at a time.
-    return reduce(add, totals, 0.0) / len(rates)
+    return await repository.list_hourly_segment_history(db, segment_id, start, end)
 
 
 async def segment_detail(
@@ -204,10 +160,13 @@ async def segment_detail(
     segment = await segment_repository.get(db, road_segment_id)
     if segment is None:
         raise NotFound(f"Road segment '{road_segment_id}' not found")
-    fact = await display_fact.get(db, road_segment_id)
+    fact = await display_fact.get(db, road_segment_id, known_segment=segment)
     emission = fact.emission if fact else None
     spatial_metadata = segment.spatial_metadata or {}
     population_context = spatial_metadata.get("population_context")
+    population_district = ((population_context or {}).get("primary") or {}).get(
+        "district_name"
+    )
     display = {
         "data_status": fact.data_status if fact else UNAVAILABLE,
         "borrowed_from": fact.borrowed_from if fact else None,
@@ -232,9 +191,7 @@ async def segment_detail(
             vehicle_count_semantics="unknown",
             freshness_status="unknown",
             population=segment.population,
-            population_district=(population_context or {})
-            .get("primary", {})
-            .get("district_name"),
+            population_district=population_district,
             population_context=population_context,
             **display,
         )
@@ -273,11 +230,7 @@ async def segment_detail(
             policy=FreshnessPolicy.from_settings(settings),
         ).status.value,
         population=segment.population,
-        population_district=(population_context or {})
-        .get("primary", {})
-        .get("district_name")
-        if population_context
-        else None,
+        population_district=population_district,
         population_context=population_context,
         **display,
     )
@@ -287,9 +240,12 @@ def _parse_bound(raw: str | None) -> datetime | None:
     if not raw:
         return None
     try:
-        return datetime.fromisoformat(raw)
+        parsed = datetime.fromisoformat(raw)
     except ValueError:
         raise BadRequest(f"Invalid datetime: {raw}")
+    return (
+        parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    )
 
 
 def _history_timestamp(emission: Emission | EmissionAggregate) -> datetime:

@@ -17,6 +17,7 @@ from sqlalchemy import (
     cast,
     delete,
     func,
+    literal,
     select,
     tuple_,
 )
@@ -56,22 +57,71 @@ def source_scope(mode):
     return source_mode_expression() == mode
 
 
+_POSITIVE_SOURCE_MODES = frozenset(
+    {"ACTIVE_LIVE", "CSV_AND_LIVE", "HISTORICAL", "LIVE", "CSV_HISTORY"}
+)
+_FULL_FACT_COLUMNS = (*SegmentEmission.__table__.columns,)
+_HISTORY_CURSOR_COLUMNS = (
+    *(
+        col
+        for col in SegmentEmission.__table__.columns
+        if col.name not in {"raw_counts", "category_pollutant_breakdown_g_h"}
+    ),
+    literal(None).label("raw_counts"),
+    literal(None).label("category_pollutant_breakdown_g_h"),
+)
+_MEANS_COLUMNS = (
+    SegmentEmission.road_segment_id,
+    SegmentEmission.period_start,
+    SegmentEmission.period_end,
+    SegmentEmission.pollutant_totals_g_h,
+    SegmentEmission.vehicle_count_semantics,
+    SegmentEmission.ahp_metadata,
+)
+_VEHICLE_COLUMNS = (
+    SegmentEmission.road_segment_id,
+    SegmentEmission.period_start,
+    SegmentEmission.volume_per_hour,
+    SegmentEmission.vkt_km_h,
+    SegmentEmission.vehicle_count_semantics,
+)
+_ID_COLUMNS = (
+    SegmentEmission.id,
+    SegmentEmission.road_segment_id,
+    SegmentEmission.period_start,
+    SegmentEmission.period_end,
+    SegmentEmission.calculation_version,
+    SegmentEmission.calculated_at,
+)
+
+
 def _fact_base_query(
     *,
     source_mode: str | None,
     quality_status: str | None,
     segment_id: str | None,
+    columns: tuple = _FULL_FACT_COLUMNS,
+    include_metadata_labels: bool = True,
 ):
-    stmt = select(
-        *SegmentEmission.__table__.columns,
-        RoadSegment.road_segment_id.label("segment_id"),
-        RoadSegment.name.label("segment_name"),
-        # The single segment is its own location label; clients still read these keys.
-        RoadSegment.road_segment_id.label("corridor_id"),
-        RoadSegment.name.label("corridor_name"),
-        source_mode_expression().label("source_mode"),
-    ).join(RoadSegment, SegmentEmission.road_segment_id == RoadSegment.id)
-    stmt = stmt.where(source_mode_expression().notin_(["SYNTHETIC"]))
+    extra = (
+        (
+            RoadSegment.road_segment_id.label("segment_id"),
+            RoadSegment.name.label("segment_name"),
+            # The single segment is its own location label; clients still read these keys.
+            RoadSegment.road_segment_id.label("corridor_id"),
+            RoadSegment.name.label("corridor_name"),
+            source_mode_expression().label("source_mode"),
+        )
+        if include_metadata_labels
+        else (RoadSegment.road_segment_id.label("segment_id"),)
+    )
+    stmt = (
+        select(*columns, *extra)
+        .select_from(SegmentEmission)
+        .join(RoadSegment, SegmentEmission.road_segment_id == RoadSegment.id)
+    )
+    if source_mode not in _POSITIVE_SOURCE_MODES:
+        stmt = stmt.where(source_mode_expression().notin_(["SYNTHETIC"]))
     if segment_id:
         stmt = stmt.where(RoadSegment.road_segment_id == segment_id)
     if quality_status in ("observed", "estimated"):
@@ -86,11 +136,19 @@ def _fact_base_query(
     return stmt
 
 
-def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
+def fact_query(
+    filters: AnalyticsFilter,
+    *,
+    latest: bool = False,
+    columns: tuple = _FULL_FACT_COLUMNS,
+    include_metadata_labels: bool = True,
+):
     stmt = _fact_base_query(
         source_mode=filters.source_mode,
         quality_status=filters.quality_status,
         segment_id=filters.segment_id,
+        columns=columns,
+        include_metadata_labels=include_metadata_labels,
     )
     if latest:
         stmt = stmt.where(
@@ -124,7 +182,7 @@ def fact_query(filters: AnalyticsFilter, *, latest: bool = False):
 
 
 def segment_means(filters: AnalyticsFilter, bucket_seconds: int | None = None):
-    facts = fact_query(filters).cte("facts")
+    facts = fact_query(filters, columns=_MEANS_COLUMNS).cte("facts")
     keys = [facts.c.segment_id, facts.c.segment_name]
     if bucket_seconds:
         keys.insert(
@@ -194,7 +252,7 @@ def vehicle_query(filters: AnalyticsFilter, bucket_seconds: int):
 
     Both come from one scan of the facts. The whole-period row has no timestamp.
     """
-    facts = fact_query(filters).cte("facts")
+    facts = fact_query(filters, columns=_VEHICLE_COLUMNS).cte("facts")
     bucket = func.to_timestamp(
         func.floor(func.extract("epoch", facts.c.period_start) / bucket_seconds)
         * bucket_seconds
@@ -265,8 +323,12 @@ def history_query(
 def history_id_query(
     filters: AnalyticsFilter, sort: str = "period_start", order: str = "desc"
 ):
-    """Same ordered, deduped facts as ``history_query`` but ids + segment ids only."""
-    facts = fact_query(filters).cte("facts")
+    """Same ordered, deduped facts as ``history_query`` but ids + sort keys only."""
+    facts = fact_query(
+        filters,
+        columns=_ID_COLUMNS,
+        include_metadata_labels=(sort != "period_start"),
+    ).cte("facts")
     return select(facts.c.id, facts.c.segment_id).order_by(
         *_history_order_by(facts, sort, order)
     )
@@ -322,9 +384,25 @@ async def vehicle_totals_and_series(
 
 
 async def count_history(db: AsyncSession, filters: AnalyticsFilter) -> int:
-    facts = history_id_query(filters).order_by(None).subquery()
-    result = await db.execute(select(func.count()).select_from(facts))
-    return result.scalar_one()
+    stmt = _fact_base_query(
+        source_mode=filters.source_mode,
+        quality_status=filters.quality_status,
+        segment_id=filters.segment_id,
+        columns=(),
+        include_metadata_labels=False,
+    ).where(
+        SegmentEmission.period_start >= filters.start,
+        SegmentEmission.period_start < filters.end,
+    )
+    stmt = stmt.with_only_columns(
+        func.count(
+            func.distinct(
+                tuple_(SegmentEmission.road_segment_id, SegmentEmission.period_start)
+            )
+        )
+    )
+    result = await db.execute(stmt)
+    return int(result.scalar_one())
 
 
 async def history_cursor(
@@ -349,6 +427,7 @@ async def history_cursor(
         source_mode=source_mode,
         quality_status=quality_status,
         segment_id=segment_id,
+        columns=_HISTORY_CURSOR_COLUMNS,
     )
     if start is not None:
         stmt = stmt.where(SegmentEmission.period_start >= start)
