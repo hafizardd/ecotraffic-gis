@@ -40,6 +40,7 @@ class CachedResponse:
     headers: tuple[tuple[bytes, bytes], ...]
     body: bytes
     etag: str
+    stale_version: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +117,9 @@ class ResponseCache:
 
     def seconds_fresh(self, entry: CachedResponse) -> float:
         """How long the entry stays fresh; zero once it is stale."""
+        with self._lock:
+            if entry.stale_version != self._version.marked_stale:
+                return 0.0
         return max(0.0, entry.expires_at - self._clock())
 
     def get(self, key: str) -> CachedResponse | None:
@@ -153,7 +157,13 @@ class ResponseCache:
         with self._lock:
             if version != self._version:
                 # Newer data landed meanwhile, so this may already be out of date.
-                entry = replace(entry, expires_at=now)
+                entry = replace(
+                    entry,
+                    expires_at=now,
+                    stale_version=self._version.marked_stale,
+                )
+            else:
+                entry = replace(entry, stale_version=self._version.marked_stale)
             if version.cleared == self._version.cleared:
                 self._entries[key] = entry
                 self._entries.move_to_end(key)
@@ -163,15 +173,10 @@ class ResponseCache:
 
     def mark_stale(self) -> None:
         """New data exists: keep serving entries, but refresh each on its next use."""
-        now = self._clock()
         with self._lock:
             self._version = replace(
                 self._version, marked_stale=self._version.marked_stale + 1
             )
-            for key, entry in self._entries.items():
-                self._entries[key] = replace(
-                    entry, expires_at=min(entry.expires_at, now)
-                )
 
     def clear(self) -> None:
         """Data was removed: entries must never be served again."""

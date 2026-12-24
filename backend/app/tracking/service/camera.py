@@ -2,6 +2,7 @@ import logging
 import queue
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -49,7 +50,11 @@ _MAX_PENDING_WINDOWS = 10
 
 
 class BackgroundDbWriter:
-    """Single daemon thread draining blocking DB writes off the YOLO inference loop."""
+    """Single daemon thread draining blocking DB writes off the YOLO inference loop.
+
+    Keeps per-writer mapping cache, resolved segment UUIDs, and a bounded retry
+    buffer for failed flow windows so transient Postgres errors replay cleanly.
+    """
 
     def __init__(self, maxsize: int = 64) -> None:
         self._queue: queue.Queue[Callable[[], Any] | None] = queue.Queue(
@@ -57,6 +62,9 @@ class BackgroundDbWriter:
         )
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._mappings: MappingsCache | None = None
+        self._segment_ids: dict[str, uuid.UUID] = {}
+        self._pending_windows: list[CompletedFlow] = []
 
     def start(self) -> None:
         with self._lock:
@@ -67,6 +75,49 @@ class BackgroundDbWriter:
                     daemon=True,
                 )
                 self._thread.start()
+
+    def submit_flow(
+        self,
+        *,
+        open_db: SyncSessions,
+        open_read_db: SyncSessions | None,
+        live: LivePublisher,
+        camera_id: str,
+        camera_db_id: str,
+        completed_flow: CompletedFlow,
+    ) -> None:
+        def _persist() -> None:
+            if len(self._pending_windows) >= _MAX_PENDING_WINDOWS:
+                logger.error(
+                    "tracking_flow_retry_buffer_full", extra={"camera_id": camera_id}
+                )
+            self._pending_windows.append(completed_flow)
+            del self._pending_windows[:-_MAX_PENDING_WINDOWS]
+            stored = False
+            remaining: list[CompletedFlow] = []
+            for index, (counts, duration, observed_at) in enumerate(
+                self._pending_windows
+            ):
+                self._mappings, status = flow.store(
+                    open_db,
+                    self._mappings,
+                    camera_id,
+                    camera_db_id,
+                    counts,
+                    observed_at,
+                    duration,
+                    open_read_db=open_read_db,
+                    segment_ids=self._segment_ids,
+                )
+                if status == "failed":
+                    remaining = self._pending_windows[index:]
+                    break
+                stored = stored or status == "observation_stored"
+            self._pending_windows = remaining
+            if stored:
+                flow.reconcile_in_background(open_db, live, open_read_db=open_read_db)
+
+        self.submit(_persist, camera_id=camera_id)
 
     def submit(self, task: Callable[[], Any], *, camera_id: str) -> None:
         self.start()
@@ -106,6 +157,7 @@ class Tracker:
     detector: Detector
     live: LivePublisher
     open_db: SyncSessions
+    open_read_db: SyncSessions | None = None
     db_writer: BackgroundDbWriter | None = None
 
 
@@ -218,27 +270,14 @@ def _count_flow(
     if completed_flow is None:
         return state, flow_exits
     if tracker.db_writer is not None:
-        counts, duration, observed_at = completed_flow
-        camera_id = tracker.camera.camera_id
-        camera_db_id = str(tracker.camera.id)
-        open_db = tracker.open_db
-        live = tracker.live
-        mappings = state.mappings
-
-        def _persist_flow() -> None:
-            _, status = flow.store(
-                open_db,
-                mappings,
-                camera_id,
-                camera_db_id,
-                counts,
-                observed_at,
-                duration,
-            )
-            if status == "observation_stored":
-                flow.reconcile_in_background(open_db, live)
-
-        tracker.db_writer.submit(_persist_flow, camera_id=camera_id)
+        tracker.db_writer.submit_flow(
+            open_db=tracker.open_db,
+            open_read_db=tracker.open_read_db,
+            live=tracker.live,
+            camera_id=tracker.camera.camera_id,
+            camera_db_id=str(tracker.camera.id),
+            completed_flow=completed_flow,
+        )
         return state, flow_exits
     if len(state.pending_windows) >= _MAX_PENDING_WINDOWS:
         logger.error(

@@ -1,6 +1,7 @@
 import logging
 import threading
 import time
+import uuid
 from datetime import datetime
 
 from app.core.cache import dashboard_cache
@@ -35,14 +36,18 @@ def store(
     counts: dict,
     captured_at: datetime,
     duration: float,
+    *,
+    open_read_db: SyncSessions | None = None,
+    segment_ids: dict[str, uuid.UUID] | None = None,
 ) -> tuple[MappingsCache | None, str]:
     """Persist a completed interval of unique track exits with measured duration.
 
     Returns the mappings to reuse and a segment_pipeline_status string; never raises
     (loop must survive).
     """
+    read_db = open_read_db or open_db
     try:
-        cache = _refresh_mappings(open_db, cache)
+        cache = _refresh_mappings(read_db, cache)
         mapping = resolve_camera_mapping(
             cache[1],
             camera_id=camera_id,
@@ -65,8 +70,18 @@ def store(
         raw_detected_count=dict(counts),
         vehicle_count_semantics=VehicleCountSemantics.INTERVAL_COUNT,
     )
+    known_segment_id = (
+        segment_ids.get(mapping.road_segment_id) if segment_ids is not None else None
+    )
     try:
-        emission_repository.save_observation(open_db, observation, camera_database_id)
+        resolved_id = emission_repository.save_observation(
+            open_db,
+            observation,
+            camera_database_id,
+            road_segment_database_id=known_segment_id,
+        )
+        if segment_ids is not None and known_segment_id is None:
+            segment_ids[mapping.road_segment_id] = resolved_id
     except Exception:
         logger.exception(
             "tracking_segment_observation_persistence_failed",
@@ -88,7 +103,7 @@ def store(
 
 _reconcile_lock = threading.Lock()
 _reconcile_event = threading.Event()
-_reconcile_target: tuple[SyncSessions, LivePublisher] | None = None
+_reconcile_target: tuple[SyncSessions, SyncSessions, LivePublisher] | None = None
 _reconcile_thread: threading.Thread | None = None
 
 
@@ -100,9 +115,9 @@ def _reconcile_worker() -> None:
             target = _reconcile_target
         if target is None:
             continue
-        open_db, live = target
+        open_db, open_read_db, live = target
         try:
-            result = reconcile(open_db, live)
+            result = reconcile(open_db, live, open_read_db=open_read_db)
             if result.get("calculated"):
                 dashboard_cache.mark_stale()
                 logger.info("tracking_inline_reconcile", extra=result)
@@ -110,13 +125,18 @@ def _reconcile_worker() -> None:
             logger.exception("tracking_inline_reconcile_failed")
 
 
-def reconcile_in_background(open_db: SyncSessions, live: LivePublisher) -> None:
+def reconcile_in_background(
+    open_db: SyncSessions,
+    live: LivePublisher,
+    *,
+    open_read_db: SyncSessions | None = None,
+) -> None:
     """Fill the analytics ledger from stored observations without blocking inference."""
     if not settings.SEGMENT_INLINE_RECONCILE:
         return
     global _reconcile_target, _reconcile_thread
     with _reconcile_lock:
-        _reconcile_target = (open_db, live)
+        _reconcile_target = (open_db, open_read_db or open_db, live)
         if _reconcile_thread is None or not _reconcile_thread.is_alive():
             _reconcile_thread = threading.Thread(
                 target=_reconcile_worker,
