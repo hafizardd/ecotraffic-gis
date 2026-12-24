@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
 import ReconnectingWebSocket from "partysocket/ws";
 import {
   fetchCameraEmissions,
@@ -7,22 +7,22 @@ import {
   getApiBase,
   getWsUrl,
 } from "@/services/api";
-import {
-  type EmissionUpdate,
-  type RealtimeSegmentEmission,
-  type SegmentUpdateData,
-} from "@/types";
+import type { EmissionUpdate } from "@/types";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
 import {
   isValidRealtimeSegment,
   parseCameraEmissionMessage,
   parseSegmentUpdateMessage,
 } from "@/utils/schemas";
+import {
+  CAMERA_EMISSIONS_KEY,
+  SEGMENT_EMISSIONS_KEY,
+  type CameraEmissions,
+  type SegmentEmissions,
+} from "./useLiveEmissions";
 
 const MAX_BACKOFF = 30000;
 const INITIAL_BACKOFF = 1000;
-const EMPTY_EMISSIONS = new Map<string, EmissionUpdate>();
-const EMPTY_SEGMENT_EMISSIONS = new Map<string, RealtimeSegmentEmission>();
 
 function timestampOf(value: Partial<EmissionUpdate>): number {
   const timestamp =
@@ -34,30 +34,36 @@ function timestampOf(value: Partial<EmissionUpdate>): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function segmentTimestampOf(value: SegmentUpdateData): number {
-  const timestamp = value.observed_at ?? value.calculated_at;
-  const parsed = timestamp ? Date.parse(timestamp) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : 0;
+/** Adds the readings that are at least as new as the ones already shown. */
+function mergeCameraEmissions(
+  previous: CameraEmissions,
+  incoming: EmissionUpdate[],
+): CameraEmissions {
+  const next = { ...previous };
+  for (const reading of incoming) {
+    const time = timestampOf(reading);
+    if (time > 0 && time >= timestampOf(next[reading.camera_id] ?? {})) {
+      next[reading.camera_id] = reading;
+    }
+  }
+  return next;
 }
 
 export default function useEmissions() {
   const queryClient = useQueryClient();
-  const [emissionMap, setEmissionMap] =
-    useState<Map<string, EmissionUpdate>>(EMPTY_EMISSIONS);
-  const [segmentEmissionMap, setSegmentEmissionMap] = useState<
-    Map<string, RealtimeSegmentEmission>
-  >(EMPTY_SEGMENT_EMISSIONS);
-
+  const isRestoring = useIsRestoring();
   const [connectionStatus, setConnectionStatus] = useState<
     "connecting" | "connected" | "disconnected"
   >(() => (getWsUrl() ? "connecting" : "disconnected"));
   const [lastMessageAt, setLastMessageAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const latestRef = useRef(new Map<string, number>());
-  const segmentLatestRef = useRef(new Map<string, number>());
   const lastStampRef = useRef(0);
 
   useEffect(() => {
+    // The saved camera list saves a round trip, so wait for it.
+    if (isRestoring) {
+      return;
+    }
     let cancelled = false;
     const controller = new AbortController();
 
@@ -84,7 +90,7 @@ export default function useEmissions() {
         if (cancelled) {
           return;
         }
-        const updates: [string, EmissionUpdate][] = [];
+        const updates: EmissionUpdate[] = [];
         for (const result of results) {
           if (result.status !== "fulfilled") {
             continue;
@@ -93,29 +99,16 @@ export default function useEmissions() {
           if (!latest) {
             continue;
           }
-          const hydrated = {
+          updates.push({
             ...latest,
             camera_id: result.value.id,
             timestamp: latest.timestamp,
-          } as EmissionUpdate;
-          const time = timestampOf(hydrated);
-          if (
-            time > 0 &&
-            time >= (latestRef.current.get(result.value.id) ?? 0)
-          ) {
-            latestRef.current.set(result.value.id, time);
-            updates.push([result.value.id, hydrated]);
-          }
-        }
-        if (updates.length > 0) {
-          setEmissionMap((prev) => {
-            const next = new Map(prev);
-            for (const [id, item] of updates) {
-              next.set(id, item);
-            }
-            return next;
           });
         }
+        queryClient.setQueryData<CameraEmissions>(
+          CAMERA_EMISSIONS_KEY,
+          (previous = {}) => mergeCameraEmissions(previous, updates),
+        );
       } catch {
         if (cancelled) {
           return;
@@ -124,15 +117,18 @@ export default function useEmissions() {
       }
     };
     void hydrate();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [queryClient, isRestoring]);
 
+  useEffect(() => {
     const wsUrl = getWsUrl();
     if (!wsUrl) {
-      return () => {
-        cancelled = true;
-        controller.abort();
-      };
+      return;
     }
-
+    let cancelled = false;
     const socket = new ReconnectingWebSocket(`${wsUrl}/ws/emissions`, [], {
       minReconnectionDelay: INITIAL_BACKOFF,
       maxReconnectionDelay: MAX_BACKOFF,
@@ -162,26 +158,19 @@ export default function useEmissions() {
         };
         const segment = parseSegmentUpdateMessage(data);
         if (segment) {
-          const time = segmentTimestampOf(segment.data);
-          if (
-            time <= 0 ||
-            time < (segmentLatestRef.current.get(segment.segment_id) ?? 0)
-          ) {
-            stamp(messageTime);
-            return;
-          }
           const analytical = {
             ...segment.data,
             segment_id: segment.segment_id,
           };
           if (isValidRealtimeSegment(analytical)) {
-            setSegmentEmissionMap((previous) =>
-              isNewerSegment(analytical, previous.get(segment.segment_id))
-                ? new Map(previous).set(segment.segment_id, analytical)
-                : previous,
+            queryClient.setQueryData<SegmentEmissions>(
+              SEGMENT_EMISSIONS_KEY,
+              (previous = {}) =>
+                isNewerSegment(analytical, previous[segment.segment_id])
+                  ? { ...previous, [segment.segment_id]: analytical }
+                  : previous,
             );
           }
-          segmentLatestRef.current.set(segment.segment_id, time);
           stamp(messageTime);
           return;
         }
@@ -195,16 +184,10 @@ export default function useEmissions() {
         }
         const camera = parseCameraEmissionMessage(data);
         if (camera) {
-          const time = timestampOf(camera);
-          if (
-            time <= 0 ||
-            time < (latestRef.current.get(camera.camera_id) ?? 0)
-          ) {
-            stamp(messageTime);
-            return;
-          }
-          latestRef.current.set(camera.camera_id, time);
-          setEmissionMap((prev) => new Map(prev).set(camera.camera_id, camera));
+          queryClient.setQueryData<CameraEmissions>(
+            CAMERA_EMISSIONS_KEY,
+            (previous = {}) => mergeCameraEmissions(previous, [camera]),
+          );
           stamp(messageTime);
           return;
         }
@@ -226,16 +209,9 @@ export default function useEmissions() {
     });
     return () => {
       cancelled = true;
-      controller.abort();
       socket.close();
     };
   }, [queryClient]);
 
-  return {
-    emissionMap,
-    segmentEmissionMap,
-    connectionStatus,
-    lastMessageAt,
-    error,
-  };
+  return { connectionStatus, lastMessageAt, error };
 }

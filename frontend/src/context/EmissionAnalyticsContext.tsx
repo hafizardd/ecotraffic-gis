@@ -8,23 +8,33 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 import type { AnalyticsQuery, EmissionAnalyticsFilter } from "@/types";
 import { expireAnalyticsHttpCache } from "@/services/api";
-import { analyticsAnchor, analyticsQuery } from "@/utils/emissionAnalytics";
+import { useSegmentEmissions } from "@/hooks/useLiveEmissions";
 import {
-  useEmissionsConnection,
-  useSegmentEmissionMap,
-} from "./EmissionsContext";
+  analyticsAnchor,
+  analyticsQuery,
+  filterFromSearch,
+  searchWithFilter,
+} from "@/utils/emissionAnalytics";
+import { useEmissionsConnection } from "./EmissionsContext";
 
 interface AnalyticsContextValue {
   filter: EmissionAnalyticsFilter;
-  query: AnalyticsQuery;
+  /** Call when fetching, so a rolling range ends at the current minute. */
+  resolveQuery: () => AnalyticsQuery;
   setFilter: (patch: Partial<EmissionAnalyticsFilter>) => void;
   refresh: () => void;
 }
+
+const DEFAULT_FILTER = filterFromSearch("");
+const noSubscription = () => () => {};
+
 const AnalyticsContext = createContext<AnalyticsContextValue | null>(null);
 
 export function EmissionAnalyticsProvider({
@@ -33,15 +43,34 @@ export function EmissionAnalyticsProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const segmentEmissionMap = useSegmentEmissionMap();
+  const pathname = usePathname();
+  const segmentEmissions = useSegmentEmissions();
   const { connectionStatus } = useEmissionsConnection();
-  const [filter, setFilter] = useState<EmissionAnalyticsFilter>({
-    timeRange: "newest",
-    from: null,
-    to: null,
-  });
-  const [anchor, setAnchor] = useState(() => analyticsAnchor(Date.now()));
-  const lastFactRef = useRef("");
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+  // The URL is only readable after hydration, so null means "not read yet".
+  const [urlFilter, setUrlFilter] = useState<EmissionAnalyticsFilter | null>(
+    null,
+  );
+  if (hydrated && urlFilter === null) {
+    setUrlFilter(filterFromSearch(window.location.search));
+  }
+  const filter = urlFilter ?? DEFAULT_FILTER;
+
+  // Runs on navigation too: links between analytics pages carry no filter.
+  useEffect(() => {
+    if (!urlFilter) {
+      return;
+    }
+    const { search, hash } = window.location;
+    const next = searchWithFilter(search, urlFilter);
+    if (next !== search) {
+      window.history.replaceState(null, "", `${pathname}${next}${hash}`);
+    }
+  }, [urlFilter, pathname]);
 
   const invalidateAnalytics = useCallback(() => {
     void queryClient.invalidateQueries({
@@ -52,56 +81,39 @@ export function EmissionAnalyticsProvider({
 
   const refresh = useCallback(() => {
     expireAnalyticsHttpCache();
-    setAnchor(analyticsAnchor(Date.now()));
     invalidateAnalytics();
   }, [invalidateAnalytics]);
 
-  const updateFilter = useCallback(
-    (patch: Partial<EmissionAnalyticsFilter>) => {
-      setFilter((previous) => ({ ...previous, ...patch }));
-      setAnchor(analyticsAnchor(Date.now()));
-    },
-    [],
-  );
+  const setFilter = useCallback((patch: Partial<EmissionAnalyticsFilter>) => {
+    setUrlFilter((previous) => ({ ...(previous ?? DEFAULT_FILTER), ...patch }));
+  }, []);
 
   const following = !filter.from && !filter.to;
 
-  // Safely derive the latest valid processed_at timestamp across live segments.
-  const latestFact = useMemo(() => {
-    let latestMs = 0;
-    for (const segment of segmentEmissionMap.values()) {
-      const parsed = Date.parse(segment.processed_at);
-      if (Number.isFinite(parsed) && parsed > latestMs) {
-        latestMs = parsed;
-      }
-    }
-    return latestMs > 0 ? new Date(latestMs).toISOString() : "";
-  }, [segmentEmissionMap]);
+  // Latest valid processed_at across live segments, 0 when there is none.
+  const latestFactMs = useMemo(
+    () =>
+      Math.max(
+        0,
+        ...Object.values(segmentEmissions)
+          .map((segment) => Date.parse(segment.processed_at))
+          .filter(Number.isFinite),
+      ),
+    [segmentEmissions],
+  );
+  const lastFactRef = useRef(latestFactMs);
 
-  const latestMinute = useMemo(() => {
-    if (!latestFact) {
-      return "";
-    }
-    const parsed = Date.parse(latestFact);
-    return Number.isFinite(parsed) ? analyticsAnchor(parsed) : "";
-  }, [latestFact]);
-
-  // When a new minute arrives, the queryKey updates automatically below.
-  // Only invalidate explicitly when a new fact arrives inside the same minute.
+  // The query keys hold the selected range, not its times, so a new fact has to
+  // ask for the refetch.
   useEffect(() => {
-    if (!following || !latestFact || latestFact === lastFactRef.current) {
+    if (latestFactMs === lastFactRef.current) {
       return;
     }
-    const previousFact = lastFactRef.current;
-    lastFactRef.current = latestFact;
-    if (!previousFact) {
-      return;
-    }
-    const prevMinute = analyticsAnchor(Date.parse(previousFact));
-    if (latestMinute === prevMinute) {
+    lastFactRef.current = latestFactMs;
+    if (following) {
       invalidateAnalytics();
     }
-  }, [following, latestFact, latestMinute, invalidateAnalytics]);
+  }, [following, latestFactMs, invalidateAnalytics]);
 
   // Without the socket nothing announces new facts, so poll until it is back.
   const polling = following && connectionStatus !== "connected";
@@ -113,11 +125,18 @@ export function EmissionAnalyticsProvider({
     return () => clearInterval(timer);
   }, [polling, refresh]);
 
-  const now = latestMinute && latestMinute > anchor ? latestMinute : anchor;
-  const query = useMemo(() => analyticsQuery(filter, now), [filter, now]);
+  // A fact newer than this device's clock still belongs in the range.
+  const resolveQuery = useCallback(
+    () =>
+      analyticsQuery(
+        filter,
+        analyticsAnchor(Math.max(Date.now(), latestFactMs)),
+      ),
+    [filter, latestFactMs],
+  );
   const value = useMemo(
-    () => ({ filter, query, setFilter: updateFilter, refresh }),
-    [filter, query, updateFilter, refresh],
+    () => ({ filter, resolveQuery, setFilter, refresh }),
+    [filter, resolveQuery, setFilter, refresh],
   );
   return (
     <AnalyticsContext.Provider value={value}>

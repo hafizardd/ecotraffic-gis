@@ -12,17 +12,15 @@ import {
   EMISSION_DEFINITIONS,
   ORDERED_POLLUTANTS,
 } from "@/constants/emissions";
-import {
-  useEmissionsConnection,
-  useSegmentEmissionMap,
-} from "@/context/EmissionsContext";
+import { useEmissionsConnection } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useSegmentEmissions } from "@/hooks/useLiveEmissions";
 import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
 import { fetchLatestSegmentEmissions } from "@/services/api";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
 
 export default function RealtimePollutants() {
-  const segmentEmissionMap = useSegmentEmissionMap();
+  const segmentEmissions = useSegmentEmissions();
   const { connectionStatus } = useEmissionsConnection();
   const { t, lang } = useLanguage();
   const { data, isPending, isError, refetch } = useQuery({
@@ -36,7 +34,7 @@ export default function RealtimePollutants() {
   const loadedSummary = data?.summary;
   // One segment is mapped to the live camera; its WebSocket payload is fresher
   // than the polled summary, so prefer it when newer.
-  const liveSegment = segmentEmissionMap.values().next().value;
+  const liveSegment = Object.values(segmentEmissions).at(0);
   const matches =
     liveSegment &&
     (!loadedSummary?.observed_at ||
