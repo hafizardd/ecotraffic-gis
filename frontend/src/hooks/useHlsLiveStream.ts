@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type HlsType from "hls.js";
 import {
   fetchLiveHlsBoxes,
@@ -26,10 +32,6 @@ interface ActiveFragment {
   fragStart: number;
   fragDuration: number;
   pdtMs: number | null;
-}
-
-interface SafariVideoElement extends HTMLVideoElement {
-  getStartDate?: () => Date;
 }
 
 const MAX_CACHED_PARTS = 40;
@@ -71,19 +73,23 @@ export function useHlsLiveStream({
   const [frameAt, setFrameAt] = useState<number | null>(null);
 
   const renderPrefsRef = useRef({ showBoxes, showRoi, labels });
-  const callbacksRef = useRef({ onFrameReading, onFallbackToMjpeg });
   const pausedRef = useRef(paused);
   const redrawRef = useRef<(() => void) | null>(null);
   const hlsRef = useRef<HlsType | null>(null);
+
+  const emitFrameReading = useEffectEvent(
+    (reading: LiveFrameReading | null) => {
+      onFrameReading?.(reading);
+    },
+  );
+  const emitFallbackToMjpeg = useEffectEvent(() => {
+    onFallbackToMjpeg?.();
+  });
 
   useEffect(() => {
     renderPrefsRef.current = { showBoxes, showRoi, labels };
     redrawRef.current?.();
   }, [showBoxes, showRoi, labels]);
-
-  useEffect(() => {
-    callbacksRef.current = { onFrameReading, onFallbackToMjpeg };
-  }, [onFrameReading, onFallbackToMjpeg]);
 
   // Handle pause / resume without tearing down the HLS session or decoder.
   useEffect(() => {
@@ -119,7 +125,7 @@ export function useHlsLiveStream({
       setGap(0);
       setDelaySeconds(0);
       setStatus("loading");
-      callbacksRef.current.onFrameReading?.(null);
+      emitFrameReading(null);
     });
     const canvas = overlayCanvasRef.current;
     canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
@@ -132,7 +138,7 @@ export function useHlsLiveStream({
     if (!enabled || !cameraId || unavailable) {
       return;
     }
-    const video = videoRef.current as SafariVideoElement | null;
+    const video = videoRef.current;
     const canvas = overlayCanvasRef.current;
     if (!video || !canvas) {
       return;
@@ -144,13 +150,13 @@ export function useHlsLiveStream({
     const partOrder: string[] = [];
     const inflightParts = new Set<string>();
     const stallTimestamps: number[] = [];
+    const loadedFrags = new Map<string, ActiveFragment>();
 
     let hls: HlsType | null = null;
     let origin = "";
     let playlistUrl = "";
     let nativeMode = false;
     let activeFrag: ActiveFragment | null = null;
-    const loadedFrags = new Map<string, ActiveFragment>();
     let lastKnownRoi: [number, number][] | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let nativePollTimer: ReturnType<typeof setInterval> | undefined;
@@ -169,28 +175,6 @@ export function useHlsLiveStream({
     let backoff = 1500;
     let receivedFirstFrame = false;
     let timeoutReported = false;
-    let lastStatus: StreamStatus = "loading";
-    let lastGap = 0;
-    let lastDelay = 0;
-
-    const pushStatus = (next: StreamStatus) => {
-      if (next !== lastStatus) {
-        lastStatus = next;
-        setStatus(next);
-      }
-    };
-    const pushGap = (next: number) => {
-      if (next !== lastGap) {
-        lastGap = next;
-        setGap(next);
-      }
-    };
-    const pushDelay = (next: number) => {
-      if (next !== lastDelay) {
-        lastDelay = next;
-        setDelaySeconds(next);
-      }
-    };
 
     const syncCanvasSize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -235,11 +219,7 @@ export function useHlsLiveStream({
     };
 
     const prefetchBoxes = (partId: string) => {
-      if (
-        disposed ||
-        partsById.has(partId) ||
-        inflightParts.has(partId)
-      ) {
+      if (disposed || partsById.has(partId) || inflightParts.has(partId)) {
         return;
       }
       inflightParts.add(partId);
@@ -265,7 +245,10 @@ export function useHlsLiveStream({
       for (const candidate of partsById.values()) {
         if (candidate.seq === current.seq - 1 && !current.discontinuity) {
           prev = candidate;
-        } else if (candidate.seq === current.seq + 1 && !candidate.discontinuity) {
+        } else if (
+          candidate.seq === current.seq + 1 &&
+          !candidate.discontinuity
+        ) {
           next = candidate;
         }
       }
@@ -308,8 +291,8 @@ export function useHlsLiveStream({
         };
       }
 
-      if (nativeMode && typeof video.getStartDate === "function") {
-        const startDate = video.getStartDate();
+      if (nativeMode) {
+        const startDate = readSafariStartDate(video);
         const startMs = startDate?.getTime();
         if (typeof startMs === "number" && Number.isFinite(startMs)) {
           const epochMs = startMs + currentTime * 1000;
@@ -326,7 +309,9 @@ export function useHlsLiveStream({
       }
 
       const fallbackId = partOrder.at(-1);
-      const fallbackPart = fallbackId ? (partsById.get(fallbackId) ?? null) : null;
+      const fallbackPart = fallbackId
+        ? (partsById.get(fallbackId) ?? null)
+        : null;
       if (!fallbackPart) {
         return { part: null, localTime: 0, filmedAtMs: null };
       }
@@ -386,11 +371,18 @@ export function useHlsLiveStream({
         if (!receivedFirstFrame && video.readyState >= 2) {
           receivedFirstFrame = true;
           setHasFrame(true);
-          reportTelemetry("video_load_event", "video", "ok", nowPerf - startedAt);
+          reportTelemetry(
+            "video_load_event",
+            "video",
+            "ok",
+            nowPerf - startedAt,
+          );
         }
         if (nowPerf - lastUiUpdate >= 1000 || lastUiUpdate === 0) {
           lastUiUpdate = nowPerf;
-          pushDelay(Math.max(0, Math.round((Date.now() - filmedAtMs) / 1000)));
+          setDelaySeconds(
+            Math.max(0, Math.round((Date.now() - filmedAtMs) / 1000)),
+          );
           setFrameAt(filmedAtMs);
         }
       }
@@ -403,7 +395,7 @@ export function useHlsLiveStream({
       ) {
         lastOccupancy = occupancy;
         lastReadingPush = nowPerf;
-        callbacksRef.current.onFrameReading?.({
+        emitFrameReading({
           occupancy,
           filmedAtMs,
           hasDetections: boxes.some((item) => item.inside_roi),
@@ -432,27 +424,6 @@ export function useHlsLiveStream({
       });
     };
 
-    const triggerFallback = () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      cleanupPlayer();
-      callbacksRef.current.onFrameReading?.(null);
-      callbacksRef.current.onFallbackToMjpeg?.();
-    };
-
-    const recordStall = () => {
-      const now = performance.now();
-      stallTimestamps.push(now);
-      while (stallTimestamps.length > 0 && now - stallTimestamps[0] > STALL_WINDOW_MS) {
-        stallTimestamps.shift();
-      }
-      if (stallTimestamps.length >= STALL_FALLBACK_COUNT) {
-        triggerFallback();
-      }
-    };
-
     const cleanupPlayer = () => {
       clearTimeout(retryTimer);
       clearInterval(nativePollTimer);
@@ -466,12 +437,39 @@ export function useHlsLiveStream({
       video.load();
     };
 
+    const triggerFallback = () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      cleanupPlayer();
+      emitFrameReading(null);
+      emitFallbackToMjpeg();
+    };
+
+    const recordStall = () => {
+      const now = performance.now();
+      stallTimestamps.push(now);
+      while (
+        stallTimestamps.length > 0 &&
+        now - stallTimestamps[0] > STALL_WINDOW_MS
+      ) {
+        stallTimestamps.shift();
+      }
+      if (stallTimestamps.length >= STALL_FALLBACK_COUNT) {
+        triggerFallback();
+      }
+    };
+
     const syncNativePlaylist = async () => {
       if (disposed || pausedRef.current || document.hidden || !playlistUrl) {
         return;
       }
       try {
-        const text = await fetchLiveHlsPlaylist(playlistUrl, abortController.signal);
+        const text = await fetchLiveHlsPlaylist(
+          playlistUrl,
+          abortController.signal,
+        );
         for (const entry of parseHlsPlaylistParts(text).slice(-6)) {
           prefetchBoxes(entry.partId);
         }
@@ -480,13 +478,18 @@ export function useHlsLiveStream({
       }
     };
 
+    const scheduleRetry = (fn: () => void, delayMs: number) => {
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(fn, delayMs);
+    };
+
     const startPlayback = async () => {
       if (disposed || document.hidden) {
         return;
       }
       startedAt = performance.now();
       lastProgressAt = startedAt;
-      pushStatus(receivedFirstFrame ? "delayed" : "loading");
+      setStatus(receivedFirstFrame ? "delayed" : "loading");
 
       let probe;
       try {
@@ -500,8 +503,8 @@ export function useHlsLiveStream({
           triggerFallback();
           return;
         }
-        pushStatus("error");
-        retryTimer = setTimeout(() => void startPlayback(), backoff);
+        setStatus("error");
+        scheduleRetry(() => void startPlayback(), backoff);
         backoff = Math.min(backoff * 2, 15_000);
         return;
       }
@@ -515,8 +518,8 @@ export function useHlsLiveStream({
           return;
         }
         probe503Count += 1;
-        pushStatus("loading");
-        retryTimer = setTimeout(() => void startPlayback(), 2500);
+        setStatus("loading");
+        scheduleRetry(() => void startPlayback(), 2500);
         return;
       }
 
@@ -524,7 +527,9 @@ export function useHlsLiveStream({
       playlistUrl = probe.playlistUrl;
       probe503Count = 0;
       if (probe.playlistText) {
-        for (const entry of parseHlsPlaylistParts(probe.playlistText).slice(-5)) {
+        for (const entry of parseHlsPlaylistParts(probe.playlistText).slice(
+          -5,
+        )) {
           prefetchBoxes(entry.partId);
         }
       }
@@ -580,7 +585,9 @@ export function useHlsLiveStream({
         };
 
         instance.on(Hls.Events.FRAG_LOADING, (_event, data) => {
-          const partId = extractPartIdFromUrl(data.frag.relurl || data.frag.url);
+          const partId = extractPartIdFromUrl(
+            data.frag.relurl || data.frag.url,
+          );
           if (partId) {
             prefetchBoxes(partId);
           }
@@ -617,7 +624,12 @@ export function useHlsLiveStream({
           if (!data.fatal) {
             return;
           }
-          reportTelemetry("video_error", "video", "error", performance.now() - startedAt);
+          reportTelemetry(
+            "video_error",
+            "video",
+            "error",
+            performance.now() - startedAt,
+          );
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             instance.recoverMediaError();
             return;
@@ -627,9 +639,9 @@ export function useHlsLiveStream({
             triggerFallback();
             return;
           }
-          pushStatus("delayed");
+          setStatus("delayed");
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            retryTimer = setTimeout(() => {
+            scheduleRetry(() => {
               if (!disposed && !document.hidden) {
                 instance.startLoad();
               }
@@ -677,8 +689,8 @@ export function useHlsLiveStream({
           lastProgressAt - startedAt,
         );
       }
-      pushGap(0);
-      pushStatus("streaming");
+      setGap(0);
+      setStatus("streaming");
     };
 
     const onWaiting = () => {
@@ -696,8 +708,8 @@ export function useHlsLiveStream({
         triggerFallback();
         return;
       }
-      pushStatus("error");
-      retryTimer = setTimeout(() => {
+      setStatus("error");
+      scheduleRetry(() => {
         if (!disposed && !document.hidden) {
           video.src = playlistUrl;
           if (!pausedRef.current) {
@@ -721,10 +733,12 @@ export function useHlsLiveStream({
           receivedFirstFrame = true;
           setHasFrame(true);
         }
-        pushGap(0);
-        pushStatus("streaming");
+        setGap(0);
+        setStatus("streaming");
         if (lastFilmedAtMs != null) {
-          pushDelay(Math.max(0, Math.round((Date.now() - lastFilmedAtMs) / 1000)));
+          setDelaySeconds(
+            Math.max(0, Math.round((Date.now() - lastFilmedAtMs) / 1000)),
+          );
           setFrameAt(lastFilmedAtMs);
         }
         // Catch up if the browser drifted far behind the live edge.
@@ -739,8 +753,8 @@ export function useHlsLiveStream({
 
       const elapsed = now - lastProgressAt;
       if (elapsed >= 3000) {
-        pushGap(Math.floor(elapsed / 1000));
-        pushStatus("delayed");
+        setGap(Math.floor(elapsed / 1000));
+        setStatus("delayed");
       }
       if (!timeoutReported && elapsed >= 15_000) {
         reportTelemetry("video_loading_timeout", "video", "timeout", elapsed);
@@ -783,9 +797,14 @@ export function useHlsLiveStream({
       disposed = true;
       redrawRef.current = null;
       abortController.abort();
+      clearTimeout(retryTimer);
+      clearInterval(nativePollTimer);
       clearInterval(healthTimer);
       resizeObserver?.disconnect();
-      if (vfcHandle !== null && typeof video.cancelVideoFrameCallback === "function") {
+      if (
+        vfcHandle !== null &&
+        typeof video.cancelVideoFrameCallback === "function"
+      ) {
         video.cancelVideoFrameCallback(vfcHandle);
       }
       if (rafHandle !== null) {
@@ -806,6 +825,14 @@ export function useHlsLiveStream({
     hasFrame,
     frameAt,
   };
+}
+
+function readSafariStartDate(video: HTMLVideoElement): Date | null {
+  if ("getStartDate" in video && typeof video.getStartDate === "function") {
+    const value: unknown = video.getStartDate();
+    return value instanceof Date ? value : null;
+  }
+  return null;
 }
 
 function seekToLiveEdge(video: HTMLVideoElement, hls: HlsType | null): void {

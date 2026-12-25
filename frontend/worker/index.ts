@@ -275,15 +275,24 @@ async function serveLiveHls(
     const upstream = await fetch(new URL(url.pathname, env.API_ORIGIN), {
       headers: { accept: spec.accept },
     });
-    // Buffer the entire payload before storing so truncated transfers are never cached.
-    const body = await upstream.arrayBuffer();
     const contentType = upstream.headers.get("content-type") ?? "";
-    const upstreamCc = upstream.headers.get("cache-control") ?? "";
     const headers = new Headers();
     if (contentType) {
       headers.set("content-type", contentType);
     }
+    headers.set("x-edge-cache", revalidate ? "REVALIDATED" : "MISS");
 
+    if (!upstream.ok) {
+      headers.set("cache-control", "no-store");
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers,
+      });
+    }
+
+    // Buffer the entire payload before storing so truncated transfers are never cached.
+    const body = await upstream.arrayBuffer();
+    const upstreamCc = upstream.headers.get("cache-control") ?? "";
     const maxAge = Math.min(spec.maxTtlSeconds, seconds(upstreamCc, "max-age"));
     const isValidType = contentType.toLowerCase().startsWith(spec.expectedType);
     const cacheable =
@@ -306,7 +315,10 @@ async function serveLiveHls(
         caches
           .open(HLS_CACHE_NAME)
           .then((cache) =>
-            cache.put(key, new Response(body, { status: 200, headers: stored })),
+            cache.put(
+              key,
+              new Response(body, { status: 200, headers: stored }),
+            ),
           )
           .catch((error) => console.warn("edge_hls_cache_put_failed", error)),
       );
@@ -314,7 +326,6 @@ async function serveLiveHls(
       headers.set("cache-control", "no-store");
     }
 
-    headers.set("x-edge-cache", revalidate ? "REVALIDATED" : "MISS");
     return new Response(body, { status: upstream.status, headers });
   } catch (error) {
     console.warn("edge_hls_origin_failed", error);

@@ -19,7 +19,7 @@ function liveHlsBoxesPath(cameraId: string, partId: string): string {
   return `/api/cameras/${encodeURIComponent(cameraId)}/hls/parts/${encodeURIComponent(partId)}.json`;
 }
 
-function useEdgeForLiveVideo(): boolean {
+function shouldUseEdgeForLiveVideo(): boolean {
   return (
     process.env.NEXT_PUBLIC_EDGE_CACHE === "true" &&
     process.env.NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE !== "false"
@@ -36,7 +36,7 @@ export async function probeLiveHlsOrigin(
   signal?: AbortSignal,
 ): Promise<HlsProbeResult> {
   const path = liveHlsPlaylistPath(cameraId);
-  if (useEdgeForLiveVideo()) {
+  if (shouldUseEdgeForLiveVideo()) {
     try {
       const edgeResponse = await observedFetch(path, {
         signal,

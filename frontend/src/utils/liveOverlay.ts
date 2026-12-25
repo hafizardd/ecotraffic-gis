@@ -67,8 +67,10 @@ export interface OverlayRenderState {
   labels: Record<VehicleKey, string>;
 }
 
-const PART_ID_URL_RE = /\/parts\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.ts(?:[?#]|$)/;
-const RELATIVE_PART_RE = /^parts\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.ts(?:[?#]|$)/;
+const PART_ID_URL_RE =
+  /\/parts\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.ts(?:[?#]|$)/;
+const RELATIVE_PART_RE =
+  /^parts\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.ts(?:[?#]|$)/;
 // Beyond this gap between detections, avoid warping boxes across missing data.
 const MAX_INTERP_GAP_SECONDS = 0.45;
 // Hold single-sided entering/exiting boxes briefly so they do not flicker.
@@ -118,7 +120,9 @@ export function parseHlsPlaylistParts(text: string): PlaylistPartEntry[] {
       continue;
     }
     if (line.startsWith("#EXTINF:")) {
-      const dur = Number.parseFloat(line.slice("#EXTINF:".length).split(",")[0]);
+      const dur = Number.parseFloat(
+        line.slice("#EXTINF:".length).split(",")[0],
+      );
       pendingDuration = Number.isFinite(dur) && dur > 0 ? dur : 2.0;
       continue;
     }
@@ -168,7 +172,11 @@ function buildTimeline(
   options: InterpolateOptions,
 ): LiveBoxFrame[] {
   const timeline: LiveBoxFrame[] = [];
-  if (options.prevLastFrame && options.prevPartDuration && options.prevPartDuration > 0) {
+  if (
+    options.prevLastFrame &&
+    options.prevPartDuration &&
+    options.prevPartDuration > 0
+  ) {
     timeline.push({
       ...options.prevLastFrame,
       t: options.prevLastFrame.t - options.prevPartDuration,
@@ -177,7 +185,11 @@ function buildTimeline(
   for (const frame of frames) {
     timeline.push(frame);
   }
-  if (options.nextFirstFrame && options.partDuration && options.partDuration > 0) {
+  if (
+    options.nextFirstFrame &&
+    options.partDuration &&
+    options.partDuration > 0
+  ) {
     timeline.push({
       ...options.nextFirstFrame,
       t: options.nextFirstFrame.t + options.partDuration,
@@ -303,7 +315,10 @@ export function resolvePartByEpoch(
     const startMs = part.filmed_at * 1000;
     const endMs = startMs + part.duration * 1000;
     if (epochMs >= startMs - 50 && epochMs <= endMs + 50) {
-      const clamped = Math.max(0, Math.min(part.duration, (epochMs - startMs) / 1000));
+      const clamped = Math.max(
+        0,
+        Math.min(part.duration, (epochMs - startMs) / 1000),
+      );
       return { part, localTime: clamped };
     }
     const dist = epochMs < startMs ? startMs - epochMs : epochMs - endMs;
@@ -374,10 +389,24 @@ export function drawOverlayFrame(
   const inside = state.boxes.filter((box) => box.inside_roi);
 
   for (const box of outside) {
-    drawVehicleBox(ctx, rect, box, state.labels[box.cls] ?? box.cls, scale, false);
+    drawVehicleBox(
+      ctx,
+      rect,
+      box,
+      state.labels[box.cls] ?? box.cls,
+      scale,
+      false,
+    );
   }
   for (const box of inside) {
-    drawVehicleBox(ctx, rect, box, state.labels[box.cls] ?? box.cls, scale, true);
+    drawVehicleBox(
+      ctx,
+      rect,
+      box,
+      state.labels[box.cls] ?? box.cls,
+      scale,
+      true,
+    );
   }
 }
 
@@ -419,11 +448,15 @@ function drawVehicleBox(
   const y = rect.y + box.y1 * rect.height;
   const w = Math.max(1, (box.x2 - box.x1) * rect.width);
   const h = Math.max(1, (box.y2 - box.y1) * rect.height);
-  const stroke = insideRoi ? (BOX_STROKE[box.cls] ?? "#fafaf4") : OUTSIDE_STROKE;
+  const stroke = insideRoi
+    ? (BOX_STROKE[box.cls] ?? "#fafaf4")
+    : OUTSIDE_STROKE;
 
   ctx.save();
   ctx.strokeStyle = stroke;
-  ctx.lineWidth = insideRoi ? Math.max(1.75, 2.25 * scale) : Math.max(1, 1.25 * scale);
+  ctx.lineWidth = insideRoi
+    ? Math.max(1.75, 2.25 * scale)
+    : Math.max(1, 1.25 * scale);
   ctx.strokeRect(x, y, w, h);
 
   if (insideRoi) {
