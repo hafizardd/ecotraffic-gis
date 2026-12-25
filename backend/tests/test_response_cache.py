@@ -278,3 +278,28 @@ async def test_gzip_covers_dashboard_json_but_never_streams():
             assert response.json() == {"text": "x" * 5000}
         stream = await client.get("/api/cameras/cam/tracked.mjpg")
         assert "content-encoding" not in stream.headers
+
+
+@pytest.mark.asyncio
+async def test_middlewares_pass_lifespan_scopes_without_path():
+    """ASGI lifespan scopes carry no 'path'; middlewares must pass them through."""
+    seen: list[str] = []
+
+    async def inner(scope, receive, send):
+        seen.append(scope["type"])
+
+    wrapped = ResponseCacheMiddleware(
+        DashboardGZipMiddleware(inner),
+        cache=ResponseCache(ttl_seconds=lambda: 15.0),
+    )
+
+    async def noop_receive():
+        return {"type": "lifespan.startup"}
+
+    async def noop_send(_message):
+        pass
+
+    await wrapped(
+        {"type": "lifespan", "asgi": {"version": "3.0"}}, noop_receive, noop_send
+    )
+    assert seen == ["lifespan"]
