@@ -210,6 +210,47 @@ async def test_history_pagination_and_exports_use_identical_facts(api):
     assert float(rows[0]["car_vehicles_h"]) == records[0]["volume_per_hour"]["car"]
 
 
+async def test_filtered_export_supports_sort_order_and_uses_single_query(api):
+    client, params, engine = api
+    statements = []
+
+    def record(_conn, _cursor, statement, *_):
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        desc_res = await client.get(
+            "/api/analytics/emissions/export",
+            params={**params, "format": "csv", "order": "desc"},
+        )
+        asc_res = await client.get(
+            "/api/analytics/emissions/export",
+            params={**params, "format": "csv", "order": "asc"},
+        )
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    assert desc_res.status_code == 200 and asc_res.status_code == 200
+    # One SQL query per filtered export (no period_bounds round trip).
+    assert len(statements) == 2
+    desc_starts = [
+        row["period_start"]
+        for row in csv.DictReader(io.StringIO(desc_res.text.lstrip("\ufeff")))
+    ]
+    asc_starts = [
+        row["period_start"]
+        for row in csv.DictReader(io.StringIO(asc_res.text.lstrip("\ufeff")))
+    ]
+    assert len(desc_starts) == 2
+    assert desc_starts == sorted(desc_starts, reverse=True)
+    assert asc_starts == sorted(asc_starts)
+    bad = await client.get(
+        "/api/analytics/emissions/export",
+        params={**params, "format": "csv", "order": "sideways"},
+    )
+    assert bad.status_code == 422
+
+
 async def test_vehicle_analytics_rank_the_single_segment(api):
     client, params, _ = api
     response = await client.get("/api/analytics/emissions/vehicles", params=params)

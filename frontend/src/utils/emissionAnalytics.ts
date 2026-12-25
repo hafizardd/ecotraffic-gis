@@ -4,6 +4,7 @@ import type {
   EmissionTrendPoint,
   RealtimeSegmentEmission,
 } from "@/types";
+import { toWibParts } from "@/utils/wib";
 
 export const ANALYTICS_RANGES: EmissionAnalyticsFilter["timeRange"][] = [
   "newest",
@@ -68,6 +69,69 @@ export function analyticsQuery(
       Date.parse(to) - parseInt(filter.timeRange) * 3600000,
     ).toISOString();
   return { ...scope, from, to };
+}
+
+/**
+ * Query parameters for GET /api/analytics/emissions/history (ACTIVE_LIVE cursor).
+ * Keeps "Semua" parameter-free so the default view keeps hitting its canonical
+ * edge-cached cursor URLs, while 1h/24h use the minute-aligned anchor.
+ */
+export function historyQuery(
+  filter: EmissionAnalyticsFilter,
+  now: string,
+): AnalyticsQuery {
+  if (filter.timeRange === "newest" && !filter.from && !filter.to) {
+    return {};
+  }
+  const to = filter.to ?? now;
+  const from =
+    filter.from ??
+    new Date(
+      Date.parse(to) - parseInt(filter.timeRange) * 3600000,
+    ).toISOString();
+  return { from, to };
+}
+
+/**
+ * Query parameters for GET /api/analytics/emissions/export matching the active
+ * Riwayat filter. When a rolling range is loaded, pass its resolved `from`/`to`
+ * bounds so the exported CSV matches the displayed table without minute drift.
+ */
+export function historyExportQuery(
+  filter: EmissionAnalyticsFilter,
+  now: string,
+  loadedWindow?: { from?: string | null; to?: string | null },
+): AnalyticsQuery {
+  if (filter.timeRange === "newest" && !filter.from && !filter.to) {
+    return { newest: true };
+  }
+  if (!filter.from && !filter.to && loadedWindow?.from && loadedWindow?.to) {
+    return { from: loadedWindow.from, to: loadedWindow.to };
+  }
+  return historyQuery(filter, now);
+}
+
+/** Localized, filter-aware filename for Riwayat exports. */
+export function historyExportFilename(
+  filter: EmissionAnalyticsFilter,
+  lang: "id" | "en",
+  format: "csv" | "json" = "csv",
+): string {
+  const prefix = lang === "id" ? "riwayat-emisi" : "emission-history";
+  if (filter.from && filter.to) {
+    const start = toWibParts(filter.from).date;
+    const end = toWibParts(filter.to).date;
+    return `${prefix}-${start}_${end}.${format}`;
+  }
+  const suffixByRange: Record<
+    EmissionAnalyticsFilter["timeRange"],
+    { id: string; en: string }
+  > = {
+    newest: { id: "semua", en: "all" },
+    "1h": { id: "1j", en: "1h" },
+    "24h": { id: "24j", en: "24h" },
+  };
+  return `${prefix}-${suffixByRange[filter.timeRange][lang]}.${format}`;
 }
 
 export function isNewerSegment(

@@ -85,7 +85,7 @@ The router at `/api/analytics/emissions` exposes:
 - `GET /composition` for the eight physical pollutants plus derived `co2eq` (without double-counting physical mass shares).
 - `GET /vehicles` for flow, VKT, class composition and the hourly series.
 - `GET /history` for the paginated analytical ledger (with `co2eq` in `emissions_kg_h` and physical-only `total_emissions_kg_h`).
-- `GET /export?format=csv|json` for the same filtered facts used by history (including `co2eq_kg_h` in CSV and `emissions_kg_h.co2eq` in JSON).
+- `GET /export?format=csv|json&order=asc|desc` for the same filtered facts used by history (including `co2eq_kg_h` in CSV and `emissions_kg_h.co2eq` in JSON), streamed directly off the period-start index in the requested chronological order (`desc` by default).
 
 All endpoints auto-scope to the one monitored segment; there are no segment or
 corridor filter parameters. The time range is limited to 31 days, export to

@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  analyticsAnchor,
   analyticsQuery,
   analyticsLiveStatus,
   bucketMs,
   buildPeakSummary,
   clampPage,
   filterSelectOptions,
+  historyExportFilename,
+  historyExportQuery,
+  historyQuery,
   isNewerSegment,
   needsLogScale,
   numberDuplicateNames,
@@ -302,4 +306,62 @@ test("log scale is only selected when the positive value ratio exceeds 30", () =
   assert.equal(needsLogScale([100, 10, 5]), false);
   assert.equal(needsLogScale([10, 0, null, undefined]), false);
   assert.equal(needsLogScale([1000, 0.1]), true);
+});
+
+test("history filter queries keep All edge-cacheable, align rolling windows, and localize export filenames", () => {
+  const allFilter = { timeRange: "newest", from: null, to: null };
+  assert.deepEqual(historyQuery(allFilter, now), {});
+  assert.deepEqual(historyExportQuery(allFilter, now), { newest: true });
+
+  const anchorA = analyticsAnchor(Date.parse("2026-12-25T10:15:02.000Z"));
+  const anchorB = analyticsAnchor(Date.parse("2026-12-25T10:15:59.000Z"));
+  assert.equal(anchorA, anchorB);
+  const oneHour = { timeRange: "1h", from: null, to: null };
+  const hQuery = historyQuery(oneHour, anchorA);
+  assert.equal(Date.parse(hQuery.to) - Date.parse(hQuery.from), 3600000);
+  assert.equal(hQuery.source_mode, undefined);
+
+  // Loaded window prevents minute drift between viewing and clicking export.
+  assert.deepEqual(
+    historyExportQuery(oneHour, "2026-12-25T10:19:00.000Z", {
+      from: hQuery.from,
+      to: hQuery.to,
+    }),
+    { from: hQuery.from, to: hQuery.to },
+  );
+
+  // WIB custom dates: 2026-12-23T17:00Z = 2026-12-24 00:00 WIB, 2026-12-25T16:59Z = 2026-12-25 23:59 WIB.
+  const custom = {
+    timeRange: "newest",
+    from: "2026-12-23T17:00:00.000Z",
+    to: "2026-12-25T16:59:00.000Z",
+  };
+  assert.deepEqual(historyQuery(custom, now), {
+    from: custom.from,
+    to: custom.to,
+  });
+  assert.equal(
+    historyExportFilename(allFilter, "id"),
+    "riwayat-emisi-semua.csv",
+  );
+  assert.equal(
+    historyExportFilename(allFilter, "en"),
+    "emission-history-all.csv",
+  );
+  assert.equal(
+    historyExportFilename({ timeRange: "24h", from: null, to: null }, "id"),
+    "riwayat-emisi-24j.csv",
+  );
+  assert.equal(
+    historyExportFilename({ timeRange: "1h", from: null, to: null }, "en"),
+    "emission-history-1h.csv",
+  );
+  assert.equal(
+    historyExportFilename(custom, "id"),
+    "riwayat-emisi-2026-12-24_2026-12-25.csv",
+  );
+  assert.equal(
+    historyExportFilename(custom, "en"),
+    "emission-history-2026-12-24_2026-12-25.csv",
+  );
 });

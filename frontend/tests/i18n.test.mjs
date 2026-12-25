@@ -94,6 +94,10 @@ test("analytics and chat copy cover both languages without stale scope terms", (
     "emisi.peak.title",
     "veh.totalFlow",
     "history.title",
+    "history.emptyFilteredTitle",
+    "export.confirmTitle",
+    "export.confirmBody",
+    "export.tooLarge",
     "table.time",
   ]) {
     assert.ok(

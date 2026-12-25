@@ -18,6 +18,7 @@ export const analytics = {
 
     "emisi.errorMeta": "Data emisi gagal dimuat.",
     "action.retry": "Coba lagi",
+    "action.cancel": "Batal",
     "action.export": "Ekspor CSV",
 
     "emisi.trend.title": "Tren emisi",
@@ -74,19 +75,31 @@ export const analytics = {
     "history.emptyTitle": "Belum ada catatan riwayat",
     "history.emptyMeta":
       "Catatan akan muncul setelah kamera mengirim pembacaan.",
+    "history.emptyFilteredTitle": "Tidak ada catatan pada rentang ini",
+    "history.emptyFilteredMeta":
+      "Perluas rentang tanggal atau pilih Semua untuk melihat seluruh riwayat.",
+    "history.showAll": "Tampilkan semua",
     "history.loadedCount": "{count} baris dimuat",
     "history.loadingMore": "Memuat catatan berikutnya",
     "history.loadMoreError": "Gagal memuat catatan berikutnya.",
     "history.allLoaded": "Semua catatan telah dimuat",
     "history.errorTitle": "Gagal memuat riwayat",
     "history.errorMeta": "Catatan per jam tidak dapat diambil.",
-    "history.exportNote": "Ekspor mencakup seluruh catatan riwayat.",
+    "history.exportNote": "Ekspor catatan sesuai rentang waktu terpilih.",
 
     "table.time": "Waktu",
     "table.flow": "Arus",
     "table.composition": "Komposisi",
     "table.total": "Total",
 
+    "export.confirmTitle": "Ekspor CSV",
+    "export.confirmBody":
+      "Ekspor catatan riwayat untuk {range} sesuai urutan tabel saat ini?",
+    "export.tooLarge":
+      "Catatan melebihi batas 100.000 baris. Pilih rentang tanggal yang lebih sempit.",
+    "export.invalidRange": "Rentang tanggal tidak valid untuk diekspor.",
+    "export.unavailable":
+      "Layanan ekspor sedang tidak tersedia. Coba lagi nanti.",
     "export.error": "Ekspor gagal",
     "range.prevMonth": "Bulan sebelumnya",
     "range.nextMonth": "Bulan berikutnya",
@@ -111,6 +124,7 @@ export const analytics = {
 
     "emisi.errorMeta": "Emission data failed to load.",
     "action.retry": "Try again",
+    "action.cancel": "Cancel",
     "action.export": "Export CSV",
 
     "emisi.trend.title": "Emission trends",
@@ -168,19 +182,31 @@ export const analytics = {
     "history.tableAria": "Simpang Balaikota emission history",
     "history.emptyTitle": "No history records yet",
     "history.emptyMeta": "Records will appear after the camera sends readings.",
+    "history.emptyFilteredTitle": "No records in this range",
+    "history.emptyFilteredMeta":
+      "Expand the date range or switch to All to see full history.",
+    "history.showAll": "Show all",
     "history.loadedCount": "{count} rows loaded",
     "history.loadingMore": "Loading more records",
     "history.loadMoreError": "Failed to load more records.",
     "history.allLoaded": "All records loaded",
     "history.errorTitle": "Failed to load history",
     "history.errorMeta": "Hourly records could not be fetched.",
-    "history.exportNote": "Export includes all history records.",
+    "history.exportNote": "Export records for the selected date range.",
 
     "table.time": "Time",
     "table.flow": "Flow",
     "table.composition": "Composition",
     "table.total": "Total",
 
+    "export.confirmTitle": "Export CSV",
+    "export.confirmBody":
+      "Export history records for {range} in the current table order?",
+    "export.tooLarge":
+      "Export exceeds the 100,000-row limit. Choose a narrower date range.",
+    "export.invalidRange": "The selected date range cannot be exported.",
+    "export.unavailable":
+      "Export service is temporarily unavailable. Try again later.",
     "export.error": "Export failed",
     "range.prevMonth": "Previous month",
     "range.nextMonth": "Next month",

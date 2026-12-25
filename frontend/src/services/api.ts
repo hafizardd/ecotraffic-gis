@@ -275,28 +275,51 @@ export const fetchVehicleAnalytics = (
   signal?: AbortSignal,
 ) => analyticsFetch<VehicleAnalyticsResponse>("vehicles", query, signal);
 
+export class ExportRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ExportRequestError";
+    this.status = status;
+  }
+}
+
+export interface ExportHistoryOptions {
+  order?: "asc" | "desc";
+  filename?: string;
+  signal?: AbortSignal;
+}
+
 export async function exportEmissionHistory(
   query: AnalyticsQuery,
   format: "csv" | "json",
+  options: ExportHistoryOptions = {},
 ): Promise<void> {
+  const { order, filename, signal } = options;
+  const extra: Record<string, string> = { format };
+  if (order) {
+    extra.order = order;
+  }
   const response = await observedFetch(
-    `${getApiBase()}${analyticsPath("export", query, { format })}`,
-    { cache: "no-store" },
+    `${getApiBase()}${analyticsPath("export", query, extra)}`,
+    { cache: "no-store", signal },
   );
   if (!response.ok) {
     const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
       detail: undefined,
     }));
-    throw new Error(
+    throw new ExportRequestError(
       typeof body.detail === "string"
         ? body.detail
         : `Ekspor gagal (${response.status})`,
+      response.status,
     );
   }
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = `emission-history.${format}`;
+  link.download = filename ?? `emission-history.${format}`;
   document.body.append(link);
   link.click();
   link.remove();

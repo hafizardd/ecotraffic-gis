@@ -269,6 +269,16 @@ async def test_gzip_covers_dashboard_json_but_never_streams():
     async def frames():
         return PlainTextResponse("x" * 5000, media_type="multipart/x-mixed-replace")
 
+    export_calls = 0
+
+    @app.get("/api/analytics/emissions/export")
+    async def export_csv():
+        nonlocal export_calls
+        export_calls += 1
+        return PlainTextResponse(
+            f"col\n{'a' * 4000}\n{export_calls}", media_type="text/csv"
+        )
+
     async with _client(app) as client:
         for state in ("MISS", "HIT"):
             response = await client.get(SUMMARY)
@@ -278,6 +288,13 @@ async def test_gzip_covers_dashboard_json_but_never_streams():
             assert response.json() == {"text": "x" * 5000}
         stream = await client.get("/api/cameras/cam/tracked.mjpg")
         assert "content-encoding" not in stream.headers
+        # Exports are compressed by DashboardGZipMiddleware but never cached.
+        e1 = await client.get("/api/analytics/emissions/export")
+        e2 = await client.get("/api/analytics/emissions/export")
+        assert e1.headers["content-encoding"] == "gzip"
+        assert "x-cache" not in e1.headers
+        assert "x-cache" not in e2.headers
+        assert export_calls == 2
 
 
 @pytest.mark.asyncio

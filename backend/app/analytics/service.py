@@ -258,7 +258,10 @@ async def history(
 
 
 async def export(
-    db: AsyncSession, filters: AnalyticsFilter, format: str
+    db: AsyncSession,
+    filters: AnalyticsFilter,
+    format: str,
+    order: str = "desc",
 ) -> SpooledTemporaryFile[str]:
     """The caller closes the returned file."""
     # Spool while the request's DB dependency is open: it is closed before the
@@ -268,9 +271,9 @@ async def export(
     )
     try:
         if format == "csv":
-            await _write_csv(db, output, filters)
+            await _write_csv(db, output, filters, order=order)
         else:
-            await _write_json(db, output, filters)
+            await _write_json(db, output, filters, order=order)
         output.seek(0)
     except BaseException:
         output.close()
@@ -279,14 +282,17 @@ async def export(
 
 
 async def _write_csv(
-    db: AsyncSession, output: SpooledTemporaryFile[str], filters: AnalyticsFilter
+    db: AsyncSession,
+    output: SpooledTemporaryFile[str],
+    filters: AnalyticsFilter,
+    order: str = "desc",
 ) -> None:
     output.write("\ufeff")
     writer = csv.DictWriter(output, fieldnames=EXPORT_FIELDS)
     writer.writeheader()
     now = datetime.now(UTC)
     written = 0
-    async for row in repository.stream_history(db, filters):
+    async for row in repository.stream_history(db, filters, order=order):
         written += 1
         if written > _EXPORT_MAX:
             raise TooLarge(
@@ -298,7 +304,10 @@ async def _write_csv(
 
 
 async def _write_json(
-    db: AsyncSession, output: SpooledTemporaryFile[str], filters: AnalyticsFilter
+    db: AsyncSession,
+    output: SpooledTemporaryFile[str],
+    filters: AnalyticsFilter,
+    order: str = "desc",
 ) -> None:
     output.write(
         '{"metadata":' + json.dumps(envelope(filters), default=str) + ',"data":['
@@ -306,7 +315,7 @@ async def _write_json(
     now = datetime.now(UTC)
     separator = ""
     written = 0
-    async for row in repository.stream_history(db, filters):
+    async for row in repository.stream_history(db, filters, order=order):
         written += 1
         if written > _EXPORT_MAX:
             raise TooLarge(
