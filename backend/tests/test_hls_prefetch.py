@@ -318,11 +318,12 @@ def test_prefetch_starts_near_live_edge_separately_from_worker_count():
         assert "/seg_11.ts" not in requested
         assert "/seg_12.ts" in requested
         # Estimated filming timestamps advance by 40 ms per 25 FPS frame.
+        # Allow microsecond-level rounding from float epoch -> datetime conversion.
         assert (filmed_times[1] - filmed_times[0]).total_seconds() == pytest.approx(
-            0.04
+            0.04, abs=1e-5
         )
         assert (filmed_times[2] - filmed_times[1]).total_seconds() == pytest.approx(
-            0.04
+            0.04, abs=1e-5
         )
     finally:
         cap.release()
