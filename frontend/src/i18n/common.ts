@@ -48,6 +48,9 @@ export const common = {
     "feed.status.paused": "Dijeda",
     "stream.loading": "Menyinkronkan umpan kamera",
     "stream.offline": "Umpan kamera terputus",
+    "stream.sourceOffline": "Sumber kamera sedang offline",
+    "stream.sourceOfflineMeta":
+      "CCTV kota tidak mengirim video. Mencoba tersambung kembali otomatis.",
     "stream.offlineMeta":
       "Gambar terakhir dipertahankan. Mencoba tersambung kembali otomatis.",
     "stream.unavailableMeta": "Daftar kamera tidak dapat dimuat.",
@@ -140,6 +143,9 @@ export const common = {
     "feed.status.paused": "Paused",
     "stream.loading": "Syncing camera feed",
     "stream.offline": "Camera feed lost",
+    "stream.sourceOffline": "Camera source offline",
+    "stream.sourceOfflineMeta":
+      "The city CCTV is not sending video. Reconnecting automatically.",
     "stream.offlineMeta": "Last image retained. Reconnecting automatically.",
     "stream.unavailableMeta": "The camera list could not be loaded.",
     "metric.flow": "Flow",
