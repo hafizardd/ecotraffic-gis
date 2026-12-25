@@ -46,7 +46,8 @@ export const analytics = {
     "emisi.peak.delta": "{v} dari rata-rata rentang",
     "emisi.peak.barsAria": "Laju CO₂eq pada rentang terpilih, puncak {t}",
     "emisi.peak.emptyTitle": "Belum ada puncak pada rentang ini",
-    "emisi.peak.emptyMeta": "Tren CO₂eq belum tersedia untuk menghitung puncak.",
+    "emisi.peak.emptyMeta":
+      "Tren CO₂eq belum tersedia untuk menghitung puncak.",
 
     "veh.totalFlow": "Total arus",
     "veh.totalVkt": "Total VKT",
