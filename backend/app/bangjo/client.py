@@ -2,7 +2,11 @@
 loudly with ``BangJoLLMError`` instead of substituting a deterministic answer."""
 
 import logging
+import math
 import time
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from functools import cache
 
 import httpx
@@ -31,8 +35,9 @@ logger = logging.getLogger(__name__)
 class BangJoLLMError(RuntimeError):
     """Raised when the LLM cannot produce a usable answer (no fallback)."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, retry_after_seconds: int | None = None):
         self.reason = reason
+        self.retry_after_seconds = retry_after_seconds
         super().__init__(reason)
 
 
@@ -41,6 +46,42 @@ _RETRYABLE_LLM_STATUS = (429, 500, 502, 503, 504)
 
 class _RetryableAttemptError(RuntimeError):
     """Signal tenacity to advance to the next fallback model attempt."""
+
+    def __init__(self, reason: str, retry_after_seconds: int | None = None):
+        self.reason = reason
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(reason)
+
+
+def _parse_retry_after(headers: Mapping[str, str] | None) -> int | None:
+    """Parse HTTP Retry-After (delta-seconds or HTTP-date) into whole seconds."""
+    if not headers:
+        return None
+    raw = headers.get("retry-after")
+    if raw is None:
+        for key, value in headers.items():
+            if key.lower() == "retry-after":
+                raw = value
+                break
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    try:
+        seconds = float(cleaned)
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(cleaned)
+        except (TypeError, ValueError, IndexError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=UTC)
+        delta = (retry_at - datetime.now(UTC)).total_seconds()
+        return max(1, math.ceil(delta))
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    return max(1, math.ceil(seconds))
 
 
 def _is_retryable_attempt_error(exc: BaseException) -> bool:
@@ -129,7 +170,8 @@ async def ask(
         estimate_tokens(turn.get("content") or "") for turn in conversation
     )
     started = time.monotonic()
-    reason = "llm_error"
+    attempt_reasons: list[str] = []
+    rate_limit_waits: list[int] = []
 
     attempts = _llm_attempts()
     attempt_idx = 0
@@ -159,13 +201,39 @@ async def ask(
                         timings,
                     )
                 except _RetryableAttemptError as exc:
-                    reason = str(exc)
+                    attempt_reasons.append(exc.reason)
+                    if (
+                        exc.reason == "rate_limited"
+                        and exc.retry_after_seconds is not None
+                    ):
+                        rate_limit_waits.append(exc.retry_after_seconds)
                     raise
     except _RetryableAttemptError:
         pass
 
-    logger.warning("bangjo_llm_failed", extra={"reason": reason, **(timings or {})})
-    raise BangJoLLMError(reason)
+    if attempt_reasons and all(r == "rate_limited" for r in attempt_reasons):
+        reason = "rate_limited"
+        retry_after_seconds = min(rate_limit_waits, default=None)
+    else:
+        reason = next(
+            (r for r in reversed(attempt_reasons) if r != "rate_limited"),
+            "llm_error",
+        )
+        retry_after_seconds = None
+
+    logger.warning(
+        "bangjo_llm_failed",
+        extra={
+            "reason": reason,
+            **(
+                {"retry_after_seconds": retry_after_seconds}
+                if retry_after_seconds is not None
+                else {}
+            ),
+            **(timings or {}),
+        },
+    )
+    raise BangJoLLMError(reason, retry_after_seconds=retry_after_seconds)
 
 
 async def _attempt_model(
@@ -249,12 +317,27 @@ async def _attempt_model(
         raise _RetryableAttemptError("timeout") from exc
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code if exc.response is not None else None
-        reason = "payload_too_large" if status == 413 else "http_error"
+        retry_after = (
+            _parse_retry_after(exc.response.headers)
+            if status == 429 and exc.response is not None
+            else None
+        )
+        if status == 413:
+            reason = "payload_too_large"
+        elif status == 429:
+            reason = "rate_limited"
+        else:
+            reason = "http_error"
         logger.warning(
             "bangjo_llm_attempt_failed",
             extra={
                 **_diagnostics(attempt, result, estimated_input, reason),
                 "status": status,
+                **(
+                    {"retry_after_seconds": retry_after}
+                    if retry_after is not None
+                    else {}
+                ),
             },
         )
         if status == 413:
@@ -281,7 +364,7 @@ async def _attempt_model(
             raise BangJoLLMError(reason)
         if status not in _RETRYABLE_LLM_STATUS:
             raise BangJoLLMError(reason)
-        raise _RetryableAttemptError(reason) from exc
+        raise _RetryableAttemptError(reason, retry_after_seconds=retry_after) from exc
     except ValueError:
         logger.warning(
             "bangjo_llm_attempt_failed",

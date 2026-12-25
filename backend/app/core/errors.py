@@ -32,6 +32,19 @@ class InvalidInput(AppError):
     status_code = 422
 
 
+class RateLimited(AppError):
+    status_code = 429
+
+    def __init__(
+        self,
+        detail: str,
+        *,
+        retry_after_seconds: int | None = None,
+    ) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(detail)
+
+
 class UpstreamFailed(AppError):
     status_code = 502
 
@@ -43,4 +56,14 @@ class Unavailable(AppError):
 def add_app_error_handler(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        content: dict[str, object] = {"detail": exc.detail}
+        headers: dict[str, str] = {}
+        if isinstance(exc, RateLimited):
+            content["retry_after_seconds"] = exc.retry_after_seconds
+            if exc.retry_after_seconds is not None:
+                headers["Retry-After"] = str(exc.retry_after_seconds)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=content,
+            headers=headers or None,
+        )

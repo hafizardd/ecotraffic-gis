@@ -66,6 +66,7 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `DATABASE_URL_SYNC` = your Supabase `postgresql+psycopg2://...` URL
      - `SECRET_KEY` = any random 32+ char string
      - `GROQ_API_KEY` = your Groq API key (for BangJo AI)
+     - `BANGJO_FALLBACK_API_KEY` = *(optional — only if `BANGJO_FALLBACK_BASE_URL` points to a different OpenAI-compatible provider)*
    - **Variables:**
      - `CORS_ORIGINS` = `https://<your-frontend>.workers.dev`
      - `EMBEDDED_TRACKER` = `true`
@@ -73,6 +74,8 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `TRACK_FPS` = `6.0`
      - `STREAM_FPS` = `6.0`
      - `DEBUG` = `false`
+     - `BANGJO_FALLBACK_MODEL` = `openai/gpt-oss-20b` *(optional backup model on Groq when the primary model is rate-limited; reuses `GROQ_API_KEY`)*
+     - `BANGJO_FALLBACK_BASE_URL` = *(optional — full chat completions URL if the backup model uses a different OpenAI-compatible provider)*
 4. Once the Space shows **Running**, verify:
    - `https://<your-hf-user>-<your-space>.hf.space/health`
    - Expected response:
