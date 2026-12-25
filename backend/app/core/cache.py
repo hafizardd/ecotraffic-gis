@@ -206,8 +206,10 @@ class DashboardGZipMiddleware(GZipMiddleware):
     """
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
         path = scope["path"]
-        if scope["type"] == "http" and (
+        if (
             is_cacheable_path(path)
             or path == "/api/analytics/emissions/export"
             or (
