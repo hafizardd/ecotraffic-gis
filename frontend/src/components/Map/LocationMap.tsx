@@ -120,50 +120,59 @@ function LocationMap() {
 
   return (
     <Panel title={t("map.title")} className="order-last flex-1 @5xl:order-none">
-      <div className="map-fill relative min-h-60 flex-1 overflow-hidden rounded-xl border bg-surface">
-        <Map
-          ref={mapRef}
-          mapLib={maplibregl}
-          mapStyle={mapStyleUrl}
-          cooperativeGestures
-          attributionControl={ATTRIBUTION_CONTROL}
-          initialViewState={FALLBACK_VIEW}
-          onLoad={() => {
-            mapReadyRef.current = true;
-            setMapReady(true);
-            setBasemapError(false);
-          }}
-          onError={() => {
-            if (mapReadyRef.current) {
-              return;
-            }
-            if (!basemapFallback) {
-              setBasemapFallback(true);
-            } else {
-              setBasemapError(true);
-            }
-          }}
-        >
-          {segments.length > 0 && (
-            <Source id="location-segments" type="geojson" data={segmentGeoJSON}>
-              <Layer
-                id="location-segment"
-                type="line"
-                layout={SEGMENT_LAYOUT}
-                paint={segmentPaint}
-              />
-            </Source>
-          )}
-          {cameras.length > 0 && (
-            <Source id="location-camera" type="geojson" data={cameraGeoJSON}>
-              <Layer
-                id="location-camera-dot"
-                type="circle"
-                paint={cameraPaint}
-              />
-            </Source>
-          )}
-        </Map>
+      <div className="relative min-h-60 flex-1 overflow-hidden rounded-xl border bg-surface">
+        {/* react-map-gl pins inline position:relative; height:100%, which collapses
+            to 0px inside a min-height-only flex box on mobile unless wrapped in an
+            absolutely positioned box with a definite inset height. */}
+        <div className="absolute inset-0">
+          <Map
+            ref={mapRef}
+            mapLib={maplibregl}
+            mapStyle={mapStyleUrl}
+            cooperativeGestures
+            attributionControl={ATTRIBUTION_CONTROL}
+            initialViewState={FALLBACK_VIEW}
+            onLoad={() => {
+              mapReadyRef.current = true;
+              setMapReady(true);
+              setBasemapError(false);
+            }}
+            onError={() => {
+              if (mapReadyRef.current) {
+                return;
+              }
+              if (!basemapFallback) {
+                setBasemapFallback(true);
+              } else {
+                setBasemapError(true);
+              }
+            }}
+          >
+            {segments.length > 0 && (
+              <Source
+                id="location-segments"
+                type="geojson"
+                data={segmentGeoJSON}
+              >
+                <Layer
+                  id="location-segment"
+                  type="line"
+                  layout={SEGMENT_LAYOUT}
+                  paint={segmentPaint}
+                />
+              </Source>
+            )}
+            {cameras.length > 0 && (
+              <Source id="location-camera" type="geojson" data={cameraGeoJSON}>
+                <Layer
+                  id="location-camera-dot"
+                  type="circle"
+                  paint={cameraPaint}
+                />
+              </Source>
+            )}
+          </Map>
+        </div>
         {notice ? (
           <div
             role={notice.error ? "alert" : "status"}
