@@ -14,11 +14,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ORDERED_POLLUTANTS } from "@/constants/emissions";
+import { ORDERED_EMISSIONS } from "@/constants/emissions";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatG, formatKg, formatTimeWib } from "@/i18n/format";
 import type { EmissionUpdate } from "@/types";
-import { emissionReading, finiteNumber } from "./emissionReading";
+import { emissionReading, readEmissionRate } from "./emissionReading";
 
 function EmissionStats({
   emission,
@@ -61,7 +61,7 @@ function EmissionStats({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {ORDERED_POLLUTANTS.map(({ key, label, field, hourlyField }) => (
+            {ORDERED_EMISSIONS.map(({ key, label, field, hourlyField }) => (
               <TableRow key={key} interactive={false} numeric leadMedium>
                 <TableCell padding="none" className="h-9">
                   <span className="flex items-center gap-2.5">
@@ -79,7 +79,7 @@ function EmissionStats({
                     className="h-9 text-right"
                   >
                     {reading ? (
-                      column.format(finiteNumber(reading[column.id]), lang)
+                      column.format(readEmissionRate(reading, column.id), lang)
                     ) : (
                       <Skeleton className="ml-auto h-3 w-12" />
                     )}

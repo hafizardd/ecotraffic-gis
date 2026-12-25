@@ -2,6 +2,8 @@ from collections.abc import Mapping
 from functools import reduce
 from operator import add
 
+from app.emissions.domain.gwp import calculate_co2eq
+
 # Fuel consumption g/km
 FUEL_CONSUMPTION: dict[str, float] = {
     "motorcycle": 35.0,
@@ -124,6 +126,8 @@ def calculate_emission(counts: Mapping[str, int | float]) -> dict:
         )
         for pollutant in factors
     }
+    co2eq = calculate_co2eq(totals["co2"], totals["ch4"], totals["n2o"])
+    assert co2eq is not None
 
     return {
         **{
@@ -134,6 +138,8 @@ def calculate_emission(counts: Mapping[str, int | float]) -> dict:
             f"total_{pollutant}_kg_per_hr": round(value * 60 / 1000, 4)
             for pollutant, value in totals.items()
         },
+        "total_co2eq_g_per_min": round(co2eq, 2),
+        "total_co2eq_kg_per_hr": round(co2eq * 60 / 1000, 4),
         "breakdown": {
             vehicle: {
                 f"{pollutant}_g_per_min": round(value, 2)

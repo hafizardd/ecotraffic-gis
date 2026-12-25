@@ -12,6 +12,7 @@ from app.emissions.domain.fuel_model import (
     TSP_EMISSION_FACTORS,
     calculate_emission,
 )
+from app.emissions.domain.gwp import GWP_100, calculate_co2eq
 
 VEHICLE_TYPES = {"car", "motorcycle", "bus", "truck"}
 
@@ -36,6 +37,8 @@ def test_current_multi_pollutant_calculation_contract():
         "total_ch4_kg_per_hr": 0.1306,
         "total_n2o_g_per_min": 0.06,
         "total_n2o_kg_per_hr": 0.0034,
+        "total_co2eq_g_per_min": 6830.26,
+        "total_co2eq_kg_per_hr": 409.8155,
         "breakdown": {
             "motorcycle": {
                 "tsp_g_per_min": 1.54,
@@ -92,6 +95,8 @@ def test_zero_and_missing_vehicle_counts_are_zero():
     assert result["total_co2_g_per_min"] == 0.0
     assert result["total_ch4_g_per_min"] == 0.0
     assert result["total_n2o_g_per_min"] == 0.0
+    assert result["total_co2eq_g_per_min"] == 0.0
+    assert result["total_co2eq_kg_per_hr"] == 0.0
     assert set(result["breakdown"]) == VEHICLE_TYPES
     assert all(
         value == 0.0
@@ -126,3 +131,16 @@ def test_single_vehicle_breakdown_uses_existing_factors(pollutant, factors):
         )
 
         assert result["breakdown"][vehicle][f"{pollutant}_g_per_min"] == expected
+
+
+def test_calculate_co2eq_uses_ipcc_ar6_gwp100_and_propagates_none():
+    assert GWP_100 == {"CO2": 1.0, "CH4": 27.0, "N2O": 273.0}
+    assert calculate_co2eq(100.0, 2.0, 0.5) == pytest.approx(
+        100.0 + 27.0 * 2.0 + 273.0 * 0.5
+    )
+    assert calculate_co2eq(0.0, 0.0, 0.0) == 0.0
+    assert calculate_co2eq(None, 2.0, 0.5) is None
+    assert calculate_co2eq(100.0, None, 0.5) is None
+    assert calculate_co2eq(100.0, 2.0, None) is None
+    assert calculate_co2eq(float("nan"), 1.0, 1.0) is None
+    assert calculate_co2eq(1.0, float("inf"), 1.0) is None

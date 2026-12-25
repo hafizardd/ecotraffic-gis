@@ -33,7 +33,18 @@ emission kg/hour = emission g/hour / 1000
 ```
 
 The pipeline produces separate rates for TSP, CO, NOx, SO2, HC, CO2, CH4, and
-N2O. Camera occupancy remains available for the existing live camera view. If
+N2O. A derived greenhouse-gas equivalent metric, **CO₂eq**, is computed on
+compute/read using IPCC AR6 GWP₁₀₀ (`CO2 = 1`, `CH4 = 27.0`, `N2O = 273.0`):
+
+```text
+CO2eq = CO2 + 27.0 * CH4 + 273.0 * N2O
+```
+
+If any of `CO2`, `CH4`, or `N2O` is missing on a legacy row, `CO2eq` stays
+`null` rather than coercing missing values to zero. Because `CO2eq` is a derived
+composite of three physical gases, it is never added to `total_emissions_kg_h`,
+`segment_map.total_emission`, or physical mass-composition percentages. Camera
+occupancy remains available for the existing live camera view. If
 an old segment observation only contains snapshot occupancy, its analytical
 fact is labeled `live_occupancy_estimate` and `estimated`; it is never presented
 as observed flow.
@@ -69,12 +80,12 @@ single-CCTV deployment.
 
 The router at `/api/analytics/emissions` exposes:
 
-- `GET /latest` for the current eight-pollutant segment rates.
-- `GET /trend` for database-bucketed rates.
-- `GET /composition` for the eight-pollutant distribution.
+- `GET /latest` for the current eight physical pollutant rates plus derived `co2eq`.
+- `GET /trend` for database-bucketed rates (including `co2eq_kg_h`).
+- `GET /composition` for the eight physical pollutants plus derived `co2eq` (without double-counting physical mass shares).
 - `GET /vehicles` for flow, VKT, class composition and the hourly series.
-- `GET /history` for the paginated analytical ledger.
-- `GET /export?format=csv|json&order=asc|desc` for the same filtered facts used by history, streamed directly off the period-start index in the requested chronological order (`desc` by default).
+- `GET /history` for the paginated analytical ledger (with `co2eq` in `emissions_kg_h` and physical-only `total_emissions_kg_h`).
+- `GET /export?format=csv|json&order=asc|desc` for the same filtered facts used by history (including `co2eq_kg_h` in CSV and `emissions_kg_h.co2eq` in JSON), streamed directly off the period-start index in the requested chronological order (`desc` by default).
 
 All endpoints auto-scope to the one monitored segment; there are no segment or
 corridor filter parameters. The time range is limited to 31 days, export to

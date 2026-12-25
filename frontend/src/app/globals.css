@@ -90,6 +90,7 @@
   /* Data colours. Each one is a step of the reference palette, chosen so
      neighbouring series and every preset stay apart for colour-blind readers. */
   --c-co2: #fa500f;
+  --c-co2eq: #0e7490;
   --c-co: #7a2694;
   --c-nox: #3aa475;
   --c-tsp: #0082e6;
@@ -130,6 +131,7 @@
   --brand: #ff5229;
 
   --c-co2: #ff5229;
+  --c-co2eq: #22d3ee;
   --c-co: #9734b5;
   --c-nox: #3aa475;
   --c-tsp: #2a9afb;

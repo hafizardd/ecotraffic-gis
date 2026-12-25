@@ -6,6 +6,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.analytics import repository, service
 from app.analytics.domain import (
+    EXPORT_FIELDS,
     AnalyticsFilter,
     decode_history_cursor,
     encode_history_cursor,
@@ -14,6 +15,7 @@ from app.analytics.domain import (
     vehicle_composition,
 )
 from app.core.errors import TooLarge
+from app.emissions.domain.fact_serializer import serialize_fact
 from app.emissions.domain.reconciliation import (
     pick_observations,
     reconciliation_start,
@@ -186,11 +188,57 @@ def test_history_record_is_curated_with_server_side_totals():
     )
     assert (
         record["total_emissions_kg_h"] == 16
-    )  # 8 pollutants x 2000 g/h -> 2 kg/h each
+    )  # 8 pollutants x 2000 g/h -> 2 kg/h each (co2eq never double-counted)
+    assert record["emissions_kg_h"]["co2eq"] == pytest.approx(
+        2.0 + 27.0 * 2.0 + 273.0 * 2.0
+    )
     assert record["total_vehicles_per_hour"] == 100
     assert record["units"]["emissions"] == "kg/hour"
     assert record["detail"]["calculation_version"] == 2
     assert "pollutant_totals_g_h" not in record and "raw_counts" not in record
+
+
+def test_fact_serializer_and_export_include_co2eq_and_preserve_nulls():
+    base_row = {
+        "id": "1",
+        "segment_id": "A",
+        "segment_name": "Segment A",
+        "corridor_id": "C",
+        "corridor_name": "Corridor C",
+        "period_start": BASE,
+        "period_end": BASE + timedelta(minutes=1),
+        "calculated_at": BASE + timedelta(minutes=1, seconds=2),
+        "calculation_version": 2,
+        "source_mode": "LIVE",
+        "vehicle_count_semantics": "interval_count",
+        "pollutant_totals_g_h": {p: 1000 for p in POLLUTANTS},
+        "volume_per_hour": {"car": 60, "motorcycle": 30, "bus": 5, "truck": 5},
+        "vkt_km_h": {"car": 30, "motorcycle": 15, "bus": 10, "truck": 10},
+        "raw_counts": {},
+        "source_cameras": ["cam"],
+        "source_streams": ["main"],
+        "source_observation_count": 1,
+        "observation_duration_seconds": 60,
+        "aggregation_policy": "sum_independent_streams",
+        "category_pollutant_breakdown_g_h": {},
+        "ahp_metadata": {"observed_at": BASE.isoformat()},
+    }
+    fact = serialize_fact(
+        base_row, now=BASE + timedelta(minutes=2), stale_after_seconds=180
+    )
+    assert fact["emissions_kg_h"]["co2eq"] == pytest.approx(301.0)
+    assert "co2eq_kg_h" in EXPORT_FIELDS
+    assert export_row(fact)["co2eq_kg_h"] == pytest.approx(301.0)
+
+    legacy_row = {
+        **base_row,
+        "pollutant_totals_g_h": {p: 1000 for p in POLLUTANTS if p != "N2O"},
+    }
+    legacy_fact = serialize_fact(
+        legacy_row, now=BASE + timedelta(minutes=2), stale_after_seconds=180
+    )
+    assert legacy_fact["emissions_kg_h"]["co2eq"] is None
+    assert export_row(legacy_fact)["co2eq_kg_h"] is None
 
 
 def test_vehicle_composition_is_server_side_and_null_safe():

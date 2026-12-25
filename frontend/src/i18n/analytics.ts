@@ -36,6 +36,7 @@ export const analytics = {
 
     "emisi.comp.title": "Komposisi massa",
     "emisi.comp.barAria": "Pita komposisi massa delapan polutan",
+    "emisi.comp.co2eqNote": "Setara CO₂ · GWP₁₀₀",
     "emisi.comp.emptyTitle": "Belum ada komposisi pada rentang ini",
     "emisi.comp.emptyMeta":
       "Komposisi akan muncul setelah ada observasi polutan.",
@@ -140,6 +141,7 @@ export const analytics = {
 
     "emisi.comp.title": "Mass composition",
     "emisi.comp.barAria": "Mass composition band for eight pollutants",
+    "emisi.comp.co2eqNote": "CO₂ equiv. · GWP₁₀₀",
     "emisi.comp.emptyTitle": "No composition data in this range",
     "emisi.comp.emptyMeta":
       "Composition appears once pollutant observations exist.",

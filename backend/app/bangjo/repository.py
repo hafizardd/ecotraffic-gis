@@ -11,7 +11,7 @@ from app.cameras.model import Camera
 from app.core.config import settings
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.emissions.model import SegmentEmission, SegmentTrafficObservationRecord
-from app.emissions.repository import rate, source_mode_expression
+from app.emissions.repository import co2eq_rate, rate, source_mode_expression
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +74,7 @@ async def history_means(db: AsyncSession, segment_id: uuid.UUID) -> RowMapping:
                 )
                 for pollutant in POLLUTANTS
             ],
+            func.avg(co2eq_rate(SegmentEmission.pollutant_totals_g_h)).label("co2eq"),
         ).where(
             SegmentEmission.road_segment_id == segment_id,
             source_mode_expression().notin_(["SYNTHETIC"]),

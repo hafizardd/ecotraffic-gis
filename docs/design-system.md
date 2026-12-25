@@ -17,7 +17,7 @@ Tokens live in [`frontend/src/app/globals.css`](../frontend/src/app/globals.css)
 | Navigable views | Live Monitor · Emisi & Tren · Kendaraan · Riwayat |
 | Assistant | Bang Jo, docked panel opened from the header button |
 | Vehicle classes | Mobil (car) · Motor (motorcycle) · Bus · Truk (truck) |
-| Pollutants | CO₂ · CO · NOx · TSP · SO₂ · HC · CH₄ · N₂O |
+| Pollutants | CO₂ · CO₂eq (derived GWP₁₀₀) · CO · NOx · TSP · SO₂ · HC · CH₄ · N₂O |
 | Time ranges | Semua · 1j · 24j · Kustom |
 | Not in scope | Settings page, corridor/segment pickers, multi-camera ranking, map-led navigation |
 
@@ -32,7 +32,7 @@ Data semantics that must stay visible:
 - Live vehicle tiles are **vehicles counted in the displayed video frame** (synced directly from the same box timeline as the video overlay when HLS video is active, or from the latest tracking snapshot in MJPEG fallback), not hourly volume. The panel shows the filming time of that frame.
 - Flow, composition, and VKT are **hourly aggregates** from periodic camera counts.
 - VKT = flow × segment length (0.3494 km), shown as `km/jam` (rate), not a distance total.
-- Emission values are **mass rates**: `g/min` and `kg/jam` for each pollutant. CO₂ is the headline, but all eight are present.
+- Emission values are **mass rates**: `g/min` and `kg/jam` for each pollutant. CO₂ is the headline, all eight physical pollutants are present, and **CO₂eq** (IPCC AR6 GWP₁₀₀: `CO₂ + 27 × CH₄ + 273 × N₂O`) is displayed alongside them as a derived GHG-equivalent metric that is never summed into physical mass totals or 100% mass shares.
 - A live image and an aggregate can have different freshness. Do not present stale aggregates as live values.
 
 ---
@@ -73,6 +73,7 @@ Each colour is a step of the reference palette. Neighbours in every chart, and e
 | Series | Token | Light | Dark |
 |---|---|---|---|
 | CO₂ | `--c-co2` | `#fa500f` | `#ff5229` |
+| CO₂eq | `--c-co2eq` | `#0e7490` | `#22d3ee` |
 | CO | `--c-co` | `#7a2694` | `#9734b5` |
 | NOx | `--c-nox` | `#3aa475` | `#3aa475` |
 | TSP | `--c-tsp` | `#0082e6` | `#2a9afb` |
@@ -125,7 +126,7 @@ Implementation notes: put the boot script in the Next root layout `<head>`; add 
 ### Language scope
 
 - All copy, labels, placeholder text, ARIA labels, chart axis labels, number/date formats, units, CSV headers, CSV filename, and Bang Jo answers switch.
-- Invariants: human place names `Simpang Balaikota` and `Jalan Kenari`, pollutant chemical labels (CO₂, CO, NOx, TSP, SO₂, HC, CH₄, N₂O). No camera slugs, segment codes, or coordinates are shown.
+- Invariants: human place names `Simpang Balaikota` and `Jalan Kenari`, pollutant chemical labels (CO₂, CO₂eq, CO, NOx, TSP, SO₂, HC, CH₄, N₂O). No camera slugs, segment codes, or coordinates are shown.
 - The language toggle is independent of theme. Changing language must not re-fetch telemetry; re-render only.
 - Bang Jo must answer in the selected language. The backend prompt/context must include the language, and stored conversation messages must be re-rendered in the current language for canned/suggested text (free-typed user text stays as typed).
 
@@ -182,7 +183,7 @@ Rules:
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
 - **Sidebar (240px).** It never moves. The content panel slides over it with its right edge anchored, so the labels are wiped away rather than squeezed. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
-- **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
+- **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants + CO₂eq, and the 30-minute CO₂eq chart on the right. In one column the map goes last.
 - **Emisi & Tren.** The trend with series toggles, mass composition, CO₂ peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
 - **Riwayat.** Date-range filter (`Semua` · `1j` · `24j` · `Kustom` in WIB) and Export CSV (with anchored confirmation popover naming the active range) in the toolbar, then the table edge to edge.

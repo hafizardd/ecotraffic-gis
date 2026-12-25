@@ -61,6 +61,8 @@ test("shell and live keys are present in both languages", () => {
   }
   assert.equal(common.id["camera.name"], "Simpang Balaikota");
   assert.equal(common.id["camera.road"], "Jalan Kenari");
+  assert.match(common.id["live.roll.title"], /CO₂eq/);
+  assert.match(common.en["live.roll.title"], /CO₂eq/);
 });
 
 test("analytics and chat copy cover both languages without stale scope terms", () => {

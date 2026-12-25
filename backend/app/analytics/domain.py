@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from math import ceil
 
 from app.emissions.domain.fact_serializer import UNITS, serialize_fact, utc
+from app.emissions.domain.gwp import DERIVED_EMISSIONS
 from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
 
 VEHICLE_KEYS = tuple(VEHICLE_CATEGORIES)
@@ -176,6 +177,7 @@ EXPORT_FIELDS = [
     "is_interpolated",
     "interpolation_method",
     *[f"{p.lower()}_kg_h" for p in POLLUTANTS],
+    *[f"{p.lower()}_kg_h" for p in DERIVED_EMISSIONS],
     *[f"{c}_vehicles_h" for c in VEHICLE_CATEGORIES],
     *[f"{c}_vkt_km_h" for c in VEHICLE_CATEGORIES],
     "observed_at",

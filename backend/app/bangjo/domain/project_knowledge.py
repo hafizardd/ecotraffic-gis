@@ -23,7 +23,10 @@ PROJECT_KNOWLEDGE: dict[str, str] = {
     "emisi": (
         "Emisi dihitung dari jumlah kendaraan yang dilacak kamera (mobil, motor, bus, truk) "
         "dikalikan faktor emisi tiap polutan, lalu dinyatakan sebagai laju kg per jam. Delapan "
-        "polutan yang tersedia: CO2, CO, NOx, SO2, HC, CH4, N2O, dan TSP (partikulat)."
+        "polutan fisik yang tersedia: CO2, CO, NOx, SO2, HC, CH4, N2O, dan TSP (partikulat). "
+        "Selain itu tersedia CO2eq (karbon dioksida ekuivalen) sebagai metrik turunan gas rumah "
+        "kaca menggunakan IPCC AR6 GWP100: CO2eq = CO2 + 27 × CH4 + 273 × N2O. CO2eq tidak "
+        "dijumlahkan ke total massa fisik agar tidak terjadi penghitungan ganda."
     ),
     "kendaraan": (
         "Volume kendaraan dinyatakan sebagai arus kendaraan per jam. VKT (vehicle kilometres "
@@ -67,7 +70,7 @@ _META_KEYWORDS: list[tuple[str, str]] = [
         "emisi",
         (
             r"\b(apa itu|what is|cara hitung|gimana cara|bagaimana cara|dari mana|rumus|how)\b"
-            r".*\b(emisi|emission|polutan|pollutant|kg ?/ ?jam|gram per jam)\b"
+            r".*\b(emisi|emission|polutan|pollutant|co2eq|co₂eq|gwp|kg ?/ ?jam|gram per jam)\b"
         ),
     ),
     (

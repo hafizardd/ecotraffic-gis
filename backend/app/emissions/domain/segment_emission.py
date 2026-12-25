@@ -9,6 +9,7 @@ Decision scoring has moved to the hex activity grid; this pipeline only emits
 volume, VKT and emissions.
 """
 
+from app.emissions.domain.gwp import GWP_STANDARD
 from app.emissions.domain.segment_aggregation import aggregate_segment_observations
 from app.emissions.domain.segment_observation import VehicleCountSemantics
 from app.emissions.domain.tier2_calculator import calculate_tier2_emissions
@@ -50,6 +51,7 @@ def calculate_segment_emission(
         "calculation_metadata": {
             "stream_durations_seconds": aggregation.stream_durations_seconds,
             "emission_factor_set": "proposal_tier2_g_per_vehicle_km_v1",
+            "gwp_standard": GWP_STANDARD,
             "control_efficiency_percent": control_efficiency,
             "road_length_km": road_length_km,
             "volume_basis": "occupancy_extrapolation"

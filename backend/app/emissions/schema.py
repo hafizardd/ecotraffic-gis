@@ -30,6 +30,8 @@ class EmissionRow(BaseModel):
     total_ch4_kg_per_hr: float
     total_n2o_g_per_min: float
     total_n2o_kg_per_hr: float
+    total_co2eq_g_per_min: float
+    total_co2eq_kg_per_hr: float
 
     cycle_duration_s: float
 
@@ -73,6 +75,8 @@ class EmissionSummaryResponse(BaseModel):
     total_ch4_kg_per_hr: float
     total_n2o_g_per_min: float
     total_n2o_kg_per_hr: float
+    total_co2eq_g_per_min: float
+    total_co2eq_kg_per_hr: float
     by_vehicle: VehicleSummary
     last_updated: datetime | None
     active_cameras: int = 0

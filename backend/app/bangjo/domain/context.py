@@ -13,6 +13,7 @@ from operator import add
 from app.analytics.domain import VEHICLE_KEYS
 from app.cameras.model import Camera
 from app.emissions.domain.display_fact import OBSERVED, DisplayFact
+from app.emissions.domain.gwp import calculate_co2eq
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.emissions.model import SegmentEmission
 from app.live.domain import FreshnessPolicy, classify_freshness
@@ -43,7 +44,7 @@ def iso_wib(value: datetime | str | None) -> str | None:
 
 
 def _emissions_kg_h(totals: dict | None) -> dict:
-    return {
+    values = {
         pollutant.lower(): (
             totals[pollutant] / 1000
             if totals and totals.get(pollutant) is not None
@@ -51,6 +52,8 @@ def _emissions_kg_h(totals: dict | None) -> dict:
         )
         for pollutant in POLLUTANTS
     }
+    values["co2eq"] = calculate_co2eq(values["co2"], values["ch4"], values["n2o"])
+    return values
 
 
 def hourly_point(emission: SegmentEmission | Mapping) -> dict:
@@ -95,15 +98,23 @@ def camera_context(
 def history_summary(row: Mapping) -> dict | None:
     if not row["sample_count"]:
         return None
+    avg_emissions = {
+        pollutant.lower(): row[pollutant.lower()] for pollutant in POLLUTANTS
+    }
+    avg_emissions["co2eq"] = (
+        row["co2eq"]
+        if "co2eq" in row
+        else calculate_co2eq(
+            avg_emissions["co2"], avg_emissions["ch4"], avg_emissions["n2o"]
+        )
+    )
     return {
         "sample_count": row["sample_count"],
         "first_observed_at": iso_wib(row["first_observed_at"]),
         "last_observed_at": iso_wib(row["last_observed_at"]),
         "avg_volume_per_hour": {key: row[f"{key}_veh_h"] for key in VEHICLE_KEYS},
         "avg_vkt_km_h": {key: row[f"{key}_vkt"] for key in VEHICLE_KEYS},
-        "avg_emissions_kg_h": {
-            pollutant.lower(): row[pollutant.lower()] for pollutant in POLLUTANTS
-        },
+        "avg_emissions_kg_h": avg_emissions,
     }
 
 
@@ -113,12 +124,23 @@ def live_now(state: dict | None) -> dict | None:
     if not state:
         return None
     instant = state.get("instant_emission") or {}
+    instant_co2eq = None
+    if isinstance(instant, dict):
+        instant_co2eq = instant.get("total_co2eq_kg_per_hr")
+        if instant_co2eq is None:
+            derived = calculate_co2eq(
+                instant.get("total_co2_kg_per_hr"),
+                instant.get("total_ch4_kg_per_hr"),
+                instant.get("total_n2o_kg_per_hr"),
+            )
+            instant_co2eq = round(derived, 4) if derived is not None else None
     return {
         "observed_at": iso_wib(state.get("captured_at") or state.get("timestamp")),
         "vehicles_in_view": state.get("occupancy"),
         "instant_co2_kg_h": instant.get("total_co2_kg_per_hr")
         if isinstance(instant, dict)
         else None,
+        "instant_co2eq_kg_h": instant_co2eq,
         "catatan": "kendaraan yang sedang terlihat di area pantau kamera saat ini, bukan arus per jam",
     }
 
@@ -242,10 +264,14 @@ def overview_payload(context: dict) -> dict:
         for key, value in (segment.get("emissions_kg_h") or {}).items()
         if value is not None
     }
+    physical_keys = {pollutant.lower() for pollutant in POLLUTANTS}
+    physical_emissions = {
+        key: value for key, value in emissions.items() if key in physical_keys
+    }
     history = segment.get("history") or {}
     return {
         "scope": "overview",
-        "satuan_emisi": "kg/jam (jumlah seluruh polutan)",
+        "satuan_emisi": "kg/jam (jumlah delapan polutan fisik; co2eq metrik turunan GWP100)",
         "kamera": context.get("camera"),
         "segmen": {
             "road_segment_id": segment.get("road_segment_id"),
@@ -254,7 +280,9 @@ def overview_payload(context: dict) -> dict:
             "status_data": segment.get("data_status"),
             "teramati_pada": segment.get("observed_at"),
         },
-        "total_emisi_kg_h": round(sum(emissions.values()), 4) if emissions else None,
+        "total_emisi_kg_h": round(sum(physical_emissions.values()), 4)
+        if physical_emissions
+        else None,
         "emisi_kg_h": emissions or None,
         "jumlah_sampel_historis": history.get("sample_count"),
         "volume_rata_rata_per_jam": history.get("avg_volume_per_hour"),

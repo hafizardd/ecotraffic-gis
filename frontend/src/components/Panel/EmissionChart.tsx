@@ -24,7 +24,7 @@ import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import StateNotice from "@/components/ui/state-notice";
 import { useLanguage } from "@/context/LanguageContext";
-import { useRollingCo2Series } from "@/hooks/useRollingCo2Series";
+import { useRollingCo2eqSeries } from "@/hooks/useRollingCo2eqSeries";
 import { formatG, formatLocalizedNumber, formatTimeWib } from "@/i18n/format";
 import type { EmissionUpdate } from "@/types";
 
@@ -44,7 +44,7 @@ function EmissionChart({
   unavailable = false,
 }: EmissionChartProps) {
   const { t, lang } = useLanguage();
-  const { rows, visibleData, loading, error, reload } = useRollingCo2Series(
+  const { rows, visibleData, loading, error, reload } = useRollingCo2eqSeries(
     cameraId,
     liveEmission,
   );
@@ -56,9 +56,9 @@ function EmissionChart({
     let sum = 0;
     let max = Number.NEGATIVE_INFINITY;
     for (const point of visibleData) {
-      sum += point.co2;
-      if (point.co2 > max) {
-        max = point.co2;
+      sum += point.co2eq;
+      if (point.co2eq > max) {
+        max = point.co2eq;
       }
     }
     return { average: sum / visibleData.length, peak: max };
@@ -160,9 +160,9 @@ function EmissionChart({
                       label={`${formatTimeWib(String(label), lang) ?? ""} WIB`}
                       rows={[
                         {
-                          name: "CO₂",
+                          name: "CO₂eq",
                           value: `${formatG(Number(payload[0].value), lang)} ${t("unit.gmin")}`,
-                          color: "var(--c-co2)",
+                          color: "var(--c-co2eq)",
                         },
                       ]}
                     />
@@ -171,11 +171,11 @@ function EmissionChart({
               />
               <Area
                 type="monotone"
-                dataKey="co2"
-                name="CO₂"
-                stroke="var(--c-co2)"
+                dataKey="co2eq"
+                name="CO₂eq"
+                stroke="var(--c-co2eq)"
                 strokeWidth={2}
-                fill="var(--c-co2)"
+                fill="var(--c-co2eq)"
                 fillOpacity={0.1}
                 dot={false}
                 activeDot={ACTIVE_DOT}
