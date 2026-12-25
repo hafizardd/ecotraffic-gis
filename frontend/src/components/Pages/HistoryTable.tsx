@@ -132,7 +132,7 @@ const MemoHistoryRow = memo(function HistoryDataRow({
         )}
       </TableCell>
       <TableCell emphasis className="text-right">
-        {formatLocalizedNumber(record.emissions_kg_h?.co2, lang, 1)}
+        {formatLocalizedNumber(record.emissions_kg_h?.co2eq, lang, 1)}
       </TableCell>
       <TableCell padding="bleed-end" className="text-right">
         {formatLocalizedNumber(record.total_emissions_kg_h, lang, 1)}
@@ -205,7 +205,7 @@ function HistoryTable({
             </span>
           </TableHead>
           <TableHead className="text-right">VKT, {t("unit.kmH")}</TableHead>
-          <TableHead className="text-right">CO₂, {t("unit.kgH")}</TableHead>
+          <TableHead className="text-right">CO₂eq, {t("unit.kgH")}</TableHead>
           <TableHead padding="bleed-end" className="w-33 text-right">
             {t("table.total")}, {t("unit.kgH")}
           </TableHead>
