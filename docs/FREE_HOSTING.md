@@ -71,8 +71,8 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `CORS_ORIGINS` = `https://<your-frontend>.workers.dev`
      - `EMBEDDED_TRACKER` = `true`
      - `TRACK_CAMS` = `atcs_balaikota_timur`
-     - `TRACK_FPS` = `6.0`
-     - `STREAM_FPS` = `6.0`
+     - `TRACK_FPS` = `6.25`
+     - `STREAM_FPS` = `6.25`
      - `DEBUG` = `false`
      - `BANGJO_FALLBACK_MODEL` = `openai/gpt-oss-20b` *(optional backup model on Groq when the primary model is rate-limited; reuses `GROQ_API_KEY`)*
      - `BANGJO_FALLBACK_BASE_URL` = *(optional — full chat completions URL if the backup model uses a different OpenAI-compatible provider)*

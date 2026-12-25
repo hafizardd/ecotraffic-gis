@@ -45,6 +45,7 @@ def store_frame(
     max_bytes: int,
     jpeg_quality: int,
     published_at: float | None = None,
+    captured_at: float | None = None,
     cv2_module: Any | None = None,
 ) -> None:
     payload = encode_frame(
@@ -53,10 +54,12 @@ def store_frame(
     if published_at is None:
         redis.setex(key, ttl_seconds, payload)
         return
-    # Publish JPEG and its identity atomically; readers use MGET.
+    # Publish JPEG and its timestamps atomically; readers use MGET.
     with redis.pipeline(transaction=True) as pipe:
         pipe.setex(key, ttl_seconds, payload)
         pipe.setex(f"{key}:published_at", ttl_seconds, str(published_at))
+        if captured_at is not None:
+            pipe.setex(f"{key}:captured_at", ttl_seconds, str(captured_at))
         pipe.execute()
 
 

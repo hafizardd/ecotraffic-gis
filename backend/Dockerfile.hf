@@ -25,8 +25,8 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     DEPLOY_MODE=full \
     EMBEDDED_TRACKER=true \
     TRACK_CAMS=atcs_balaikota_timur \
-    TRACK_FPS=6.0 \
-    STREAM_FPS=6.0 \
+    TRACK_FPS=6.25 \
+    STREAM_FPS=6.25 \
     PORT=7860
 
 WORKDIR /app

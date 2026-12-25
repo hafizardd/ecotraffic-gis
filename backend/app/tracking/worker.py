@@ -80,7 +80,9 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 cap = None
                 continue
             consecutive_misses = 0
-            state = process(tracker, state, frame, clock.captured_at)
+            state = process(
+                tracker, state, frame, clock.captured_at, filmed_at=clock.filmed_at
+            )
     finally:
         if tracker.db_writer is not None:
             tracker.db_writer.stop()

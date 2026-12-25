@@ -27,21 +27,25 @@ LiveStore = aioredis.Redis | InMemoryLiveHub
 
 async def get_snapshot(
     live: LiveStore, camera_id: str
-) -> tuple[bytes | None, bytes | None]:
-    """Latest annotated JPEG and the timestamp it was published at."""
+) -> tuple[bytes | None, bytes | None, bytes | None]:
+    """Latest annotated JPEG, its publish timestamp, and estimated filming time."""
     if isinstance(live, InMemoryLiveHub):
         return live.get_snapshot(camera_id)
     with metrics.REDIS_TIME.time():
-        payload, published_at = cast(
+        values = cast(
             "list[bytes | None]",
             await live.mget(
                 [
                     f"tracks:snapshot:{camera_id}",
                     f"tracks:snapshot:{camera_id}:published_at",
+                    f"tracks:snapshot:{camera_id}:captured_at",
                 ]
             ),
         )
-    return payload, published_at
+    payload = values[0] if len(values) > 0 else None
+    published_at = values[1] if len(values) > 1 else None
+    captured_at = values[2] if len(values) > 2 else None
+    return payload, published_at, captured_at
 
 
 async def get_ondemand_snapshot(live: LiveStore, camera_id: str) -> bytes | None:

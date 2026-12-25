@@ -58,8 +58,8 @@ os.environ.setdefault("YOLO_CONFIG_DIR", "/tmp/Ultralytics")
 os.environ.setdefault("DEPLOY_MODE", "full")
 os.environ.setdefault("EMBEDDED_TRACKER", "true")
 os.environ.setdefault("TRACK_CAMS", "atcs_balaikota_timur")
-os.environ.setdefault("TRACK_FPS", "6.0")
-os.environ.setdefault("STREAM_FPS", "6.0")
+os.environ.setdefault("TRACK_FPS", "6.25")
+os.environ.setdefault("STREAM_FPS", "6.25")
 
 from app.main import app as fastapi_app
 

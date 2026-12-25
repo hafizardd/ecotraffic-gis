@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +13,8 @@ import pytest
 
 from app.tracking.client.hls_buffer import (
     HlsPrefetchCapture,
+    HlsSegment,
+    _estimate_segment_starts,
     is_hls_url,
     parse_master_playlist,
     parse_media_playlist,
@@ -152,6 +155,7 @@ def test_prefetch_downloads_in_parallel_and_preserves_order_and_timestamps():
         url,
         "https://cctv.jogjakota.go.id/",
         workers=3,
+        start_segments=3,
         open_timeout=5.0,
         segment_timeout=5.0,
     )
@@ -208,3 +212,119 @@ def test_prefetch_downloads_in_parallel_and_preserves_order_and_timestamps():
         server.server_close()
 
     assert not tmpdir.exists()
+
+
+def test_estimate_segment_starts_handles_initial_poll_and_program_date_time():
+    segments = [
+        HlsSegment(seq=10, duration=10.0, url="https://cam.test/seg_10.ts"),
+        HlsSegment(seq=11, duration=10.0, url="https://cam.test/seg_11.ts"),
+    ]
+    # Initial connect: newest segment ended ~half a duration ago (995.0),
+    # so seg_11 started at 985.0 and seg_10 started at 975.0.
+    initial = _estimate_segment_starts(
+        segments, observed_at=1000.0, initial=True, poll_interval=1.5
+    )
+    assert initial == pytest.approx([975.0, 985.0])
+
+    # Subsequent poll: newest segment appeared within the last poll interval (~999.25).
+    polled = _estimate_segment_starts(
+        [segments[1]], observed_at=1000.0, initial=False, poll_interval=1.5
+    )
+    assert polled == pytest.approx([989.25])
+
+    # Explicit #EXT-X-PROGRAM-DATE-TIME overrides the heuristic.
+    explicit_start = datetime(2026, 12, 25, 6, 39, 32, tzinfo=UTC).timestamp()
+    explicit = _estimate_segment_starts(
+        [
+            HlsSegment(
+                seq=12,
+                duration=8.04,
+                url="https://cam.test/seg_12.ts",
+                program_date_time=explicit_start,
+            )
+        ],
+        observed_at=1000.0,
+        initial=True,
+        poll_interval=1.5,
+    )
+    assert explicit == pytest.approx([explicit_start])
+
+
+def test_prefetch_starts_near_live_edge_separately_from_worker_count():
+    requested: list[str] = []
+    media = (
+        "#EXTM3U\n"
+        "#EXT-X-TARGETDURATION:10\n"
+        "#EXT-X-MEDIA-SEQUENCE:10\n"
+        "#EXTINF:10.0,\n"
+        "seg_10.ts\n"
+        "#EXTINF:10.0,\n"
+        "seg_11.ts\n"
+        "#EXTINF:10.0,\n"
+        "seg_12.ts\n"
+    )
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            requested.append(self.path)
+            if self.path == "/chunklist.m3u8":
+                self._send(200, media.encode())
+            elif self.path.startswith("/seg_") and self.path.endswith(".ts"):
+                seg_num = int(self.path.removeprefix("/seg_").removesuffix(".ts"))
+                self._send(200, f"{seg_num}:3".encode())
+            else:
+                self._send(404, b"not found")
+
+        def _send(self, code: int, body: bytes) -> None:
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/chunklist.m3u8"
+    fake_cv2 = SimpleNamespace(VideoCapture=_FakeSegmentCap)
+
+    cap = HlsPrefetchCapture(
+        fake_cv2,
+        url,
+        None,
+        workers=3,
+        start_segments=1,
+        open_timeout=5.0,
+        segment_timeout=5.0,
+    )
+    try:
+        assert cap.start() is True
+        filmed_times = []
+        frames = []
+        for _ in range(3):
+            assert cap.grab() is True
+            ok, frame = cap.retrieve()
+            assert ok is True
+            frames.append(frame)
+            filmed = cap.frame_filmed_at()
+            assert filmed is not None
+            filmed_times.append(filmed)
+
+        # Only the newest segment (seg_12) was fetched even though workers=3.
+        assert frames == [(12, 0), (12, 1), (12, 2)]
+        assert "/seg_10.ts" not in requested
+        assert "/seg_11.ts" not in requested
+        assert "/seg_12.ts" in requested
+        # Estimated filming timestamps advance by 40 ms per 25 FPS frame.
+        assert (filmed_times[1] - filmed_times[0]).total_seconds() == pytest.approx(
+            0.04
+        )
+        assert (filmed_times[2] - filmed_times[1]).total_seconds() == pytest.approx(
+            0.04
+        )
+    finally:
+        cap.release()
+        server.shutdown()
+        server.server_close()

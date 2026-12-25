@@ -19,7 +19,12 @@ LivePublisher = redis.Redis | InMemoryLiveHub
 
 
 def save_snapshot(
-    live: LivePublisher, camera_id: str, frame: Any, published_at: float
+    live: LivePublisher,
+    camera_id: str,
+    frame: Any,
+    published_at: float,
+    *,
+    captured_at: float | None = None,
 ) -> None:
     if isinstance(live, InMemoryLiveHub):
         payload = encode_frame(
@@ -31,6 +36,7 @@ def save_snapshot(
             camera_id,
             payload,
             published_at,
+            captured_at=captured_at,
             ttl_seconds=settings.TRACK_SNAPSHOT_TTL_SECONDS,
         )
         return
@@ -42,6 +48,7 @@ def save_snapshot(
         max_bytes=settings.INFERENCE_FRAME_MAX_BYTES,
         jpeg_quality=settings.STREAM_JPEG_QUALITY,
         published_at=published_at,
+        captured_at=captured_at,
     )
 
 

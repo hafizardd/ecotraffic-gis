@@ -91,12 +91,18 @@ class _FrameBroadcaster:
             self._task = asyncio.create_task(self._poll())
 
     async def _poll(self) -> None:
-        interval = 1.0 / float(settings.STREAM_FPS)
+        stream_fps = float(settings.STREAM_FPS)
+        track_fps = float(settings.TRACK_FPS)
+        # Poll at 2x STREAM_FPS (Nyquist) so frame-publish jitter never skips a
+        # 6.25 FPS snapshot; only cap emission rate when STREAM_FPS < TRACK_FPS.
+        poll_interval = 0.5 / stream_fps
+        min_emit_gap = 0.0 if stream_fps >= track_fps else 1.0 / stream_fps
+        last_sent = float("-inf")
         last_warning = float("-inf")
         try:
             while self._viewers > 0:
                 try:
-                    payload, published_at = await live_store.get_snapshot(
+                    payload, published_at, captured_at = await live_store.get_snapshot(
                         self._live, self._camera_id
                     )
                 except Exception:
@@ -108,15 +114,21 @@ class _FrameBroadcaster:
                             exc_info=True,
                         )
                         last_warning = time.monotonic()
-                    await asyncio.sleep(interval)
+                    await asyncio.sleep(poll_interval)
                     continue
+                now_mono = time.monotonic()
                 if payload is None:
                     metrics.VIDEO_MISSING.inc()
                 elif (
-                    published_at is not None and published_at != self._latest_published
+                    published_at is not None
+                    and published_at != self._latest_published
+                    and (now_mono - last_sent) >= min_emit_gap
                 ):
                     self._latest_published = published_at
-                    part = mjpeg_part(payload, published_at, time.time())
+                    last_sent = now_mono
+                    part = mjpeg_part(
+                        payload, published_at, time.time(), captured_at=captured_at
+                    )
                     metrics.VIDEO_FRAMES.inc()
                     metrics.VIDEO_BYTES.labels("mjpeg").inc(len(payload))
                     self._latest_part = part
@@ -124,7 +136,7 @@ class _FrameBroadcaster:
                     previous = self._event
                     self._event = asyncio.Event()
                     previous.set()
-                await asyncio.sleep(interval)
+                await asyncio.sleep(poll_interval)
         except asyncio.CancelledError:
             pass
 
@@ -255,7 +267,7 @@ async def snapshot(db: AsyncSession | None, live: LiveStore, camera_id: str) -> 
 
 async def _cached_snapshot(live: LiveStore, camera_id: str) -> bytes | None:
     try:
-        payload, _ = await live_store.get_snapshot(live, camera_id)
+        payload, _, _ = await live_store.get_snapshot(live, camera_id)
         if payload is None:
             payload = await live_store.get_ondemand_snapshot(live, camera_id)
         return payload
