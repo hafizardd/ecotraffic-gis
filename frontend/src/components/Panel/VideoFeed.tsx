@@ -1,43 +1,16 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
-import { Maximize2, Pause, Play, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useHlsLiveStream } from "@/hooks/useHlsLiveStream";
 import { useMjpegStream } from "@/hooks/useMjpegStream";
 import { formatTimeWib } from "@/i18n/format";
 import {
-  resolveFeedBadgeLabel,
-  resolveFeedLagLabel,
-  type StreamStatus,
-} from "@/utils/streamStatus";
-
-// The feed is dark in both themes, so its status colours are fixed.
-const STATUS_DOT = {
-  live: "bg-[#6cd2a7]",
-  connecting: "bg-[#fec63a]",
-  delayed: "bg-[#fec63a]",
-  offline: "bg-[#ff6660]",
-  paused: "bg-white/60",
-} as const;
-
-type StatusTone = keyof typeof STATUS_DOT;
-
-function resolveTone(paused: boolean, status: StreamStatus): StatusTone {
-  if (paused) {
-    return "paused";
-  }
-  if (status === "streaming") {
-    return "live";
-  }
-  if (status === "error") {
-    return "offline";
-  }
-  if (status === "delayed") {
-    return "delayed";
-  }
-  return "connecting";
-}
+  resolveLiveVideoMode,
+  type LiveFrameReading,
+} from "@/utils/liveOverlay";
+import VideoHudControls from "./VideoHudControls";
 
 function resolveOfflineMeta(
   unavailable: boolean,
@@ -56,26 +29,72 @@ function resolveOfflineMeta(
 function VideoFeed({
   cameraId,
   unavailable = false,
+  onFrameReading,
 }: {
   cameraId: string | null;
   unavailable?: boolean;
+  onFrameReading?: (reading: LiveFrameReading | null) => void;
 }) {
   const { t, lang } = useLanguage();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
+  const mjpegCanvasRef = useRef<HTMLCanvasElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const expandRef = useRef<HTMLButtonElement>(null);
+
   const [expanded, setExpanded] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [showRoi, setShowRoi] = useState(true);
+  const [fallbackCameraId, setFallbackCameraId] = useState<string | null>(null);
 
-  const { effectiveStatus, gap, delaySeconds, hasFrame, frameAt } =
-    useMjpegStream({
-      cameraId,
-      canvasRef,
-      paused,
-      unavailable,
-    });
+  const configuredMode = resolveLiveVideoMode(
+    process.env.NEXT_PUBLIC_LIVE_VIDEO_MODE,
+  );
+  const hlsEnabled = configuredMode === "hls" && fallbackCameraId !== cameraId;
 
-  // Promote the same canvas to the top layer; keep one connection and decoder.
+  const handleFallbackToMjpeg = useCallback(() => {
+    setFallbackCameraId(cameraId);
+    onFrameReading?.(null);
+  }, [cameraId, onFrameReading]);
+
+  const vehicleLabels = useMemo(
+    () => ({
+      car: t("veh.car"),
+      motorcycle: t("veh.motorcycle"),
+      bus: t("veh.bus"),
+      truck: t("veh.truck"),
+    }),
+    [t],
+  );
+
+  const hlsStream = useHlsLiveStream({
+    cameraId,
+    videoRef,
+    overlayCanvasRef,
+    enabled: hlsEnabled,
+    paused,
+    unavailable,
+    showBoxes,
+    showRoi,
+    labels: vehicleLabels,
+    onFrameReading,
+    onFallbackToMjpeg: handleFallbackToMjpeg,
+  });
+
+  const mjpegStream = useMjpegStream({
+    cameraId,
+    canvasRef: mjpegCanvasRef,
+    enabled: !hlsEnabled,
+    paused,
+    unavailable,
+  });
+
+  const { effectiveStatus, gap, delaySeconds, hasFrame, frameAt } = hlsEnabled
+    ? hlsStream
+    : mjpegStream;
+
+  // Promote the same player to the top layer; keep one connection and decoder.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) {
@@ -100,20 +119,9 @@ function VideoFeed({
     requestAnimationFrame(() => expandRef.current?.focus());
   };
   const frameTime = frameAt != null ? formatTimeWib(frameAt, lang, true) : null;
-  const tone = resolveTone(paused, effectiveStatus);
-  const badgeLabel = resolveFeedBadgeLabel(paused, effectiveStatus, gap, t);
-  const lagLabel = resolveFeedLagLabel(
-    paused,
-    effectiveStatus,
-    delaySeconds,
-    t,
-  );
   const showOffline = !paused && effectiveStatus === "error";
   const showLoading =
     !paused && !unavailable && !hasFrame && effectiveStatus !== "error";
-
-  const tool =
-    "grid size-10 place-items-center rounded-md bg-black/70 text-white transition-colors duration-150 hover:bg-black [&_svg]:size-4";
 
   return (
     <div className="relative aspect-video w-full border-b bg-black">
@@ -135,73 +143,55 @@ function VideoFeed({
         )}
       >
         <div className="relative size-full">
-          <canvas
-            ref={canvasRef}
-            aria-label={t("feed.alt")}
-            role="img"
-            className={cn(
-              "size-full object-contain",
-              (paused || showOffline) && "opacity-40",
-            )}
-          />
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
-            <span
-              role="status"
-              className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-white/15 bg-black/75 text-caption font-medium"
-            >
-              <span className="flex items-center gap-2 px-3">
-                <span
-                  className={cn("size-2", STATUS_DOT[tone])}
-                  aria-hidden="true"
-                />
-                {badgeLabel}
-              </span>
-              {lagLabel ? (
-                <span className="flex items-center border-l border-white/20 bg-black/35 px-2.5 font-mono text-xs font-normal tabular-nums text-white/80">
-                  {lagLabel}
-                </span>
-              ) : null}
-            </span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                className={tool}
-                aria-pressed={paused}
-                aria-label={paused ? t("feed.play") : t("feed.pause")}
-                title={paused ? t("feed.play") : t("feed.pause")}
-                onClick={() => setPaused((value) => !value)}
-              >
-                {paused ? (
-                  <Play aria-hidden="true" />
-                ) : (
-                  <Pause aria-hidden="true" />
+          {hlsEnabled ? (
+            <>
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                autoPlay
+                aria-label={t("feed.alt")}
+                className={cn(
+                  "size-full object-contain",
+                  (paused || showOffline) && "opacity-40",
                 )}
-              </button>
-              {expanded ? (
-                <button
-                  type="button"
-                  autoFocus
-                  className={tool}
-                  onClick={close}
-                  aria-label={t("feed.exitFullscreen")}
-                  title={t("feed.exitFullscreen")}
-                >
-                  <X aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  ref={expandRef}
-                  type="button"
-                  className={tool}
-                  onClick={() => setExpanded(true)}
-                  aria-label={t("feed.fullscreen")}
-                  title={t("feed.fullscreen")}
-                >
-                  <Maximize2 aria-hidden="true" />
-                </button>
+              />
+              <canvas
+                ref={overlayCanvasRef}
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-0 size-full",
+                  (paused || showOffline) && "opacity-40",
+                )}
+              />
+            </>
+          ) : (
+            <canvas
+              ref={mjpegCanvasRef}
+              aria-label={t("feed.alt")}
+              role="img"
+              className={cn(
+                "size-full object-contain",
+                (paused || showOffline) && "opacity-40",
               )}
-            </div>
-          </div>
+            />
+          )}
+          <VideoHudControls
+            status={effectiveStatus}
+            gap={gap}
+            delaySeconds={delaySeconds}
+            showOverlayToggles={hlsEnabled}
+            showBoxes={showBoxes}
+            showRoi={showRoi}
+            paused={paused}
+            expanded={expanded}
+            expandRef={expandRef}
+            onToggleBoxes={() => setShowBoxes((value) => !value)}
+            onToggleRoi={() => setShowRoi((value) => !value)}
+            onTogglePause={() => setPaused((value) => !value)}
+            onExpand={() => setExpanded(true)}
+            onClose={close}
+          />
           {frameTime ? (
             <span className="absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1 font-mono text-xs">
               {t("feed.imageTime", { t: frameTime })}

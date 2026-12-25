@@ -1,5 +1,8 @@
-"""Live camera state and how fresh it is, without changing health state."""
+"""Live camera state, HLS part metadata, and freshness without I/O."""
 
+import math
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -10,6 +13,107 @@ from app.emissions.domain.camera_aggregation import (
     VEHICLE_TYPES,
     AggregatedEmission,
 )
+
+_SAFE_HLS_PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+@dataclass(frozen=True, slots=True)
+class HlsPartMeta:
+    """Metadata for one published lossless video part and its box timeline."""
+
+    part_id: str
+    seq: int
+    duration: float
+    pts_start: float
+    filmed_at: float
+    discontinuity: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "part_id": self.part_id,
+            "seq": self.seq,
+            "duration": round(self.duration, 4),
+            "pts_start": round(self.pts_start, 6),
+            "filmed_at": round(self.filmed_at, 3),
+            "discontinuity": self.discontinuity,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "HlsPartMeta":
+        return cls(
+            part_id=str(payload["part_id"]),
+            seq=int(payload["seq"]),
+            duration=float(payload["duration"]),
+            pts_start=float(payload["pts_start"]),
+            filmed_at=float(payload["filmed_at"]),
+            discontinuity=bool(payload.get("discontinuity", False)),
+        )
+
+
+def safe_hls_part_id(part_id: str) -> str | None:
+    """Validate a part identifier before looking up cached bytes (path guard)."""
+    if not part_id or not _SAFE_HLS_PART_ID.match(part_id):
+        return None
+    return part_id
+
+
+def iso_utc_ms(epoch_seconds: float) -> str:
+    """Format a UTC Unix timestamp with millisecond precision for HLS tags."""
+    dt = datetime.fromtimestamp(epoch_seconds, tz=UTC)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+
+
+def render_hls_playlist(
+    parts: Sequence[HlsPartMeta],
+    *,
+    discontinuity_sequence: int = 0,
+    target_duration_min: int = 2,
+) -> str:
+    """Render an RFC 8216 HLS v3 live media playlist with relative part URIs."""
+    if not parts:
+        raise ValueError("cannot render HLS playlist with no parts")
+    max_duration = max(part.duration for part in parts)
+    target_duration = max(target_duration_min, math.ceil(max_duration))
+    lines = [
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        f"#EXT-X-TARGETDURATION:{target_duration}",
+        f"#EXT-X-MEDIA-SEQUENCE:{parts[0].seq}",
+    ]
+    if discontinuity_sequence > 0:
+        lines.append(f"#EXT-X-DISCONTINUITY-SEQUENCE:{discontinuity_sequence}")
+    for index, part in enumerate(parts):
+        if part.discontinuity and index > 0:
+            lines.append("#EXT-X-DISCONTINUITY")
+        lines.append(f"#EXT-X-PROGRAM-DATE-TIME:{iso_utc_ms(part.filmed_at)}")
+        lines.append(f"#EXTINF:{part.duration:.3f},")
+        lines.append(f"parts/{part.part_id}.ts")
+    return "\n".join(lines) + "\n"
+
+
+def build_hls_boxes_payload(
+    *,
+    camera_id: str,
+    meta: HlsPartMeta,
+    width: int,
+    height: int,
+    roi: list[tuple[float, float]] | None,
+    frames: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the JSON box timeline published alongside a video part."""
+    return {
+        "part_id": meta.part_id,
+        "seq": meta.seq,
+        "camera_id": camera_id,
+        "pts_start": round(meta.pts_start, 6),
+        "duration": round(meta.duration, 4),
+        "filmed_at": round(meta.filmed_at, 3),
+        "discontinuity": meta.discontinuity,
+        "width": width,
+        "height": height,
+        "roi": [[round(x, 4), round(y, 4)] for x, y in roi] if roi else None,
+        "frames": frames,
+    }
 
 
 class FreshnessStatus(str, Enum):

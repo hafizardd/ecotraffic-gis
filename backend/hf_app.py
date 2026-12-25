@@ -60,6 +60,8 @@ os.environ.setdefault("EMBEDDED_TRACKER", "true")
 os.environ.setdefault("TRACK_CAMS", "atcs_balaikota_timur")
 os.environ.setdefault("TRACK_FPS", "6.25")
 os.environ.setdefault("STREAM_FPS", "6.25")
+os.environ.setdefault("LIVE_HLS_ENABLED", "true")
+os.environ.setdefault("LIVE_MJPEG_FALLBACK", "true")
 
 from app.main import app as fastapi_app
 

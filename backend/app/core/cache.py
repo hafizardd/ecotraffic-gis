@@ -200,15 +200,23 @@ dashboard_cache = ResponseCache()
 
 
 class DashboardGZipMiddleware(GZipMiddleware):
-    """Compress dashboard JSON and exports only.
+    """Compress dashboard JSON, exports, HLS playlists, and box timelines.
 
-    Video streams and JPEGs must pass through: gzip would buffer live frames.
+    Video streams (.ts, MJPEG) and JPEGs must pass through uncompressed.
     """
 
     async def __call__(self, scope, receive, send):
+        path = scope["path"]
         if scope["type"] == "http" and (
-            is_cacheable_path(scope["path"])
-            or scope["path"] == "/api/analytics/emissions/export"
+            is_cacheable_path(path)
+            or path == "/api/analytics/emissions/export"
+            or (
+                path.startswith("/api/cameras/")
+                and (
+                    path.endswith("/hls/playlist.m3u8")
+                    or ("/hls/parts/" in path and path.endswith(".json"))
+                )
+            )
         ):
             return await super().__call__(scope, receive, send)
         return await self.app(scope, receive, send)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import VideoFeed from "@/components/Panel/VideoFeed";
@@ -20,6 +20,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { fetchLatestSegmentEmissions } from "@/services/api";
 import { formatLocalizedNumber } from "@/i18n/format";
 import { isNewerSegment } from "@/utils/emissionAnalytics";
+import type { LiveFrameReading } from "@/utils/liveOverlay";
 
 function MapLoading() {
   const { t } = useLanguage();
@@ -62,6 +63,9 @@ export default function LiveMonitorPage() {
   const segmentEmissions = useSegmentEmissions();
   const { connectionStatus } = useEmissionsConnection();
   const now = useNow();
+  const [videoReading, setVideoReading] = useState<LiveFrameReading | null>(
+    null,
+  );
 
   const {
     data: latestResponse,
@@ -113,7 +117,11 @@ export default function LiveMonitorPage() {
       <PageHeader title={t("nav.live")} />
       <div className="flex flex-col @5xl:grid @5xl:grid-cols-monitor">
         <div className="contents min-w-0 flex-col @5xl:flex @5xl:border-r">
-          <VideoFeed cameraId={cameraId} unavailable={cameraUnavailable} />
+          <VideoFeed
+            cameraId={cameraId}
+            unavailable={cameraUnavailable}
+            onFrameReading={setVideoReading}
+          />
           <dl aria-label={t("metrics.aria")} className="border-b bg-background">
             <div className="p-4 md:px-6">
               <dt className="text-muted-foreground">{t("metric.flow")}</dt>
@@ -130,6 +138,7 @@ export default function LiveMonitorPage() {
         <div className="min-w-0">
           <VehicleCount
             emission={liveEmission}
+            syncedReading={videoReading}
             unavailable={vehicleUnavailable}
           />
           <EmissionStats

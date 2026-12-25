@@ -12,6 +12,7 @@ import {
   formatLocalizedNumber,
   formatTimeWib,
 } from "@/i18n/format";
+import type { LiveFrameReading } from "@/utils/liveOverlay";
 import { finiteNumber, vehicleCounts } from "./emissionReading";
 
 function formatVehicleValue(
@@ -30,23 +31,32 @@ function formatVehicleValue(
 
 function VehicleCount({
   emission,
+  syncedReading = null,
   unavailable = false,
 }: {
   emission: EmissionUpdate | null;
+  syncedReading?: LiveFrameReading | null;
   unavailable?: boolean;
 }) {
   const { t, lang } = useLanguage();
-  const counts = vehicleCounts(emission);
-  const isInstant = emission?.source === "tracking" && !!emission.occupancy;
-  const observed = formatTimeWib(emission?.timestamp, lang);
+  const hasReading = Boolean(syncedReading || emission);
+  const counts = syncedReading
+    ? syncedReading.occupancy
+    : vehicleCounts(emission);
+  const isInstant = Boolean(
+    syncedReading || (emission?.source === "tracking" && emission.occupancy),
+  );
+  const observed = syncedReading
+    ? formatTimeWib(syncedReading.filmedAtMs, lang)
+    : formatTimeWib(emission?.timestamp, lang);
 
   return (
     <Panel
       title={t("live.veh.title")}
       aside={observed ? `${observed} WIB` : null}
-      aria-busy={!emission && !unavailable}
+      aria-busy={!hasReading && !unavailable}
     >
-      {!emission && unavailable ? (
+      {!hasReading && unavailable ? (
         <StateNotice
           title={t("live.veh.emptyTitle")}
           description={t("live.veh.emptyMeta")}
@@ -61,7 +71,7 @@ function VehicleCount({
                   {t(labelKey)}
                 </dt>
                 <dd className="mt-2 font-heading text-3xl font-medium tabular-nums">
-                  {!emission ? (
+                  {!hasReading ? (
                     <Skeleton className="inline-block h-cap w-10" />
                   ) : (
                     formatVehicleValue(raw, isInstant, lang)

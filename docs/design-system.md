@@ -29,7 +29,7 @@ Copy rules:
 
 Data semantics that must stay visible:
 
-- Live vehicle tiles are **vehicles counted in the latest image**, not hourly volume. The panel shows the time of that image.
+- Live vehicle tiles are **vehicles counted in the displayed video frame** (synced directly from the same box timeline as the video overlay when HLS video is active, or from the latest tracking snapshot in MJPEG fallback), not hourly volume. The panel shows the filming time of that frame.
 - Flow, composition, and VKT are **hourly aggregates** from periodic camera counts.
 - VKT = flow × segment length (0.3494 km), shown as `km/jam` (rate), not a distance total.
 - Emission values are **mass rates**: `g/min` and `kg/jam` for each pollutant. CO₂ is the headline, but all eight are present.
@@ -149,11 +149,20 @@ Use `Intl.NumberFormat`/`Intl.DateTimeFormat`, not manual string replacement. Ke
 
 | State | Feed | Data panels | Copy / action |
 |---|---|---|---|
-| Live | Latest image, overlays | Current values | Normal; no banner |
-| Loading | Connecting overlay, spinner, previous image dimmed | Skeletons, dashes, `aria-busy` | "Menyinkronkan umpan kamera"; no fake values |
+| Live | Smooth live video with client-drawn vehicle boxes and monitored area; split 1px ruled HUD bar shows `Langsung` + filming lag (`tertunda N dtk` / `Ns behind`) once lag ≥ 2 s | Vehicle tiles stay locked to the displayed video frame; emissions and CO₂ chart stay current | Normal; no banner |
+| Loading | Connecting overlay, previous image dimmed | Skeletons, dashes, `aria-busy` | "Menyinkronkan umpan kamera"; no fake values |
 | Empty | Image live, monitored area visible, detections hidden, "no vehicles in monitored area" message | No zero-filled cards; an explicit empty explanation and a "expand to 24h" action | "Gambar terpantau, tanpa deteksi" |
-| Delayed | Latest image with age; overlays optional | Values dimmed / timestamped; no "current" claim | "Tertunda 8 dtk" |
+| Delayed | Latest image with stall gap; overlays optional | Values dimmed / timestamped; no "current" claim | "Tertunda 8 dtk" |
 | Error | Latest image retained, offline scrim, plain human error explanation (no diagnostic code) | Error card, retry, export disabled | "Umpan kamera terputus"; no stale values as current |
+
+### Live video HUD & overlays
+
+- The feed renders lossless camera video (`hls.js` on Chrome, Firefox, and Android; native HLS on Safari/iPhone) with a transparent `<canvas>` overlay aligned to the `object-contain` video rectangle so boxes stay locked to vehicles in both the dashboard card and fullscreen dialog.
+- When HLS video is unavailable or a slow connection repeatedly stalls, the feed falls back automatically to the annotated MJPEG stream without surfacing protocol errors or retry counters.
+- Top-left HUD: one 1px-ruled dark bar (`border-white/15 bg-black/75`) pairing the square live status dot + label with a right-hand monospace filming-lag cell (`tertunda N dtk` / `Ns behind`) whenever filming lag is ≥ 2 s.
+- Top-right HUD: square dark controls (40px, 44px on touch) for toggling **vehicle boxes** (`Kotak kendaraan` / `Vehicle boxes`), toggling the **monitored area** (`Area pantau` / `Monitored area`), pause/resume, and fullscreen. Both overlay toggles remain usable while paused and preserve the frozen frame.
+- Canvas overlays use the dark-mode data palette (`--v-car`, `--v-motorcycle`, `--v-bus`, `--v-truck` equivalents) for vehicles inside the monitored area, muted gray outlines outside it, and localized class labels (`#id Mobil` / `#id Car`) on a dark high-contrast strip—never raw model confidence or internal slugs.
+- Bottom-left HUD: filming time of the displayed frame in WIB (`Gambar HH.MM.SS WIB` / `Image HH:MM:SS WIB`), Space Mono 12px.
 
 Rules:
 

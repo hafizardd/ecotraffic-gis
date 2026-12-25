@@ -8,11 +8,13 @@ import type { StreamStatus } from "@/utils/streamStatus";
 export function useMjpegStream({
   cameraId,
   canvasRef,
+  enabled = true,
   paused,
   unavailable,
 }: {
   cameraId: string | null;
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  enabled?: boolean;
   paused: boolean;
   unavailable: boolean;
 }) {
@@ -24,7 +26,7 @@ export function useMjpegStream({
 
   // Reset the retained image only when the camera changes; pausing keeps it.
   useEffect(() => {
-    if (!cameraId) {
+    if (!cameraId || !enabled) {
       return;
     }
     let disposed = false;
@@ -43,10 +45,10 @@ export function useMjpegStream({
     return () => {
       disposed = true;
     };
-  }, [cameraId, canvasRef]);
+  }, [cameraId, canvasRef, enabled]);
 
   useEffect(() => {
-    if (!cameraId || paused || unavailable) {
+    if (!enabled || !cameraId || paused || unavailable) {
       return;
     }
     let disposed = false;
@@ -211,7 +213,7 @@ export function useMjpegStream({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [cameraId, canvasRef, paused, unavailable]);
+  }, [cameraId, canvasRef, enabled, paused, unavailable]);
 
   return {
     effectiveStatus: unavailable ? "error" : status,

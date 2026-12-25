@@ -46,6 +46,16 @@ class MediaPlaylist:
     segments: list[HlsSegment]
 
 
+@dataclass(frozen=True, slots=True)
+class DownloadedSegment:
+    """One prefetched upstream HLS segment ready for chunk-level processing."""
+
+    segment: HlsSegment
+    path: Path
+    filmed_start: float
+    gap_segments: int = 0
+
+
 def is_hls_url(url: str) -> bool:
     parsed = urlparse(url)
     return parsed.scheme in ("http", "https") and parsed.path.lower().endswith(".m3u8")
@@ -91,7 +101,7 @@ def parse_media_playlist(text: str, base_url: str) -> MediaPlaylist:
 
 
 def _poll_interval(target_duration: float) -> float:
-    return max(1.0, min(1.5, target_duration / 6.0))
+    return max(0.75, min(1.0, target_duration / 8.0))
 
 
 def _estimate_segment_starts(
@@ -269,6 +279,51 @@ class HlsPrefetchCapture:
         if self._last_filmed_at is None:
             return None
         return datetime.fromtimestamp(self._last_filmed_at, tz=UTC)
+
+    def next_segment(self) -> DownloadedSegment | None:
+        """Return the next prefetched segment file on disk for chunk processing.
+
+        Caller owns deleting ``DownloadedSegment.path`` once finished. Returns
+        ``None`` when the stream ends, times out, or hits repeated segment errors.
+        """
+        if not self.isOpened():
+            return None
+        skipped_segments = 0
+        while not self._stop.is_set():
+            deadline = time.monotonic() + self._segment_timeout
+            remaining = max(0.1, deadline - time.monotonic())
+            try:
+                item = self._queue.get(timeout=remaining)
+            except queue.Empty:
+                return None
+            if item is None:
+                return None
+            segment, start_epoch, future = item
+            remaining = max(0.1, deadline - time.monotonic())
+            try:
+                path = future.result(timeout=remaining)
+            except Exception:
+                path = None
+            if path is None or self._stop.is_set():
+                if self._stop.is_set():
+                    return None
+                skipped_segments += 1
+                if skipped_segments >= 2:
+                    return None
+                continue
+            gap_segments = 0
+            if self._prev_segment is not None:
+                delta_seq = segment.seq - self._prev_segment.seq
+                # Sequence jump > 1 means missed segments; rollback means restart.
+                gap_segments = max(0, delta_seq - 1) if delta_seq >= 1 else 1
+            self._prev_segment = segment
+            return DownloadedSegment(
+                segment=segment,
+                path=path,
+                filmed_start=start_epoch,
+                gap_segments=gap_segments,
+            )
+        return None
 
     def release(self) -> None:
         if self._stop.is_set():

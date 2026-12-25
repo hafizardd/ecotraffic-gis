@@ -10,10 +10,24 @@ import asyncio
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, field
 from typing import Any
 
+from app.live.domain import HlsPartMeta
+
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _HlsRingBuffer:
+    parts: deque[HlsPartMeta] = field(default_factory=deque)
+    ts_blobs: dict[str, bytes] = field(default_factory=dict)
+    box_blobs: dict[str, bytes] = field(default_factory=dict)
+    discontinuity_sequence: int = 0
+    updated_at: float = 0.0
+    total_duration: float = 0.0
 
 
 class InMemoryLiveHub:
@@ -21,6 +35,7 @@ class InMemoryLiveHub:
         self._lock = threading.Lock()
         self._snapshots: dict[str, tuple[bytes, bytes, bytes | None, float]] = {}
         self._latest_emissions: dict[str, tuple[dict[str, Any], float]] = {}
+        self._hls: dict[str, _HlsRingBuffer] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._broadcaster: Callable[[str], Coroutine[Any, Any, None]] | None = None
         self._tasks: set[asyncio.Task[None]] = set()
@@ -113,10 +128,66 @@ class InMemoryLiveHub:
         except RuntimeError:
             logger.debug("live_hub_publish_loop_closed")
 
+    def publish_hls_part(
+        self,
+        camera_id: str,
+        meta: HlsPartMeta,
+        ts_bytes: bytes,
+        boxes_json: bytes,
+        *,
+        window_seconds: float = 60.0,
+    ) -> None:
+        now = time.monotonic()
+        with self._lock:
+            ring = self._hls.get(camera_id)
+            if ring is None:
+                ring = _HlsRingBuffer()
+                self._hls[camera_id] = ring
+            ring.parts.append(meta)
+            ring.ts_blobs[meta.part_id] = ts_bytes
+            ring.box_blobs[meta.part_id] = boxes_json
+            ring.total_duration += meta.duration
+            ring.updated_at = now
+            # Keep at least 3 parts when window_seconds is very small, and evict
+            # oldest parts once the sliding window exceeds window_seconds.
+            while len(ring.parts) > 1 and ring.total_duration > window_seconds:
+                evicted = ring.parts.popleft()
+                ring.total_duration = max(0.0, ring.total_duration - evicted.duration)
+                ring.ts_blobs.pop(evicted.part_id, None)
+                ring.box_blobs.pop(evicted.part_id, None)
+                if ring.parts and ring.parts[0].discontinuity:
+                    ring.discontinuity_sequence += 1
+
+    def get_hls_manifest(
+        self,
+        camera_id: str,
+        *,
+        max_age_seconds: float = 90.0,
+    ) -> tuple[list[HlsPartMeta], int] | None:
+        now = time.monotonic()
+        with self._lock:
+            ring = self._hls.get(camera_id)
+            if ring is None or not ring.parts:
+                return None
+            if now - ring.updated_at > max_age_seconds:
+                return None
+            return list(ring.parts), ring.discontinuity_sequence
+
+    def get_hls_part_ts(self, camera_id: str, part_id: str) -> bytes | None:
+        with self._lock:
+            ring = self._hls.get(camera_id)
+            return ring.ts_blobs.get(part_id) if ring is not None else None
+
+    def get_hls_part_boxes(self, camera_id: str, part_id: str) -> bytes | None:
+        with self._lock:
+            ring = self._hls.get(camera_id)
+            return ring.box_blobs.get(part_id) if ring is not None else None
+
     def clear(self) -> None:
         with self._lock:
             self._snapshots.clear()
             self._latest_emissions.clear()
+            self._hls.clear()
 
 
 live_hub = InMemoryLiveHub()

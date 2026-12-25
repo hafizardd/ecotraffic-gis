@@ -46,6 +46,8 @@ jobs:
         env:
           STATIC_EXPORT: "true"
           NEXT_PUBLIC_EDGE_CACHE: "true"
+          NEXT_PUBLIC_LIVE_VIDEO_MODE: ${{ vars.NEXT_PUBLIC_LIVE_VIDEO_MODE || 'hls' }}
+          NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE: ${{ vars.NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE || 'true' }}
           NEXT_PUBLIC_WS_URL: ${{ vars.NEXT_PUBLIC_WS_URL || 'wss://lituldust-ecotraffic-gis.hf.space' }}
           NEXT_PUBLIC_TELEMETRY_ENABLED: "false"
         run: bun run build

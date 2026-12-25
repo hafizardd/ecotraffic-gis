@@ -44,6 +44,14 @@ class Settings(BaseSettings):
     # Full HD at 6 fps costs every viewer about 1 MB/s; 960 px costs about a third.
     STREAM_MAX_WIDTH: int = Field(default=960, gt=0)
     STREAM_FPS: float = Field(default=6.25, gt=0)
+    # 25 FPS browser-overlaid HLS stream: cuts downloaded upstream chunks into
+    # short lossless .ts parts + per-part box JSON files kept in a sliding window.
+    LIVE_HLS_ENABLED: bool = True
+    LIVE_HLS_PART_SECONDS: float = Field(default=2.0, gt=0)
+    LIVE_HLS_WINDOW_SECONDS: float = Field(default=60.0, gt=0)
+    # Keep updating annotated MJPEG snapshots alongside HLS during rollout and
+    # as a fallback for slow connections or browsers without HLS playback.
+    LIVE_MJPEG_FALLBACK: bool = True
 
     STREAM_REFERER: str = "https://cctv.jogjakota.go.id/"
 

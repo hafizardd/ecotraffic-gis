@@ -17,10 +17,58 @@ interface Context {
 type EdgeState = "HIT" | "STALE" | "MISS" | "REVALIDATED";
 
 const CACHE_NAME = "dashboard-api";
+const HLS_CACHE_NAME = "live-hls";
 const FRESH_UNTIL = "x-fresh-until";
 const STALE_UNTIL = "x-stale-until";
 // The rest describes one exchange with the Space (CORS, cookies, request IDs).
 const KEPT_HEADERS = ["content-type", "etag", "cache-control", "retry-after"];
+
+type HlsResourceKind = "playlist" | "video" | "boxes";
+
+const HLS_PLAYLIST_RE = /^\/api\/cameras\/[^/]+\/hls\/playlist\.m3u8$/;
+const HLS_VIDEO_PART_RE =
+  /^\/api\/cameras\/[^/]+\/hls\/parts\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.ts$/;
+const HLS_BOXES_PART_RE =
+  /^\/api\/cameras\/[^/]+\/hls\/parts\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.json$/;
+
+const HLS_RESOURCE_SPEC: Record<
+  HlsResourceKind,
+  { accept: string; expectedType: string; maxTtlSeconds: number }
+> = {
+  playlist: {
+    accept: "application/vnd.apple.mpegurl",
+    expectedType: "application/vnd.apple.mpegurl",
+    maxTtlSeconds: 1,
+  },
+  video: {
+    accept: "video/MP2T",
+    expectedType: "video/mp2t",
+    maxTtlSeconds: 60,
+  },
+  boxes: {
+    accept: "application/json",
+    expectedType: "application/json",
+    maxTtlSeconds: 60,
+  },
+};
+
+function classifyLiveHlsPath(path: string): HlsResourceKind | null {
+  if (HLS_PLAYLIST_RE.test(path)) {
+    return "playlist";
+  }
+  if (HLS_VIDEO_PART_RE.test(path)) {
+    return "video";
+  }
+  if (HLS_BOXES_PART_RE.test(path)) {
+    return "boxes";
+  }
+  return null;
+}
+
+/** True for published 25 FPS HLS playlists, video parts, and box timelines. */
+export function isLiveHlsPath(path: string): boolean {
+  return classifyLiveHlsPath(path) !== null;
+}
 
 /** Mirrors `is_cacheable_path` in backend/app/core/cache.py. */
 export function isCacheablePath(path: string): boolean {
@@ -166,13 +214,126 @@ function refreshInBackground(key: string, env: Env, ctx: Context) {
   );
 }
 
-async function readCache(key: string): Promise<Response | undefined> {
+async function readCache(
+  key: string,
+  cacheName: string = CACHE_NAME,
+): Promise<Response | undefined> {
   try {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(cacheName);
     return await cache.match(key);
   } catch (error) {
     console.warn("edge_cache_match_failed", error);
     return undefined;
+  }
+}
+
+function replyFromHlsCache(cached: Response): Response | null {
+  const freshFor = Number(cached.headers.get(FRESH_UNTIL)) - Date.now();
+  if (!(freshFor > 0)) {
+    return null;
+  }
+  const headers = new Headers();
+  const contentType = cached.headers.get("content-type");
+  if (contentType) {
+    headers.set("content-type", contentType);
+  }
+  const remaining = Math.max(1, Math.ceil(freshFor / 1000));
+  const immutable = (cached.headers.get("cache-control") ?? "").includes(
+    "immutable",
+  );
+  headers.set(
+    "cache-control",
+    immutable
+      ? `public, max-age=${remaining}, immutable`
+      : `public, max-age=${remaining}`,
+  );
+  headers.set("x-edge-cache", "HIT");
+  return new Response(cached.body, { status: 200, headers });
+}
+
+async function serveLiveHls(
+  request: Request,
+  url: URL,
+  kind: HlsResourceKind,
+  env: Env,
+  ctx: Context,
+): Promise<Response> {
+  // Ignore stray query parameters so every viewer hits the same edge copy.
+  const key = `${url.origin}${url.pathname}`;
+  const spec = HLS_RESOURCE_SPEC[kind];
+  const revalidate = wantsRevalidation(request);
+  if (!revalidate) {
+    const cached = await readCache(key, HLS_CACHE_NAME);
+    const hit = cached && replyFromHlsCache(cached);
+    if (hit) {
+      return hit;
+    }
+  }
+
+  try {
+    const askedAt = Date.now();
+    const upstream = await fetch(new URL(url.pathname, env.API_ORIGIN), {
+      headers: { accept: spec.accept },
+    });
+    const contentType = upstream.headers.get("content-type") ?? "";
+    const headers = new Headers();
+    if (contentType) {
+      headers.set("content-type", contentType);
+    }
+    headers.set("x-edge-cache", revalidate ? "REVALIDATED" : "MISS");
+
+    if (!upstream.ok) {
+      headers.set("cache-control", "no-store");
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers,
+      });
+    }
+
+    // Buffer the entire payload before storing so truncated transfers are never cached.
+    const body = await upstream.arrayBuffer();
+    const upstreamCc = upstream.headers.get("cache-control") ?? "";
+    const maxAge = Math.min(spec.maxTtlSeconds, seconds(upstreamCc, "max-age"));
+    const isValidType = contentType.toLowerCase().startsWith(spec.expectedType);
+    const cacheable =
+      upstream.status === 200 &&
+      body.byteLength > 0 &&
+      isValidType &&
+      maxAge > 0 &&
+      !upstreamCc.toLowerCase().includes("no-store");
+
+    if (cacheable) {
+      const immutable =
+        kind !== "playlist" && upstreamCc.toLowerCase().includes("immutable");
+      const publicCc = immutable
+        ? `public, max-age=${maxAge}, immutable`
+        : `public, max-age=${maxAge}`;
+      headers.set("cache-control", publicCc);
+      const stored = new Headers(headers);
+      stored.set(FRESH_UNTIL, String(askedAt + maxAge * 1000));
+      ctx.waitUntil(
+        caches
+          .open(HLS_CACHE_NAME)
+          .then((cache) =>
+            cache.put(
+              key,
+              new Response(body, { status: 200, headers: stored }),
+            ),
+          )
+          .catch((error) => console.warn("edge_hls_cache_put_failed", error)),
+      );
+    } else {
+      headers.set("cache-control", "no-store");
+    }
+
+    return new Response(body, { status: upstream.status, headers });
+  } catch (error) {
+    console.warn("edge_hls_origin_failed", error);
+    // No x-edge-cache header, so the browser falls back to the Space directly.
+    return Response.json(
+      { detail: "Backend unreachable" },
+      { status: 502, headers: { "cache-control": "no-store" } },
+    );
   }
 }
 
@@ -216,8 +377,14 @@ async function serveDashboardRead(
 const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && isCacheablePath(url.pathname)) {
-      return serveDashboardRead(request, url, env, ctx);
+    if (request.method === "GET") {
+      const hlsKind = classifyLiveHlsPath(url.pathname);
+      if (hlsKind !== null) {
+        return serveLiveHls(request, url, hlsKind, env, ctx);
+      }
+      if (isCacheablePath(url.pathname)) {
+        return serveDashboardRead(request, url, env, ctx);
+      }
     }
     return env.ASSETS.fetch(request);
   },
