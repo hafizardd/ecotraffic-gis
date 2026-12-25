@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { useLanguage } from "@/context/LanguageContext";
+import { useCameraSourceOffline } from "@/hooks/useCameraSourceOffline";
 import { useHlsLiveStream } from "@/hooks/useHlsLiveStream";
 import { useMjpegStream } from "@/hooks/useMjpegStream";
 import { formatTimeWib } from "@/i18n/format";
@@ -90,9 +91,14 @@ function VideoFeed({
     unavailable,
   });
 
-  const { effectiveStatus, gap, delaySeconds, hasFrame, frameAt } = hlsEnabled
-    ? hlsStream
-    : mjpegStream;
+  const stream = hlsEnabled ? hlsStream : mjpegStream;
+  const { gap, delaySeconds, hasFrame, frameAt } = stream;
+  // The players keep retrying underneath, so video returns with the source.
+  const sourceOffline = useCameraSourceOffline(
+    cameraId,
+    !unavailable && !paused && stream.effectiveStatus !== "streaming",
+  );
+  const effectiveStatus = sourceOffline ? "error" : stream.effectiveStatus;
 
   // Promote the same player to the top layer; keep one connection and decoder.
   useEffect(() => {
@@ -213,10 +219,12 @@ function VideoFeed({
               className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
             >
               <strong className="font-heading text-base font-medium">
-                {t("stream.offline")}
+                {t(sourceOffline ? "stream.sourceOffline" : "stream.offline")}
               </strong>
               <span className="text-caption text-white/80">
-                {resolveOfflineMeta(unavailable, hasFrame, t)}
+                {sourceOffline
+                  ? t("stream.sourceOfflineMeta")
+                  : resolveOfflineMeta(unavailable, hasFrame, t)}
               </span>
             </div>
           ) : null}
