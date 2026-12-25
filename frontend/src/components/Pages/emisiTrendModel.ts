@@ -1,13 +1,13 @@
 import {
-  EMISSION_DEFINITIONS,
-  ORDERED_POLLUTANTS,
+  EMISSION_SERIES_DEFINITIONS,
+  ORDERED_EMISSIONS,
 } from "@/constants/emissions";
-import type { EmissionTrendPoint, PollutantKey } from "@/types";
+import type { EmissionKey, EmissionTrendPoint } from "@/types";
 import { needsLogScale } from "@/utils/emissionAnalytics";
 
-export const DEFAULT_TREND_SERIES: PollutantKey[] = ["co", "nox", "tsp", "hc"];
+export const DEFAULT_TREND_SERIES: EmissionKey[] = ["co", "nox", "tsp", "hc"];
 
-export const TREND_SERIES_ITEMS = ORDERED_POLLUTANTS.map((item) => ({
+export const TREND_SERIES_ITEMS = ORDERED_EMISSIONS.map((item) => ({
   key: item.key,
   label: item.label,
   color: `var(--c-${item.key})`,
@@ -22,7 +22,7 @@ export const TREND_CHART_CONFIG = {
 
 function trendValue(
   point: EmissionTrendPoint | undefined,
-  key: PollutantKey,
+  key: EmissionKey,
 ): number | null {
   if (!point) {
     return null;
@@ -43,10 +43,10 @@ function buildLogTicks(domain: [number, number]): number[] {
 
 export function buildTrendChartModel(
   trendData: EmissionTrendPoint[],
-  selected: PollutantKey[],
+  selected: EmissionKey[],
 ) {
   const latestPoint = trendData.at(-1);
-  const series = EMISSION_DEFINITIONS.filter((item) =>
+  const series = EMISSION_SERIES_DEFINITIONS.filter((item) =>
     selected.includes(item.key),
   );
   const useLog = needsLogScale(

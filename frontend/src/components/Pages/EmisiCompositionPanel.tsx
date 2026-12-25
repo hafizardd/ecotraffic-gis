@@ -5,10 +5,10 @@ import { Swatch } from "@/components/charts/theme";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import StateNotice from "@/components/ui/state-notice";
-import { ORDERED_POLLUTANTS } from "@/constants/emissions";
+import { CO2EQ_DEFINITION, ORDERED_POLLUTANTS } from "@/constants/emissions";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatKg, formatSharePercent } from "@/i18n/format";
-import type { PollutantKey } from "@/types";
+import type { EmissionKey } from "@/types";
 
 export default function EmisiCompositionPanel({
   compositionByKey,
@@ -18,7 +18,7 @@ export default function EmisiCompositionPanel({
   failed,
   retryButton,
 }: {
-  compositionByKey: Map<PollutantKey, number | null>;
+  compositionByKey: Map<EmissionKey, number | null>;
   totalMass: number;
   loading: boolean;
   resolving: boolean;
@@ -27,6 +27,7 @@ export default function EmisiCompositionPanel({
 }) {
   const { t, lang } = useLanguage();
   const hasComposition = totalMass > 0;
+  const co2eqValue = compositionByKey.get(CO2EQ_DEFINITION.key) ?? null;
 
   let body: ReactNode;
   if (failed) {
@@ -98,6 +99,22 @@ export default function EmisiCompositionPanel({
               </div>
             );
           })}
+        </dl>
+        <dl className="tabular-nums">
+          <div className="flex h-10 items-center gap-2.5 border-b">
+            <Swatch color="var(--c-co2eq)" />
+            <dt className="flex-1 font-medium">{CO2EQ_DEFINITION.label}</dt>
+            {resolving ? (
+              <Skeleton className="h-3 w-36" />
+            ) : (
+              <>
+                <dd className="font-medium">{formatKg(co2eqValue, lang)}</dd>
+                <dd className="text-right text-caption text-muted-foreground">
+                  {t("emisi.comp.co2eqNote")}
+                </dd>
+              </>
+            )}
+          </div>
         </dl>
       </>
     );

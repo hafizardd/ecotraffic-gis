@@ -10,7 +10,7 @@ import { useEmissionAnalytics } from "@/context/EmissionAnalyticsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatWindowRangeWib } from "@/i18n/format";
 import { fetchEmissionTrend, fetchPollutantComposition } from "@/services/api";
-import type { PollutantKey } from "@/types";
+import type { EmissionKey } from "@/types";
 import { buildPeakSummary } from "@/utils/emissionAnalytics";
 import EmisiCompositionPanel from "./EmisiCompositionPanel";
 import EmisiPeakPanel from "./EmisiPeakPanel";
@@ -38,9 +38,10 @@ export default function EmisiTrenPage() {
   const compositionData = data?.composition.data;
 
   const { compositionByKey, totalMass } = useMemo(() => {
-    const map = new Map<PollutantKey, number | null>(
+    const map = new Map<EmissionKey, number | null>(
       (compositionData ?? []).map((item) => [item.key, item.kg_h ?? null]),
     );
+    // Sum strictly over the 8 physical pollutants; CO2eq is derived and must not double-count.
     const total = ORDERED_POLLUTANTS.reduce((sum, { key }) => {
       const value = map.get(key);
       return typeof value === "number" && Number.isFinite(value) && value > 0

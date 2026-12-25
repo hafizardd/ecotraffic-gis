@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cameras import repository as camera_repository
 from app.core.config import settings
 from app.emissions import repository as emission_repository
+from app.emissions.domain.gwp import calculate_co2eq
 from app.emissions.model import Emission
 from app.live.domain import FreshnessPolicy, add_freshness
 from app.live.repository import reader as live_store
@@ -61,6 +62,16 @@ async def _live_states(
 
 
 def _legacy_emission_payload(camera_id: str, emission: Emission, now: datetime) -> dict:
+    co2eq_g_min = calculate_co2eq(
+        emission.total_co2_g_per_min,
+        emission.total_ch4_g_per_min,
+        emission.total_n2o_g_per_min,
+    )
+    co2eq_kg_hr = calculate_co2eq(
+        emission.total_co2_kg_per_hr,
+        emission.total_ch4_kg_per_hr,
+        emission.total_n2o_kg_per_hr,
+    )
     payload = {
         "type": "emission_update",
         "camera_id": camera_id,
@@ -85,6 +96,12 @@ def _legacy_emission_payload(camera_id: str, emission: Emission, now: datetime) 
         "total_ch4_kg_per_hr": emission.total_ch4_kg_per_hr,
         "total_n2o_g_per_min": emission.total_n2o_g_per_min,
         "total_n2o_kg_per_hr": emission.total_n2o_kg_per_hr,
+        "total_co2eq_g_per_min": round(co2eq_g_min, 2)
+        if co2eq_g_min is not None
+        else None,
+        "total_co2eq_kg_per_hr": round(co2eq_kg_hr, 4)
+        if co2eq_kg_hr is not None
+        else None,
         "cycle_duration_s": emission.cycle_duration_s,
     }
     return add_freshness(

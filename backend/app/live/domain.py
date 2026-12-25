@@ -13,6 +13,7 @@ from app.emissions.domain.camera_aggregation import (
     VEHICLE_TYPES,
     AggregatedEmission,
 )
+from app.emissions.domain.gwp import calculate_co2eq
 
 _SAFE_HLS_PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
@@ -206,6 +207,16 @@ def camera_state(emission: AggregatedEmission, now: datetime) -> dict[str, Any]:
     vehicle_count = aggregate["vehicle_count"]
     emission_values = aggregate["emission"]
     last_captured_at = aggregate["last_captured_at"]
+    co2eq_g_min = calculate_co2eq(
+        emission_values.get("total_co2_g_per_min"),
+        emission_values.get("total_ch4_g_per_min"),
+        emission_values.get("total_n2o_g_per_min"),
+    )
+    co2eq_kg_hr = calculate_co2eq(
+        emission_values.get("total_co2_kg_per_hr"),
+        emission_values.get("total_ch4_kg_per_hr"),
+        emission_values.get("total_n2o_kg_per_hr"),
+    )
     return {
         "camera_id": emission.camera_id,
         "camera_database_id": emission.camera_database_id,
@@ -220,6 +231,12 @@ def camera_state(emission: AggregatedEmission, now: datetime) -> dict[str, Any]:
         "vehicle_count_semantics": aggregate["vehicle_count_semantics"],
         **{vehicle_type: vehicle_count[vehicle_type] for vehicle_type in VEHICLE_TYPES},
         **{field: emission_values[field] for field in EMISSION_RATE_FIELDS},
+        "total_co2eq_g_per_min": round(co2eq_g_min, 2)
+        if co2eq_g_min is not None
+        else None,
+        "total_co2eq_kg_per_hr": round(co2eq_kg_hr, 4)
+        if co2eq_kg_hr is not None
+        else None,
         "frame_acquisition_latency_s": aggregate["mean_frame_acquisition_latency_s"],
         "queue_wait_s": aggregate["mean_queue_wait_s"],
         "inference_latency_s": aggregate["mean_inference_latency_s"],

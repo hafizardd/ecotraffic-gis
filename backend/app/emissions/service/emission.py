@@ -8,6 +8,7 @@ from app.core.errors import BadRequest, NotFound
 from app.emissions import repository
 from app.emissions.domain.camera_aggregation import EMISSION_RATE_FIELDS
 from app.emissions.domain.display_fact import UNAVAILABLE, DisplayFact
+from app.emissions.domain.gwp import calculate_co2eq
 from app.emissions.model import Emission, EmissionAggregate
 from app.emissions.schema import (
     CameraEmissionsResponse,
@@ -38,7 +39,34 @@ async def camera_history(
     return CameraEmissionsResponse(
         camera_id=camera_id,
         total_records=len(emissions),
-        emissions=[EmissionRow.model_validate(e) for e in emissions],
+        emissions=[_to_emission_row(e) for e in emissions],
+    )
+
+
+def _to_emission_row(emission: Emission | EmissionAggregate) -> EmissionRow:
+    co2eq_g_min = calculate_co2eq(
+        emission.total_co2_g_per_min,
+        emission.total_ch4_g_per_min,
+        emission.total_n2o_g_per_min,
+    )
+    co2eq_kg_hr = calculate_co2eq(
+        emission.total_co2_kg_per_hr,
+        emission.total_ch4_kg_per_hr,
+        emission.total_n2o_kg_per_hr,
+    )
+    return EmissionRow.model_validate(
+        {
+            "id": emission.id,
+            "timestamp": emission.timestamp,
+            "car": emission.car,
+            "motorcycle": emission.motorcycle,
+            "bus": emission.bus,
+            "truck": emission.truck,
+            **{field: getattr(emission, field) for field in EMISSION_RATE_FIELDS},
+            "total_co2eq_g_per_min": round(co2eq_g_min or 0.0, 2),
+            "total_co2eq_kg_per_hr": round(co2eq_kg_hr or 0.0, 4),
+            "cycle_duration_s": emission.cycle_duration_s,
+        }
     )
 
 
@@ -55,6 +83,16 @@ async def summary(db: AsyncSession) -> EmissionSummaryResponse:
         policy=FreshnessPolicy.from_settings(settings),
     )
     active = 1 if camera_pk is not None else 0
+    co2eq_g_min = calculate_co2eq(
+        aggregate.total_co2_g_per_min if aggregate is not None else 0.0,
+        aggregate.total_ch4_g_per_min if aggregate is not None else 0.0,
+        aggregate.total_n2o_g_per_min if aggregate is not None else 0.0,
+    )
+    co2eq_kg_hr = calculate_co2eq(
+        aggregate.total_co2_kg_per_hr if aggregate is not None else 0.0,
+        aggregate.total_ch4_kg_per_hr if aggregate is not None else 0.0,
+        aggregate.total_n2o_kg_per_hr if aggregate is not None else 0.0,
+    )
     return EmissionSummaryResponse(
         total_cameras_active=active,
         **{
@@ -64,6 +102,8 @@ async def summary(db: AsyncSession) -> EmissionSummaryResponse:
             )
             for field in EMISSION_RATE_FIELDS
         },  # ty: ignore[invalid-argument-type]
+        total_co2eq_g_per_min=round(co2eq_g_min or 0.0, 2),
+        total_co2eq_kg_per_hr=round(co2eq_kg_hr or 0.0, 4),
         by_vehicle=VehicleSummary(
             car=aggregate.car if aggregate is not None else 0,
             motorcycle=aggregate.motorcycle if aggregate is not None else 0,

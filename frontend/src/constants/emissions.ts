@@ -1,4 +1,31 @@
-export const EMISSION_DEFINITIONS = [
+// IPCC AR6 GWP100 factors for client-side fallback during rolling deploys.
+const GWP_100 = {
+  co2: 1,
+  ch4: 27,
+  n2o: 273,
+} as const;
+
+export function calculateCo2eq(
+  co2: unknown,
+  ch4: unknown,
+  n2o: unknown,
+): number | null {
+  if (
+    typeof co2 !== "number" ||
+    typeof ch4 !== "number" ||
+    typeof n2o !== "number" ||
+    !Number.isFinite(co2) ||
+    !Number.isFinite(ch4) ||
+    !Number.isFinite(n2o)
+  ) {
+    return null;
+  }
+  return GWP_100.co2 * co2 + GWP_100.ch4 * ch4 + GWP_100.n2o * n2o;
+}
+
+// Physical pollutants only; never include derived metrics like CO2eq here so
+// physical mass totals and 100% composition bars cannot double-count.
+const EMISSION_DEFINITIONS = [
   {
     key: "tsp",
     field: "total_tsp_g_per_min",
@@ -49,10 +76,17 @@ export const EMISSION_DEFINITIONS = [
   },
 ] as const;
 
-type EmissionKey = (typeof EMISSION_DEFINITIONS)[number]["key"];
+export const CO2EQ_DEFINITION = {
+  key: "co2eq",
+  field: "total_co2eq_g_per_min",
+  hourlyField: "total_co2eq_kg_per_hr",
+  label: "CO₂eq",
+} as const;
+
+type PhysicalEmissionKey = (typeof EMISSION_DEFINITIONS)[number]["key"];
 
 // CO₂ leads as the headline pollutant; the rest follow by typical mass.
-const DISPLAY_ORDER: EmissionKey[] = [
+const DISPLAY_ORDER: PhysicalEmissionKey[] = [
   "co2",
   "co",
   "nox",
@@ -66,3 +100,15 @@ const DISPLAY_ORDER: EmissionKey[] = [
 export const ORDERED_POLLUTANTS = [...EMISSION_DEFINITIONS].sort(
   (a, b) => DISPLAY_ORDER.indexOf(a.key) - DISPLAY_ORDER.indexOf(b.key),
 );
+
+export const EMISSION_SERIES_DEFINITIONS = [
+  ...EMISSION_DEFINITIONS,
+  CO2EQ_DEFINITION,
+] as const;
+
+// CO₂eq sits right next to CO₂ for easy comparison in lists and trend toggles.
+export const ORDERED_EMISSIONS = [
+  ORDERED_POLLUTANTS[0],
+  CO2EQ_DEFINITION,
+  ...ORDERED_POLLUTANTS.slice(1),
+] as const;

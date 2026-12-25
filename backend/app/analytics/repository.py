@@ -22,9 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics.domain import HISTORY_SORTS, VEHICLE_KEYS, AnalyticsFilter
 from app.cameras.model import Camera
+from app.emissions.domain.gwp import DERIVED_EMISSIONS
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.emissions.model import SegmentEmission
-from app.emissions.repository import rate, source_mode_expression
+from app.emissions.repository import co2eq_rate, rate, source_mode_expression
 from app.segments.domain import SEGMENT_ID
 from app.segments.model import CameraRoadSegment, RoadSegment
 
@@ -188,6 +189,7 @@ def segment_means(filters: AnalyticsFilter, bucket_seconds: int | None = None):
                 )
                 for p in POLLUTANTS
             ],
+            func.avg(co2eq_rate(facts.c.pollutant_totals_g_h)).label("co2eq_kg_h"),
             func.count().label("sample_count"),
             func.max(
                 func.coalesce(
@@ -214,7 +216,7 @@ def trend_query(filters: AnalyticsFilter, seconds: int):
             means.c.timestamp,
             *[
                 func.sum(means.c[f"{p.lower()}_kg_h"]).label(f"{p.lower()}_kg_h")
-                for p in POLLUTANTS
+                for p in (*POLLUTANTS, *DERIVED_EMISSIONS)
             ],
             func.count().label("segment_count"),
             func.sum(means.c.sample_count).label("sample_count"),
@@ -228,7 +230,10 @@ def trend_query(filters: AnalyticsFilter, seconds: int):
 def composition_query(filters: AnalyticsFilter):
     means = segment_means(filters)
     return select(
-        *[func.sum(means.c[f"{p.lower()}_kg_h"]).label(p) for p in POLLUTANTS],
+        *[
+            func.sum(means.c[f"{p.lower()}_kg_h"]).label(p)
+            for p in (*POLLUTANTS, *DERIVED_EMISSIONS)
+        ],
         func.sum(means.c.sample_count).label("sample_count"),
         func.sum(means.c.estimated_sample_count).label("estimated_sample_count"),
     )

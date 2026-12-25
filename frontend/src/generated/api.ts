@@ -64,6 +64,8 @@ export interface EmissionRow {
   total_ch4_kg_per_hr: number;
   total_n2o_g_per_min: number;
   total_n2o_kg_per_hr: number;
+  total_co2eq_g_per_min: number;
+  total_co2eq_kg_per_hr: number;
   cycle_duration_s: number;
 }
 
@@ -153,6 +155,7 @@ export const PollutantCompositionItemKey = {
   co2: "co2",
   ch4: "ch4",
   n2o: "n2o",
+  co2eq: "co2eq",
 } as const;
 
 export interface PollutantCompositionItem {
@@ -222,6 +225,7 @@ export interface PollutantRates {
   co2?: number | null;
   ch4?: number | null;
   n2o?: number | null;
+  co2eq?: number | null;
 }
 
 export interface VehicleRates {
@@ -342,6 +346,8 @@ export interface EmissionSummaryResponse {
   total_ch4_kg_per_hr: number;
   total_n2o_g_per_min: number;
   total_n2o_kg_per_hr: number;
+  total_co2eq_g_per_min: number;
+  total_co2eq_kg_per_hr: number;
   by_vehicle: VehicleSummary;
   last_updated: string | null;
   active_cameras?: number;
@@ -365,6 +371,7 @@ export interface EmissionTrendPoint {
   co2_kg_h?: number | null;
   ch4_kg_h?: number | null;
   n2o_kg_h?: number | null;
+  co2eq_kg_h?: number | null;
   segment_count: number;
   sample_count: number;
   estimated_sample_count: number;

@@ -26,6 +26,7 @@ class PollutantRates(BaseModel):
     co2: float | None = None
     ch4: float | None = None
     n2o: float | None = None
+    co2eq: float | None = None
 
 
 class VehicleRates(BaseModel):
@@ -126,6 +127,7 @@ class EmissionTrendPoint(BaseModel):
     co2_kg_h: float | None = None
     ch4_kg_h: float | None = None
     n2o_kg_h: float | None = None
+    co2eq_kg_h: float | None = None
     segment_count: int
     sample_count: int
     estimated_sample_count: int
@@ -138,7 +140,7 @@ class EmissionTrendResponse(AnalyticsEnvelope):
 
 class PollutantCompositionItem(BaseModel):
     pollutant: str
-    key: Literal["tsp", "co", "nox", "so2", "hc", "co2", "ch4", "n2o"]
+    key: Literal["tsp", "co", "nox", "so2", "hc", "co2", "ch4", "n2o", "co2eq"]
     kg_h: float | None = None
 
 

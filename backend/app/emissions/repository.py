@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SyncSessions, get_sync_engine
 from app.emissions.domain.camera_aggregation import AggregatedEmission
+from app.emissions.domain.gwp import GWP_100
 from app.emissions.domain.segment_observation import SegmentTrafficObservation
 from app.emissions.domain.tier2_factors import POLLUTANTS, VEHICLE_CATEGORIES
 from app.emissions.model import (
@@ -46,6 +47,15 @@ def source_mode_expression():
 def rate(column, pollutant: str):
     # Missing old pollutant values stay null; absence must never become zero.
     return cast(column[pollutant].astext, Float) / 1000.0
+
+
+def co2eq_rate(column):
+    """Derived IPCC AR6 GWP100 CO2eq rate in kg/h; NULL propagates if any term is NULL."""
+    return (
+        GWP_100["CO2"] * rate(column, "CO2")
+        + GWP_100["CH4"] * rate(column, "CH4")
+        + GWP_100["N2O"] * rate(column, "N2O")
+    )
 
 
 async def latest_by_camera(
