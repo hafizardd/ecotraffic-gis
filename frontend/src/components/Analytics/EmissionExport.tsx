@@ -75,9 +75,11 @@ export default function EmissionExport({
     mutate();
   }
 
+  const popoverOpen = open && !disabled;
+
   return (
     <Popover
-      open={open && !disabled}
+      open={popoverOpen}
       onOpenChange={(next) => {
         if (!disabled && !isPending) {
           setOpen(next);
