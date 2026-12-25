@@ -64,6 +64,8 @@ def test_latest_state_store_writes_flat_aggregated_payload_with_ttl():
     assert payload["vehicle_count_semantics"] == "mean_observed_snapshot_count"
     assert payload["timestamp"] == "2026-08-21T12:00:00+00:00"
     assert payload["total_co_g_per_min"] > 0
+    assert payload["total_co2eq_g_per_min"] > payload["total_co2_g_per_min"]
+    assert payload["total_co2eq_kg_per_hr"] > payload["total_co2_kg_per_hr"]
     assert load_camera_state(redis_client, "camera-1") == payload
 
 

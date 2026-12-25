@@ -17,9 +17,11 @@ import type {
   VehicleRates as ApiVehicleRates,
 } from "@/generated/api";
 
-export type PollutantKey =
-  "tsp" | "co" | "nox" | "so2" | "hc" | "co2" | "ch4" | "n2o";
-type PollutantRates = Record<PollutantKey, number | null>;
+type PollutantKey = "tsp" | "co" | "nox" | "so2" | "hc" | "co2" | "ch4" | "n2o";
+export type EmissionKey = PollutantKey | "co2eq";
+type PollutantRates = Record<PollutantKey, number | null> & {
+  co2eq?: number | null;
+};
 export type VehicleKey = "car" | "motorcycle" | "bus" | "truck";
 export type VehicleRates = ApiVehicleRates;
 

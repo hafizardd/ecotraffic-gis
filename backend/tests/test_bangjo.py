@@ -1402,3 +1402,57 @@ async def test_bangjo_chat_returns_not_found_when_the_segment_is_missing(ask_ban
 
     assert response["needs_selection"] is True
     assert response["detail"] == "Segmen 'SEG-0137' tidak ditemukan."
+
+
+def test_bangjo_co2eq_context_and_overview_do_not_double_count():
+    segment = SimpleNamespace(
+        road_segment_id="SEG-0137", name="Jalan Kenari", length_km=0.3494
+    )
+    emission = SimpleNamespace(
+        period_end=datetime(2026, 12, 24, 12, 0, tzinfo=UTC),
+        vehicle_count_semantics="interval_count",
+        pollutant_totals_g_h={
+            "TSP": 1000.0,
+            "NOx": 1000.0,
+            "SO2": 1000.0,
+            "HC": 1000.0,
+            "CO": 1000.0,
+            "CO2": 2000.0,
+            "CH4": 1000.0,
+            "N2O": 1000.0,
+        },
+        volume_per_hour={"car": 10},
+        vkt_km_h={"car": 3.5},
+        raw_counts={"car": 1},
+    )
+    display = SimpleNamespace(
+        emission=emission,
+        data_status="observed",
+        borrowed_from=None,
+        is_static=False,
+        is_interpolated=False,
+    )
+    seg_ctx = segment_context(segment, display, None)
+    assert seg_ctx["emissions_kg_h"]["co2eq"] == pytest.approx(2.0 + 27.0 + 273.0)
+
+    overview = overview_payload({"segment": seg_ctx})
+    # Physical total is 1+1+1+1+1+2+1+1 = 9.0 kg/h; co2eq (302.0) must not be added.
+    assert overview["total_emisi_kg_h"] == pytest.approx(9.0)
+    assert overview["emisi_kg_h"]["co2eq"] == pytest.approx(302.0)
+
+    live = live_now(
+        {
+            "captured_at": "2026-12-24T12:00:00Z",
+            "occupancy": {"car": 3},
+            "instant_emission": {
+                "total_co2_kg_per_hr": 10.0,
+                "total_ch4_kg_per_hr": 0.1,
+                "total_n2o_kg_per_hr": 0.01,
+                "total_co2eq_kg_per_hr": 15.43,
+            },
+        }
+    )
+    assert live is not None
+    assert live["instant_co2eq_kg_h"] == pytest.approx(15.43)
+    assert project_knowledge.is_meta_query("Apa itu CO2eq?")
+    assert "GWP100" in project_knowledge.PROJECT_KNOWLEDGE["emisi"]

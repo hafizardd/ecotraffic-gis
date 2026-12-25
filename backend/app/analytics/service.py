@@ -22,6 +22,7 @@ from app.analytics.domain import (
 from app.core.config import settings
 from app.core.errors import InvalidInput, TooLarge
 from app.emissions.domain.fact_serializer import UNITS, serialize_fact, utc
+from app.emissions.domain.gwp import DERIVED_EMISSIONS
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.segments.domain import SEGMENT_ID
 
@@ -69,7 +70,7 @@ async def latest(db: AsyncSession, filters: AnalyticsFilter) -> dict:
             and all(s["emissions_kg_h"][p.lower()] is not None for s in segments)
             else None
         )
-        for p in POLLUTANTS
+        for p in (*POLLUTANTS, *DERIVED_EMISSIONS)
     }
     oldest = min((s["observed_at"] for s in segments), default=None)
     return {
@@ -114,7 +115,8 @@ async def composition(db: AsyncSession, filters: AnalyticsFilter) -> dict:
         "sample_count": row["sample_count"] or 0,
         "estimated_sample_count": row["estimated_sample_count"] or 0,
         "data": [
-            {"pollutant": p, "key": p.lower(), "kg_h": row[p]} for p in POLLUTANTS
+            {"pollutant": p, "key": p.lower(), "kg_h": row[p]}
+            for p in (*POLLUTANTS, *DERIVED_EMISSIONS)
         ],
     }
 

@@ -12,7 +12,15 @@ import {
   numberDuplicateNames,
   pageWindow,
 } from "../src/utils/emissionAnalytics.ts";
-import { isValidRealtimeSegment } from "../src/utils/schemas.ts";
+import {
+  isValidRealtimeSegment,
+  parseCameraEmissionMessage,
+} from "../src/utils/schemas.ts";
+import {
+  calculateCo2eq,
+  ORDERED_EMISSIONS,
+  ORDERED_POLLUTANTS,
+} from "../src/constants/emissions.ts";
 import { EMPTY_VALUE, formatChartTick } from "../src/i18n/format.ts";
 
 const now = "2026-09-10T12:00:00.000Z";
@@ -104,6 +112,27 @@ test("all eight zero pollutants are valid; missing/nonfinite payloads are reject
   };
   assert.equal(isValidRealtimeSegment(row), true);
   assert.equal(
+    isValidRealtimeSegment({
+      ...row,
+      emissions_kg_h: { ...row.emissions_kg_h, co2eq: 0 },
+    }),
+    true,
+  );
+  assert.equal(
+    isValidRealtimeSegment({
+      ...row,
+      emissions_kg_h: { ...row.emissions_kg_h, co2eq: null },
+    }),
+    true,
+  );
+  assert.equal(
+    isValidRealtimeSegment({
+      ...row,
+      emissions_kg_h: { ...row.emissions_kg_h, co2eq: Infinity },
+    }),
+    false,
+  );
+  assert.equal(
     isValidRealtimeSegment({ ...row, emissions_kg_h: { co2: 1 } }),
     false,
   );
@@ -115,6 +144,38 @@ test("all eight zero pollutants are valid; missing/nonfinite payloads are reject
     false,
   );
   assert.equal(isValidRealtimeSegment(null), false);
+});
+
+test("CO2eq uses IPCC AR6 GWP100, preserves nulls, and stays out of physical pollutant list", () => {
+  assert.equal(calculateCo2eq(100, 2, 0.5), 100 + 27 * 2 + 273 * 0.5);
+  assert.equal(calculateCo2eq(0, 0, 0), 0);
+  assert.equal(calculateCo2eq(100, null, 0.5), null);
+  assert.equal(calculateCo2eq(100, 2, undefined), null);
+  assert.equal(calculateCo2eq(NaN, 2, 0.5), null);
+  assert.equal(ORDERED_POLLUTANTS.length, 8);
+  assert.equal(
+    ORDERED_POLLUTANTS.some((item) => item.key === "co2eq"),
+    false,
+  );
+  assert.equal(ORDERED_EMISSIONS.length, 9);
+  assert.equal(ORDERED_EMISSIONS[1].key, "co2eq");
+  assert.ok(
+    parseCameraEmissionMessage({
+      camera_id: "cam",
+      timestamp: now,
+      total_co2_g_per_min: 10,
+      total_co2eq_g_per_min: 12.5,
+    }),
+  );
+  assert.equal(
+    parseCameraEmissionMessage({
+      camera_id: "cam",
+      timestamp: now,
+      total_co2_g_per_min: 10,
+      total_co2eq_g_per_min: Infinity,
+    }),
+    null,
+  );
 });
 
 test("pagination window keeps first/last and collapses gaps", () => {

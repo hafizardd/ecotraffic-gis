@@ -17,6 +17,7 @@ const pollutantRatesSchema = z.object({
   co2: nullableFiniteNumber,
   ch4: nullableFiniteNumber,
   n2o: nullableFiniteNumber,
+  co2eq: nullableFiniteNumber.optional(),
 });
 
 const realtimeSegmentSchema = z.object({
@@ -38,6 +39,7 @@ const cameraEmissionMessageSchema = z
     camera_id: z.string(),
     timestamp: z.string(),
     total_co2_g_per_min: z.number(),
+    total_co2eq_g_per_min: z.number().finite().optional(),
   })
   .passthrough();
 

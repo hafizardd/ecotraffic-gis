@@ -77,20 +77,20 @@ export const common = {
     "veh.truck": "Truk",
     "live.emis.title": "Emisi saat ini",
     "live.emis.caption":
-      "Nilai delapan polutan pada pembacaan terbaru di Jalan Kenari, dalam gram per menit dan kilogram per jam.",
+      "Nilai delapan polutan dan CO₂eq pada pembacaan terbaru di Jalan Kenari, dalam gram per menit dan kilogram per jam.",
     "live.emis.emptyTitle": "Belum ada pembacaan emisi",
     "live.emis.emptyMeta":
       "Nilai polutan akan muncul setelah kamera mengirim pembacaan pertama.",
     "table.pollutant": "Polutan",
-    "live.roll.title": "CO₂, 30 menit terakhir",
+    "live.roll.title": "CO₂eq, 30 menit terakhir",
     "live.roll.avg": "Rata-rata",
     "live.roll.aria":
-      "Grafik garis laju CO₂ selama 30 menit terakhir di Simpang Balaikota",
-    "live.roll.loading": "Memuat grafik CO₂",
-    "live.roll.emptyTitle": "Belum ada riwayat CO₂",
+      "Grafik garis laju CO₂eq selama 30 menit terakhir di Simpang Balaikota",
+    "live.roll.loading": "Memuat grafik CO₂eq",
+    "live.roll.emptyTitle": "Belum ada riwayat CO₂eq",
     "live.roll.emptyMeta":
       "Grafik akan terisi setelah beberapa pembacaan tersimpan.",
-    "live.roll.errorTitle": "Grafik CO₂ tidak tersedia",
+    "live.roll.errorTitle": "Grafik CO₂eq tidak tersedia",
     "live.roll.errorMeta": "Riwayat emisi gagal dimuat.",
     "stream.offlineNoImageMeta": "Mencoba tersambung kembali otomatis.",
     "live.roll.peak": "Puncak",
@@ -171,20 +171,20 @@ export const common = {
     "veh.truck": "Truck",
     "live.emis.title": "Current emissions",
     "live.emis.caption":
-      "Eight pollutant values in the latest reading on Jalan Kenari, in grams per minute and kilograms per hour.",
+      "Eight pollutant values and CO₂eq in the latest reading on Jalan Kenari, in grams per minute and kilograms per hour.",
     "live.emis.emptyTitle": "No emission reading yet",
     "live.emis.emptyMeta":
       "Pollutant values will appear after the camera sends its first reading.",
     "table.pollutant": "Pollutant",
-    "live.roll.title": "CO₂, last 30 minutes",
+    "live.roll.title": "CO₂eq, last 30 minutes",
     "live.roll.avg": "Average",
     "live.roll.aria":
-      "Line chart of the CO₂ rate over the last 30 minutes at Simpang Balaikota",
-    "live.roll.loading": "Loading the CO₂ chart",
-    "live.roll.emptyTitle": "No CO₂ history yet",
+      "Line chart of the CO₂eq rate over the last 30 minutes at Simpang Balaikota",
+    "live.roll.loading": "Loading the CO₂eq chart",
+    "live.roll.emptyTitle": "No CO₂eq history yet",
     "live.roll.emptyMeta":
       "The chart fills in after a few readings are stored.",
-    "live.roll.errorTitle": "CO₂ chart unavailable",
+    "live.roll.errorTitle": "CO₂eq chart unavailable",
     "live.roll.errorMeta": "Emission history failed to load.",
     "stream.offlineNoImageMeta": "Reconnecting automatically.",
     "live.roll.peak": "Peak",

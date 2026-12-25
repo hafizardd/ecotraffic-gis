@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from app.emissions.domain.gwp import calculate_co2eq
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.emissions.model import SegmentEmission
 
@@ -28,6 +29,17 @@ def serialize_fact(row, now: datetime, stale_after_seconds: int) -> dict:
     age = max(0, (now - utc(observed)).total_seconds())
     estimated = row["vehicle_count_semantics"] == "snapshot_occupancy"
     totals = row["pollutant_totals_g_h"] or {}
+    emissions_kg_h = {
+        p.lower(): (
+            float(totals[p]) / 1000 if p in totals and totals[p] is not None else None
+        )
+        for p in POLLUTANTS
+    }
+    emissions_kg_h["co2eq"] = calculate_co2eq(
+        emissions_kg_h["co2"],
+        emissions_kg_h["ch4"],
+        emissions_kg_h["n2o"],
+    )
 
     def iso(value):
         return value.isoformat() if isinstance(value, datetime) else value
@@ -51,10 +63,7 @@ def serialize_fact(row, now: datetime, stale_after_seconds: int) -> dict:
         "freshness_seconds": age,
         "stale_after_seconds": stale_after_seconds,
         "freshness_status": "fresh" if age <= stale_after_seconds else "stale",
-        "emissions_kg_h": {
-            p.lower(): float(totals[p]) / 1000 if p in totals else None
-            for p in POLLUTANTS
-        },
+        "emissions_kg_h": emissions_kg_h,
         "volume_per_hour": row["volume_per_hour"],
         "vkt_km_h": row["vkt_km_h"],
         "raw_counts": row["raw_counts"],

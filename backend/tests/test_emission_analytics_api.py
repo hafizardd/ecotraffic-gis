@@ -143,6 +143,7 @@ async def test_trend_averages_samples_of_the_single_segment(api):
         assert (
             point[f"{p.lower()}_kg_h"] == 2
         )  # mean(1, 3); old version and synthetic excluded
+    assert point["co2eq_kg_h"] == pytest.approx(2 + 27.0 * 2 + 273.0 * 2)
     assert point["segment_count"] == 1
     assert point["sample_count"] == 2
 
@@ -153,8 +154,11 @@ async def test_composition_uses_the_single_segment(api):
         await client.get("/api/analytics/emissions/composition", params=params)
     ).json()
     assert composition["segment_id"] == SEGMENT
-    assert len(composition["data"]) == 8
-    assert all(p["kg_h"] == 2 for p in composition["data"])
+    assert len(composition["data"]) == 9
+    by_key = {item["key"]: item["kg_h"] for item in composition["data"]}
+    for p in POLLUTANTS:
+        assert by_key[p.lower()] == 2
+    assert by_key["co2eq"] == pytest.approx(2 + 27.0 * 2 + 273.0 * 2)
 
 
 async def test_latest_has_eight_pollutants_and_actual_freshness(api):
@@ -165,8 +169,11 @@ async def test_latest_has_eight_pollutants_and_actual_freshness(api):
     assert len(data["segments"]) == 1
     assert data["segments"][0]["segment_id"] == SEGMENT
     assert data["summary"]["emissions_kg_h"]["co2"] == 3
+    assert data["summary"]["emissions_kg_h"]["co2eq"] == pytest.approx(
+        3 + 27.0 * 3 + 273.0 * 3
+    )
     for row in data["segments"]:
-        assert set(row["emissions_kg_h"]) == {p.lower() for p in POLLUTANTS}
+        assert set(row["emissions_kg_h"]) == {p.lower() for p in POLLUTANTS} | {"co2eq"}
         assert row["freshness_seconds"] >= 0
         assert row["processed_at"] and row["observed_at"]
         assert row["calculation_version"] == 2
@@ -197,6 +204,9 @@ async def test_history_pagination_and_exports_use_identical_facts(api):
     rows = list(csv.DictReader(io.StringIO(csv_response.text.lstrip("\ufeff"))))
     assert len(rows) == 2
     assert float(rows[0]["co2_kg_h"]) == records[0]["emissions_kg_h"]["co2"]
+    assert float(rows[0]["co2eq_kg_h"]) == pytest.approx(
+        records[0]["emissions_kg_h"]["co2eq"]
+    )
     assert float(rows[0]["car_vehicles_h"]) == records[0]["volume_per_hour"]["car"]
 
 
