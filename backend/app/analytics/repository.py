@@ -65,6 +65,7 @@ _HISTORY_CURSOR_COLUMNS = (
     literal(None).label("raw_counts"),
     literal(None).label("category_pollutant_breakdown_g_h"),
 )
+_EXPORT_FACT_COLUMNS = _HISTORY_CURSOR_COLUMNS
 _MEANS_COLUMNS = (
     SegmentEmission.road_segment_id,
     SegmentEmission.period_start,
@@ -451,10 +452,38 @@ async def history_page(
     return rows, await count_history(db, filters) if page > 1 else 0
 
 
+def export_query(filters: AnalyticsFilter, order: str = "desc"):
+    """Index-aligned deduplicated export query without unused JSONB blobs or CTE re-sort."""
+    period_order = (
+        SegmentEmission.period_start.desc()
+        if order == "desc"
+        else SegmentEmission.period_start.asc()
+    )
+    return (
+        _fact_base_query(
+            source_mode=filters.source_mode,
+            quality_status=filters.quality_status,
+            segment_id=filters.segment_id,
+            columns=_EXPORT_FACT_COLUMNS,
+        )
+        .where(
+            SegmentEmission.period_start >= filters.start,
+            SegmentEmission.period_start < filters.end,
+        )
+        .distinct(SegmentEmission.road_segment_id, SegmentEmission.period_start)
+        .order_by(
+            SegmentEmission.road_segment_id,
+            period_order,
+            SegmentEmission.calculation_version.desc(),
+            SegmentEmission.calculated_at.desc(),
+        )
+    )
+
+
 async def stream_history(
-    db: AsyncSession, filters: AnalyticsFilter
+    db: AsyncSession, filters: AnalyticsFilter, order: str = "desc"
 ) -> AsyncIterator[RowMapping]:
-    query = history_query(filters).execution_options(yield_per=500)
+    query = export_query(filters, order=order).execution_options(yield_per=500)
     stream = await db.stream(query)
     try:
         async for row in stream.mappings():

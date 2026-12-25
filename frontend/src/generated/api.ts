@@ -859,6 +859,7 @@ export const HistoryApiAnalyticsEmissionsHistoryGetQualityStatus = {
 
 export type ExportApiAnalyticsEmissionsExportGetParams = {
   format?: ExportApiAnalyticsEmissionsExportGetFormat;
+  order?: ExportApiAnalyticsEmissionsExportGetOrder;
   from?: string | null;
   to?: string | null;
   quality_status?: ExportApiAnalyticsEmissionsExportGetQualityStatus;
@@ -872,6 +873,14 @@ export type ExportApiAnalyticsEmissionsExportGetFormat =
 export const ExportApiAnalyticsEmissionsExportGetFormat = {
   csv: "csv",
   json: "json",
+} as const;
+
+export type ExportApiAnalyticsEmissionsExportGetOrder =
+  (typeof ExportApiAnalyticsEmissionsExportGetOrder)[keyof typeof ExportApiAnalyticsEmissionsExportGetOrder];
+
+export const ExportApiAnalyticsEmissionsExportGetOrder = {
+  asc: "asc",
+  desc: "desc",
 } as const;
 
 export type ExportApiAnalyticsEmissionsExportGetQualityStatus =

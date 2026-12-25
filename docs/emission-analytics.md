@@ -74,7 +74,7 @@ The router at `/api/analytics/emissions` exposes:
 - `GET /composition` for the eight-pollutant distribution.
 - `GET /vehicles` for flow, VKT, class composition and the hourly series.
 - `GET /history` for the paginated analytical ledger.
-- `GET /export?format=csv|json` for the same filtered facts used by history.
+- `GET /export?format=csv|json&order=asc|desc` for the same filtered facts used by history, streamed directly off the period-start index in the requested chronological order (`desc` by default).
 
 All endpoints auto-scope to the one monitored segment; there are no segment or
 corridor filter parameters. The time range is limited to 31 days, export to

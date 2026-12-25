@@ -7,21 +7,14 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
 import type { AnalyticsQuery, EmissionAnalyticsFilter } from "@/types";
 import { expireAnalyticsHttpCache } from "@/services/api";
 import { useSegmentEmissions } from "@/hooks/useLiveEmissions";
-import {
-  analyticsAnchor,
-  analyticsQuery,
-  filterFromSearch,
-  searchWithFilter,
-} from "@/utils/emissionAnalytics";
+import { useUrlAnalyticsFilter } from "@/hooks/useUrlAnalyticsFilter";
+import { analyticsAnchor, analyticsQuery } from "@/utils/emissionAnalytics";
 import { useEmissionsConnection } from "./EmissionsContext";
 
 interface AnalyticsContextValue {
@@ -31,9 +24,6 @@ interface AnalyticsContextValue {
   setFilter: (patch: Partial<EmissionAnalyticsFilter>) => void;
 }
 
-const DEFAULT_FILTER = filterFromSearch("");
-const noSubscription = () => () => {};
-
 const AnalyticsContext = createContext<AnalyticsContextValue | null>(null);
 
 export function EmissionAnalyticsProvider({
@@ -42,34 +32,9 @@ export function EmissionAnalyticsProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const pathname = usePathname();
   const segmentEmissions = useSegmentEmissions();
   const { connectionStatus } = useEmissionsConnection();
-  const hydrated = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
-  // The URL is only readable after hydration, so null means "not read yet".
-  const [urlFilter, setUrlFilter] = useState<EmissionAnalyticsFilter | null>(
-    null,
-  );
-  if (hydrated && urlFilter === null) {
-    setUrlFilter(filterFromSearch(window.location.search));
-  }
-  const filter = urlFilter ?? DEFAULT_FILTER;
-
-  // Runs on navigation too: links between analytics pages carry no filter.
-  useEffect(() => {
-    if (!urlFilter) {
-      return;
-    }
-    const { search, hash } = window.location;
-    const next = searchWithFilter(search, urlFilter);
-    if (next !== search) {
-      window.history.replaceState(null, "", `${pathname}${next}${hash}`);
-    }
-  }, [urlFilter, pathname]);
+  const { filter, setFilter } = useUrlAnalyticsFilter();
 
   const invalidateAnalytics = useCallback(() => {
     void queryClient.invalidateQueries({
@@ -82,10 +47,6 @@ export function EmissionAnalyticsProvider({
     expireAnalyticsHttpCache();
     invalidateAnalytics();
   }, [invalidateAnalytics]);
-
-  const setFilter = useCallback((patch: Partial<EmissionAnalyticsFilter>) => {
-    setUrlFilter((previous) => ({ ...(previous ?? DEFAULT_FILTER), ...patch }));
-  }, []);
 
   const following = !filter.from && !filter.to;
 

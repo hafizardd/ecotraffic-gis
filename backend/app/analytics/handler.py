@@ -94,8 +94,9 @@ async def export(
     db: ReadAnalyticsDb,
     filters: HistoryFiltersDep,
     format: Literal["csv", "json"] = "csv",
+    order: Literal["asc", "desc"] = "desc",
 ):
-    output = await service.export(db, filters, format)
+    output = await service.export(db, filters, format, order=order)
     return StreamingResponse(
         iter(lambda: output.read(64 * 1024), ""),
         media_type="text/csv" if format == "csv" else "application/json",

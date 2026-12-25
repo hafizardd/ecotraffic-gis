@@ -185,7 +185,7 @@ Rules:
 - **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants and the 30-minute CO₂ chart on the right. In one column the map goes last.
 - **Emisi & Tren.** The trend with series toggles, mass composition, CO₂ peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
-- **Riwayat.** Export in the toolbar, then the table edge to edge.
+- **Riwayat.** Date-range filter (`Semua` · `1j` · `24j` · `Kustom` in WIB) and Export CSV (with anchored confirmation popover naming the active range) in the toolbar, then the table edge to edge.
 - **Bang Jo.** A 400px panel that slides over the page, full screen on phones. Nothing behind it moves. Answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).
 
 Each figure appears once per view. A bar may repeat the numbers in the list under it, and nothing else may.
