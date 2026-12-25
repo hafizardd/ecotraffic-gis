@@ -6,7 +6,11 @@ import { Maximize2, Pause, Play, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMjpegStream } from "@/hooks/useMjpegStream";
 import { formatTimeWib } from "@/i18n/format";
-import { resolveFeedBadgeLabel, type StreamStatus } from "@/utils/streamStatus";
+import {
+  resolveFeedBadgeLabel,
+  resolveFeedLagLabel,
+  type StreamStatus,
+} from "@/utils/streamStatus";
 
 // The feed is dark in both themes, so its status colours are fixed.
 const STATUS_DOT = {
@@ -97,10 +101,10 @@ function VideoFeed({
   };
   const frameTime = frameAt != null ? formatTimeWib(frameAt, lang, true) : null;
   const tone = resolveTone(paused, effectiveStatus);
-  const badgeLabel = resolveFeedBadgeLabel(
+  const badgeLabel = resolveFeedBadgeLabel(paused, effectiveStatus, gap, t);
+  const lagLabel = resolveFeedLagLabel(
     paused,
     effectiveStatus,
-    gap,
     delaySeconds,
     t,
   );
@@ -143,13 +147,20 @@ function VideoFeed({
           <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
             <span
               role="status"
-              className="flex h-8 items-center gap-2 rounded-md bg-black/70 px-3 text-caption font-medium"
+              className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-white/15 bg-black/75 text-caption font-medium"
             >
-              <span
-                className={cn("size-2", STATUS_DOT[tone])}
-                aria-hidden="true"
-              />
-              {badgeLabel}
+              <span className="flex items-center gap-2 px-3">
+                <span
+                  className={cn("size-2", STATUS_DOT[tone])}
+                  aria-hidden="true"
+                />
+                {badgeLabel}
+              </span>
+              {lagLabel ? (
+                <span className="flex items-center border-l border-white/20 bg-black/35 px-2.5 font-mono text-xs font-normal tabular-nums text-white/80">
+                  {lagLabel}
+                </span>
+              ) : null}
             </span>
             <div className="flex gap-1">
               <button
