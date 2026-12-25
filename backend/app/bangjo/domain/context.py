@@ -6,7 +6,7 @@ Missing pieces stay ``None`` - nothing is fabricated.
 import hashlib
 import json
 from collections.abc import Collection, Iterable, Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from functools import reduce
 from operator import add
 
@@ -21,8 +21,25 @@ from app.segments.model import RoadSegment
 WIB = timezone(timedelta(hours=7))
 
 
-def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value is not None else None
+def iso_wib(value: datetime | str | None) -> str | None:
+    """Format a timestamp (datetime or ISO string) in WIB (UTC+7)."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        try:
+            dt = datetime.fromisoformat(raw)
+        except ValueError:
+            return None
+    elif isinstance(value, datetime):
+        dt = value
+    else:
+        return None
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(WIB).isoformat()
 
 
 def _emissions_kg_h(totals: dict | None) -> dict:
@@ -49,7 +66,7 @@ def hourly_point(emission: SegmentEmission | Mapping) -> dict:
         totals = emission.pollutant_totals_g_h
         volume = emission.volume_per_hour
     return {
-        "hour": period_start.isoformat(),
+        "hour": iso_wib(period_start),
         "emissions_kg_h": _emissions_kg_h(totals),
         "volume_per_hour": volume,
         "is_interpolated": bool(calc_meta.get("is_interpolated")),
@@ -68,8 +85,8 @@ def camera_context(
         "name": camera.name,
         "status": camera.status,
         "is_active": camera.is_active,
-        "last_success_at": _iso(camera.last_success_at),
-        "last_error_at": _iso(camera.last_error_at),
+        "last_success_at": iso_wib(camera.last_success_at),
+        "last_error_at": iso_wib(camera.last_error_at),
         "freshness_status": freshness.status.value,
         "data_age_seconds": freshness.age_seconds,
     }
@@ -80,8 +97,8 @@ def history_summary(row: Mapping) -> dict | None:
         return None
     return {
         "sample_count": row["sample_count"],
-        "first_observed_at": _iso(row["first_observed_at"]),
-        "last_observed_at": _iso(row["last_observed_at"]),
+        "first_observed_at": iso_wib(row["first_observed_at"]),
+        "last_observed_at": iso_wib(row["last_observed_at"]),
         "avg_volume_per_hour": {key: row[f"{key}_veh_h"] for key in VEHICLE_KEYS},
         "avg_vkt_km_h": {key: row[f"{key}_vkt"] for key in VEHICLE_KEYS},
         "avg_emissions_kg_h": {
@@ -97,7 +114,7 @@ def live_now(state: dict | None) -> dict | None:
         return None
     instant = state.get("instant_emission") or {}
     return {
-        "observed_at": state.get("captured_at") or state.get("timestamp"),
+        "observed_at": iso_wib(state.get("captured_at") or state.get("timestamp")),
         "vehicles_in_view": state.get("occupancy"),
         "instant_co2_kg_h": instant.get("total_co2_kg_per_hr")
         if isinstance(instant, dict)
@@ -198,7 +215,7 @@ def segment_context(
         "road_segment_id": segment.road_segment_id,
         "name": segment.name,
         "length_km": segment.length_km,
-        "observed_at": _iso(emission.period_end) if emission else None,
+        "observed_at": iso_wib(emission.period_end) if emission else None,
         "data_status": display.data_status if display else "unavailable",
         "is_estimated": bool(display and display.data_status != OBSERVED),
         "borrowed_from": display.borrowed_from if display else None,
