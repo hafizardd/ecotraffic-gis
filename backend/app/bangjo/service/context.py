@@ -16,6 +16,7 @@ from app.bangjo.domain.context import (
     camera_context,
     history_summary,
     hourly_point,
+    iso_wib,
     live_now,
     midnight_wib,
     overview_payload,
@@ -96,7 +97,7 @@ async def build(
             lambda s: repository.facts_since(s, segment_db_id, series_start),
         )
     return {
-        "generated_at": now.isoformat(),
+        "generated_at": iso_wib(now),
         "camera": camera_context(camera, now, FreshnessPolicy.from_settings(settings)),
         "segment": segment_context(segment, display, history_summary(history)),
         "hourly_series": [hourly_point(fact) for fact in series],
@@ -125,7 +126,7 @@ async def _build_sequential(
         db, segment.id, midnight_wib(now).astimezone(UTC)
     )
     return {
-        "generated_at": now.isoformat(),
+        "generated_at": iso_wib(now),
         "camera": camera_context(camera, now, FreshnessPolicy.from_settings(settings)),
         "segment": segment_context(segment, display, history_summary(history)),
         "hourly_series": [hourly_point(fact) for fact in series],
@@ -142,7 +143,7 @@ async def build_overview(
 ) -> dict:
     """Dataset summary for the one monitored camera and segment."""
     context = await build(db, live, SEGMENT_ID, session_factory=session_factory) or {
-        "generated_at": datetime.now(UTC).isoformat(),
+        "generated_at": iso_wib(datetime.now(UTC)),
         "camera": None,
         "segment": None,
         "hourly_series": [],
@@ -175,7 +176,7 @@ async def build_for_scope(
     if kind == "meta":
         return (
             {
-                "generated_at": datetime.now(UTC).isoformat(),
+                "generated_at": iso_wib(datetime.now(UTC)),
                 **build_meta_context(message),
             },
             "Pengetahuan proyek",

@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -12,8 +13,15 @@ from app.bangjo.client import BangJoLLMError, ask
 from app.bangjo.domain import guardrails, project_knowledge
 from app.bangjo.domain.answer import validate_markdown
 from app.bangjo.domain.context import (
+    WIB,
+    camera_context,
     chat_cache_key,
+    history_summary,
+    hourly_point,
+    iso_wib,
+    live_now,
     overview_payload,
+    segment_context,
     verify_context_result,
 )
 from app.bangjo.domain.conversation import (
@@ -33,6 +41,7 @@ from app.bangjo.service import context as contexts
 from app.core.config import settings
 from app.core.errors import UpstreamFailed
 from app.emissions.domain.tier2_factors import POLLUTANTS
+from app.live.domain import FreshnessPolicy
 from app.live.repository.memory import InMemoryLiveHub
 
 
@@ -425,6 +434,14 @@ def test_system_prompt_allows_light_tables_but_forbids_headers():
     assert "Jangan pakai heading" in prompt
 
 
+def test_system_prompt_marks_times_as_already_wib():
+    prompt = system_prompt("general")
+
+    assert "sudah dalam WIB" in prompt
+    assert "JANGAN mengonversi" in prompt
+    assert "Konversi semua waktu UTC" not in prompt
+
+
 # --- context builders ---------------------------------------------------------
 
 
@@ -593,8 +610,9 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
 
     context = await contexts.build(db, live)
 
+    assert context["generated_at"].endswith("+07:00")
     assert context["camera"]["camera_id"] == "atcs_balaikota_timur"
-    assert context["camera"]["last_success_at"] == moment.isoformat()
+    assert context["camera"]["last_success_at"] == moment.astimezone(wib).isoformat()
     assert context["segment"]["road_segment_id"] == "SEG-0137"
     assert context["segment"]["emissions_kg_h"]["co2"] == 2.0
     assert context["segment"]["emissions_kg_h"]["nox"] == 0.5
@@ -649,6 +667,304 @@ async def test_build_overview_context_and_payload_use_the_single_segment(monkeyp
     assert payload["total_emisi_kg_h"] == 2.0
     assert payload["jumlah_sampel_historis"] == 4
     assert payload["volume_rata_rata_per_jam"] == {"car": 50}
+
+
+_UTC_ISO_PATTERN = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00|-00:00)"
+)
+
+
+def _iter_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for nested in value.values():
+            yield from _iter_strings(nested)
+    elif isinstance(value, (list, tuple)):
+        for nested in value:
+            yield from _iter_strings(nested)
+
+
+def test_iso_wib_converts_utc_crosses_midnight_and_keeps_missing_none():
+    daytime_utc = datetime(2026, 12, 24, 11, 59, tzinfo=UTC)
+    late_utc = datetime(2026, 12, 24, 18, 30, tzinfo=UTC)
+
+    assert iso_wib(daytime_utc) == "2026-12-24T18:59:00+07:00"
+    assert iso_wib("2026-12-24T11:59:00+00:00") == "2026-12-24T18:59:00+07:00"
+    assert iso_wib("2026-12-24T11:59:00Z") == "2026-12-24T18:59:00+07:00"
+    assert iso_wib(datetime(2026, 12, 24, 11, 59)) == "2026-12-24T18:59:00+07:00"
+    assert iso_wib("2026-12-24T18:59:00+07:00") == "2026-12-24T18:59:00+07:00"
+    assert (
+        iso_wib(datetime(2026, 12, 24, 18, 59, tzinfo=WIB))
+        == "2026-12-24T18:59:00+07:00"
+    )
+    # Midnight rollover advances the calendar date to the next day in WIB.
+    assert iso_wib(late_utc) == "2026-12-25T01:30:00+07:00"
+    assert iso_wib("2026-12-24T18:30:00Z") == "2026-12-25T01:30:00+07:00"
+    # Missing or blank inputs stay None.
+    assert iso_wib(None) is None
+    assert iso_wib("") is None
+    assert iso_wib("   ") is None
+    assert iso_wib("not-a-timestamp") is None
+
+
+def test_live_now_converts_datetime_and_iso_strings_to_wib():
+    assert (
+        live_now({"captured_at": datetime(2026, 12, 24, 11, 59, tzinfo=UTC)})[
+            "observed_at"
+        ]
+        == "2026-12-24T18:59:00+07:00"
+    )
+    assert (
+        live_now({"captured_at": "2026-12-24T11:59:00+00:00"})["observed_at"]
+        == "2026-12-24T18:59:00+07:00"
+    )
+    assert (
+        live_now({"timestamp": "2026-12-24T18:30:00Z"})["observed_at"]
+        == "2026-12-25T01:30:00+07:00"
+    )
+    assert live_now({"occupancy": {"car": 1}})["observed_at"] is None
+
+
+def test_context_builders_keep_missing_timestamps_as_none():
+    now = datetime(2026, 12, 24, 11, 59, tzinfo=UTC)
+    camera = SimpleNamespace(
+        camera_id="atcs_balaikota_timur",
+        name="Simpang Balaikota View Timur",
+        status="active",
+        is_active=True,
+        last_success_at=None,
+        last_error_at=None,
+    )
+    segment = SimpleNamespace(
+        road_segment_id="SEG-0137", name="Jalan Kenari", length_km=0.73
+    )
+    history = {
+        "sample_count": 1,
+        "first_observed_at": None,
+        "last_observed_at": None,
+        **{f"{key}_veh_h": None for key in VEHICLE_KEYS},
+        **{f"{key}_vkt": None for key in VEHICLE_KEYS},
+        **{pollutant.lower(): None for pollutant in POLLUTANTS},
+    }
+
+    cam = camera_context(camera, now, FreshnessPolicy(120, 300))
+    seg = segment_context(segment, None, history_summary(history))
+
+    assert cam["last_success_at"] is None
+    assert cam["last_error_at"] is None
+    assert seg["observed_at"] is None
+    assert seg["history"]["first_observed_at"] is None
+    assert seg["history"]["last_observed_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_all_context_scopes_emit_wib_and_no_utc_timestamps(monkeypatch):
+    daytime_utc = datetime(2026, 12, 24, 11, 59, tzinfo=UTC)
+    late_utc = datetime(2026, 12, 24, 18, 30, tzinfo=UTC)
+
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return daytime_utc if tz is None else daytime_utc.astimezone(tz)
+
+    monkeypatch.setattr(contexts, "datetime", _FrozenDatetime)
+
+    segment = SimpleNamespace(
+        id=uuid.uuid4(), road_segment_id="SEG-0137", name="Jalan Kenari", length_km=0.73
+    )
+    camera = SimpleNamespace(
+        camera_id="atcs_balaikota_timur",
+        name="Simpang Balaikota View Timur",
+        status="active",
+        is_active=True,
+        last_success_at=daytime_utc,
+        last_error_at=late_utc,
+        created_at=daytime_utc,
+    )
+    emission = SimpleNamespace(
+        road_segment_id=segment.id,
+        period_end=daytime_utc,
+        pollutant_totals_g_h={"CO2": 2000.0, "NOx": 500.0},
+        volume_per_hour={"car": 60},
+        vkt_km_h={"car": 30},
+        raw_counts={"car": 1},
+        vehicle_count_semantics="interval_count",
+        ahp_metadata={},
+    )
+    display = SimpleNamespace(
+        emission=emission,
+        data_status="observed",
+        borrowed_from=None,
+        is_static=False,
+        is_interpolated=False,
+    )
+    history = {
+        "sample_count": 2,
+        "first_observed_at": daytime_utc,
+        "last_observed_at": late_utc,
+        **{f"{key}_veh_h": 55 for key in VEHICLE_KEYS},
+        **{f"{key}_vkt": 27 for key in VEHICLE_KEYS},
+        **{pollutant.lower(): 1.5 for pollutant in POLLUTANTS},
+    }
+    series_rows = [
+        {
+            "period_start": daytime_utc,
+            "pollutant_totals_g_h": {"CO2": 1000.0},
+            "volume_per_hour": {"car": 10},
+            "calculation_metadata": {"is_interpolated": False},
+        },
+        {
+            "period_start": late_utc,
+            "pollutant_totals_g_h": {"CO2": 5000.0},
+            "volume_per_hour": {"car": 50},
+            "calculation_metadata": {"is_interpolated": False},
+        },
+    ]
+
+    async def fake_fact(db, road_segment_id, *, known_segment=None):
+        return display
+
+    monkeypatch.setattr(contexts.display_fact, "get", fake_fact)
+
+    live = InMemoryLiveHub()
+    live.set_latest_emission(
+        settings.track_cams_list[0],
+        {
+            "captured_at": "2026-12-24T11:59:00+00:00",
+            "occupancy": {"car": 2, "motorcycle": 5},
+            "instant_emission": {"total_co2_kg_per_hr": 1.2},
+        },
+    )
+
+    def _make_db():
+        return _FakeDB(
+            [
+                _FakeResult(rows=[segment]),
+                _FakeResult(rows=[camera]),
+                _FakeResult(mapping=[history]),
+                _FakeResult(mapping=series_rows),
+                _FakeResult(mapping=[]),
+            ]
+        )
+
+    context = await contexts.build(_make_db(), live)
+
+    class _FakeSessionContext:
+        def __init__(self, session):
+            self._session = session
+
+        async def __aenter__(self):
+            return self._session
+
+        async def __aexit__(self, *args):
+            return False
+
+    parallel_sessions = [
+        _FakeDB([_FakeResult(rows=[segment])]),
+        _FakeDB([]),
+        _FakeDB([_FakeResult(rows=[camera])]),
+        _FakeDB([_FakeResult(mapping=[history])]),
+        _FakeDB([_FakeResult(mapping=[])]),
+        _FakeDB([_FakeResult(mapping=series_rows)]),
+    ]
+    parallel_context = await contexts.build(
+        None,
+        live,
+        session_factory=lambda: _FakeSessionContext(parallel_sessions.pop(0)),  # ty: ignore[invalid-argument-type]
+    )
+
+    assert parallel_context == context
+
+    assert context["generated_at"] == "2026-12-24T18:59:00+07:00"
+    assert context["camera"]["last_success_at"] == "2026-12-24T18:59:00+07:00"
+    assert context["camera"]["last_error_at"] == "2026-12-25T01:30:00+07:00"
+    assert context["segment"]["observed_at"] == "2026-12-24T18:59:00+07:00"
+    assert (
+        context["segment"]["history"]["first_observed_at"]
+        == "2026-12-24T18:59:00+07:00"
+    )
+    assert (
+        context["segment"]["history"]["last_observed_at"] == "2026-12-25T01:30:00+07:00"
+    )
+    assert context["hourly_series"][0]["hour"] == "2026-12-24T18:59:00+07:00"
+    assert context["hourly_series"][1]["hour"] == "2026-12-25T01:30:00+07:00"
+    assert context["live_now"]["observed_at"] == "2026-12-24T18:59:00+07:00"
+
+    compact = compact_context(context, "berapa emisi sekarang?")
+    assert (
+        compact["hourly_series_ringkasan"]["jam_puncak"] == "2026-12-25T01:30:00+07:00"
+    )
+    assert (
+        compact["hourly_series_ringkasan"]["jam_terendah"]
+        == "2026-12-24T18:59:00+07:00"
+    )
+
+    overview = await contexts.build_overview(_make_db(), live)
+    overview_view = overview_payload(overview)
+    assert overview["generated_at"] == "2026-12-24T18:59:00+07:00"
+    assert overview_view["kamera"]["last_success_at"] == "2026-12-24T18:59:00+07:00"
+    assert overview_view["kamera"]["last_error_at"] == "2026-12-25T01:30:00+07:00"
+    assert overview_view["segmen"]["teramati_pada"] == "2026-12-24T18:59:00+07:00"
+    assert overview_view["live_sekarang"]["observed_at"] == "2026-12-24T18:59:00+07:00"
+
+    empty_overview = await contexts.build_overview(
+        _FakeDB([_FakeResult(rows=[])]), live
+    )
+    assert empty_overview["generated_at"] == "2026-12-24T18:59:00+07:00"
+
+    meta_context, _, _ = await contexts.build_for_scope(
+        None, live, {"kind": "meta"}, "Apa itu EcoTraffic?"
+    )
+    assert meta_context["generated_at"] == "2026-12-24T18:59:00+07:00"
+
+    for payload in (
+        context,
+        compact,
+        overview,
+        overview_view,
+        empty_overview,
+        meta_context,
+    ):
+        utc_matches = [
+            text for text in _iter_strings(payload) if _UTC_ISO_PATTERN.search(text)
+        ]
+        assert utc_matches == [], (
+            f"UTC timestamp leaked into Bang Jo context: {utc_matches}"
+        )
+
+
+def test_hourly_point_and_compact_summary_use_wib_peak_and_low_hours():
+    series = [
+        hourly_point(
+            {
+                "period_start": datetime(2026, 12, 24, 11, 59, tzinfo=UTC),
+                "pollutant_totals_g_h": {"CO2": 10_000.0},
+                "volume_per_hour": {"car": 20},
+                "calculation_metadata": {"is_interpolated": False},
+            }
+        ),
+        hourly_point(
+            {
+                "period_start": datetime(2026, 12, 24, 18, 30, tzinfo=UTC),
+                "pollutant_totals_g_h": {"CO2": 30_000.0},
+                "volume_per_hour": {"car": 60},
+                "calculation_metadata": {"is_interpolated": True},
+            }
+        ),
+    ]
+    compact = compact_context(
+        {"segment": {"name": "Jalan Kenari"}, "hourly_series": series},
+        "berapa emisi sekarang?",
+    )
+
+    assert (
+        compact["hourly_series_ringkasan"]["jam_puncak"] == "2026-12-25T01:30:00+07:00"
+    )
+    assert (
+        compact["hourly_series_ringkasan"]["jam_terendah"]
+        == "2026-12-24T18:59:00+07:00"
+    )
 
 
 def test_verify_context_result_flags_empty_and_degenerate():
