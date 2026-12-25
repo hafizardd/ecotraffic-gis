@@ -99,3 +99,30 @@ def test_capture_time_ignores_stalls_but_shows_skipped_video():
 
     assert third.captured_at - second.captured_at == timedelta(seconds=0.2)
     assert fourth.captured_at - third.captured_at > timedelta(seconds=5)
+
+
+def test_6_25_fps_hits_exact_every_fourth_frame_of_25_fps_video():
+    frames_at_6_0 = _play(_Stream(), seconds=10, interval=1 / 6.0)
+    frames_at_6_25 = _play(_Stream(), seconds=10, interval=1 / 6.25)
+
+    assert {b - a for a, b in itertools.pairwise(frames_at_6_0)} == {5}
+    assert {b - a for a, b in itertools.pairwise(frames_at_6_25)} == {4}
+    assert len(frames_at_6_25) / 10 == pytest.approx(6.25, abs=0.2)
+
+
+def test_read_live_preserves_capture_filmed_at_timestamp():
+    filmed = datetime(2026, 12, 25, 6, 39, 32, tzinfo=UTC)
+    stream = _Stream()
+    stream.frame_filmed_at = lambda: filmed
+
+    _, clock = read_live(
+        stream,
+        None,
+        1 / 6.25,
+        now=stream.now,
+        sleep=stream.sleep,
+        today=stream.today,
+    )
+
+    assert clock is not None
+    assert clock.filmed_at == filmed

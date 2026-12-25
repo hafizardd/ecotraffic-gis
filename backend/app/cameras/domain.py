@@ -82,14 +82,21 @@ def segment_media_type(filename: str) -> str:
     }.get(ext, "application/octet-stream")
 
 
-def mjpeg_part(payload: bytes, published_at: bytes, now: float) -> bytes:
+def mjpeg_part(
+    payload: bytes,
+    published_at: bytes,
+    now: float,
+    *,
+    captured_at: bytes | None = None,
+) -> bytes:
+    reference = captured_at if captured_at is not None else published_at
     return (
         b"--frame\r\n"
         b"Content-Type: image/jpeg\r\n"
         b"Content-Length: " + str(len(payload)).encode() + b"\r\n"
         b"X-Frame-Id: " + published_at + b"\r\n"
         b"X-Frame-Age-Ms: "
-        + str(max(0, int((now - float(published_at)) * 1000))).encode()
+        + str(max(0, int((now - float(reference)) * 1000))).encode()
         + b"\r\n"
         b"\r\n" + payload + b"\r\n"
     )

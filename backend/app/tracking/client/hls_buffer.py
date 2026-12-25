@@ -18,6 +18,7 @@ import time
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
@@ -36,6 +37,7 @@ class HlsSegment:
     seq: int
     duration: float
     url: str
+    program_date_time: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +60,15 @@ def parse_master_playlist(text: str, base_url: str) -> str | None:
     return None
 
 
+def _segment_program_date_time(seg: Any) -> float | None:
+    pdt = getattr(seg, "program_date_time", None)
+    if not isinstance(pdt, datetime):
+        return None
+    if pdt.tzinfo is None or pdt.utcoffset() is None:
+        pdt = pdt.replace(tzinfo=UTC)
+    return pdt.timestamp()
+
+
 def parse_media_playlist(text: str, base_url: str) -> MediaPlaylist:
     """Parse an HLS media playlist into ordered segments with sequence numbers."""
     playlist = m3u8.loads(text, uri=base_url)
@@ -71,11 +82,49 @@ def parse_media_playlist(text: str, base_url: str) -> MediaPlaylist:
                 float(seg.duration) if seg.duration is not None else target_duration,
             ),
             url=urljoin(base_url, seg.uri or ""),
+            program_date_time=_segment_program_date_time(seg),
         )
         for index, seg in enumerate(playlist.segments)
         if seg.uri
     ]
     return MediaPlaylist(target_duration=target_duration, segments=segments)
+
+
+def _poll_interval(target_duration: float) -> float:
+    return max(1.0, min(1.5, target_duration / 6.0))
+
+
+def _estimate_segment_starts(
+    segments: list[HlsSegment],
+    *,
+    observed_at: float,
+    initial: bool,
+    poll_interval: float,
+) -> list[float]:
+    """Estimate when each segment started filming (Unix epoch seconds).
+
+    Uses ``#EXT-X-PROGRAM-DATE-TIME`` when the playlist provides it; otherwise
+    anchors the newest segment's end time to when it was first seen (midpoint of
+    the segment duration on connect, or midpoint of the poll interval afterwards)
+    and walks backwards by each segment's duration.
+    """
+    if not segments:
+        return []
+    cursor_end = (
+        observed_at - 0.5 * segments[-1].duration
+        if initial
+        else observed_at - 0.5 * poll_interval
+    )
+    starts = [0.0] * len(segments)
+    for index in range(len(segments) - 1, -1, -1):
+        segment = segments[index]
+        if segment.program_date_time is not None:
+            start = segment.program_date_time
+        else:
+            start = cursor_end - segment.duration
+        starts[index] = start
+        cursor_end = start
+    return starts
 
 
 class HlsPrefetchCapture:
@@ -92,6 +141,7 @@ class HlsPrefetchCapture:
         referer: str | None,
         *,
         workers: int = 3,
+        start_segments: int = 1,
         open_timeout: float = 10.0,
         segment_timeout: float = 30.0,
     ) -> None:
@@ -99,6 +149,7 @@ class HlsPrefetchCapture:
         self._stream_url = stream_url
         self._referer = referer
         self._workers = max(1, int(workers))
+        self._start_segments = max(1, int(start_segments))
         self._open_timeout = float(open_timeout)
         self._segment_timeout = float(segment_timeout)
 
@@ -116,9 +167,9 @@ class HlsPrefetchCapture:
         )
         self._tmpdir = Path(tempfile.mkdtemp(prefix="ecotraffic-hls-"))
         self._stop = threading.Event()
-        self._queue: queue.Queue[tuple[HlsSegment, Future[Path | None]] | None] = (
-            queue.Queue(maxsize=self._workers + 2)
-        )
+        self._queue: queue.Queue[
+            tuple[HlsSegment, float, Future[Path | None]] | None
+        ] = queue.Queue(maxsize=self._workers + 2)
         self._executor = ThreadPoolExecutor(
             max_workers=self._workers, thread_name_prefix="hls-dl"
         )
@@ -137,6 +188,8 @@ class HlsPrefetchCapture:
         self._frame_step_ms = 40.0
         self._last_local_ms = 0.0
         self._last_pos_ms = 0.0
+        self._seg_filmed_start: float | None = None
+        self._last_filmed_at: float | None = None
         self._opened = False
 
     def start(self) -> bool:
@@ -156,8 +209,16 @@ class HlsPrefetchCapture:
             return False
 
         self._opened = True
-        # Start near the live edge and never block start() on a long playlist.
-        self._enqueue_segments(playlist.segments[-self._workers :])
+        # Mark older playlist tail entries seen so the producer only downloads
+        # segments from the chosen live-edge offset forward.
+        start_slice = playlist.segments[-self._start_segments :]
+        for skipped in playlist.segments[: -len(start_slice)]:
+            self._remember_seen(skipped.url)
+        self._enqueue_segments(
+            start_slice,
+            initial=True,
+            poll_interval=_poll_interval(playlist.target_duration),
+        )
         self._producer = threading.Thread(
             target=self._producer_loop,
             args=(playlist.target_duration,),
@@ -203,6 +264,12 @@ class HlsPrefetchCapture:
             return False, None
         return self._cap.retrieve()
 
+    def frame_filmed_at(self) -> datetime | None:
+        """Estimated UTC time when the last grabbed frame was filmed."""
+        if self._last_filmed_at is None:
+            return None
+        return datetime.fromtimestamp(self._last_filmed_at, tz=UTC)
+
     def release(self) -> None:
         if self._stop.is_set():
             return
@@ -223,7 +290,7 @@ class HlsPrefetchCapture:
         shutil.rmtree(self._tmpdir, ignore_errors=True)
 
     def _producer_loop(self, target_duration: float) -> None:
-        poll_interval = max(1.0, min(2.5, target_duration / 4.0))
+        poll_interval = _poll_interval(target_duration)
         consecutive_errors = 0
         while not self._stop.wait(poll_interval):
             try:
@@ -244,8 +311,10 @@ class HlsPrefetchCapture:
                     return
                 continue
             consecutive_errors = 0
-            poll_interval = max(1.0, min(2.5, playlist.target_duration / 4.0))
-            self._enqueue_segments(playlist.segments)
+            poll_interval = _poll_interval(playlist.target_duration)
+            self._enqueue_segments(
+                playlist.segments, initial=False, poll_interval=poll_interval
+            )
 
     def _fetch_media_playlist(self) -> MediaPlaylist:
         if self._media_url is None:
@@ -262,24 +331,42 @@ class HlsPrefetchCapture:
         resp.raise_for_status()
         return parse_media_playlist(resp.text, str(resp.url))
 
-    def _enqueue_segments(self, segments: list[HlsSegment]) -> None:
-        for segment in segments:
+    def _remember_seen(self, url: str) -> None:
+        if url in self._seen_set:
+            return
+        if len(self._seen) == self._seen.maxlen:
+            evicted = self._seen.popleft()
+            self._seen_set.discard(evicted)
+        self._seen.append(url)
+        self._seen_set.add(url)
+
+    def _enqueue_segments(
+        self,
+        segments: list[HlsSegment],
+        *,
+        initial: bool = False,
+        poll_interval: float = 0.0,
+    ) -> None:
+        unseen = [seg for seg in segments if seg.url not in self._seen_set]
+        if not unseen:
+            return
+        starts = _estimate_segment_starts(
+            unseen,
+            observed_at=time.time(),
+            initial=initial,
+            poll_interval=poll_interval,
+        )
+        for segment, start_epoch in zip(unseen, starts):
             if self._stop.is_set():
                 return
-            if segment.url in self._seen_set:
-                continue
-            if len(self._seen) == self._seen.maxlen:
-                evicted = self._seen.popleft()
-                self._seen_set.discard(evicted)
-            self._seen.append(segment.url)
-            self._seen_set.add(segment.url)
+            self._remember_seen(segment.url)
 
             self._file_seq += 1
             dest = self._tmpdir / f"seg_{self._file_seq:06d}.ts"
             future = self._executor.submit(self._download_segment, segment.url, dest)
             while not self._stop.is_set():
                 try:
-                    self._queue.put((segment, future), timeout=0.5)
+                    self._queue.put((segment, start_epoch, future), timeout=0.5)
                     break
                 except queue.Full:
                     continue
@@ -313,7 +400,7 @@ class HlsPrefetchCapture:
             return False, False
         if item is None:
             return False, False
-        segment, future = item
+        segment, start_epoch, future = item
         remaining = max(0.1, deadline - time.monotonic())
         try:
             path = future.result(timeout=remaining)
@@ -350,6 +437,7 @@ class HlsPrefetchCapture:
         self._seg_first_raw_ms = None
         self._seg_frame_index = 0
         self._last_local_ms = 0.0
+        self._seg_filmed_start = start_epoch
         return True, False
 
     def _update_position(self) -> None:
@@ -365,6 +453,8 @@ class HlsPrefetchCapture:
         self._seg_frame_index += 1
         self._last_local_ms = local_ms
         self._last_pos_ms = self._seg_start_ms + local_ms
+        if self._seg_filmed_start is not None:
+            self._last_filmed_at = self._seg_filmed_start + (local_ms / 1000.0)
 
     def _close_current_segment(self) -> None:
         if self._cap is not None:

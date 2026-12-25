@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class InMemoryLiveHub:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._snapshots: dict[str, tuple[bytes, bytes, float]] = {}
+        self._snapshots: dict[str, tuple[bytes, bytes, bytes | None, float]] = {}
         self._latest_emissions: dict[str, tuple[dict[str, Any], float]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._broadcaster: Callable[[str], Coroutine[Any, Any, None]] | None = None
@@ -45,24 +45,30 @@ class InMemoryLiveHub:
         payload: bytes,
         published_at: float | str,
         *,
+        captured_at: float | str | None = None,
         ttl_seconds: int = 180,
     ) -> None:
         pub_bytes = str(published_at).encode("utf-8")
+        cap_bytes = (
+            str(captured_at).encode("utf-8") if captured_at is not None else None
+        )
         expires_at = time.monotonic() + max(1, ttl_seconds)
         with self._lock:
-            self._snapshots[camera_id] = (payload, pub_bytes, expires_at)
+            self._snapshots[camera_id] = (payload, pub_bytes, cap_bytes, expires_at)
 
-    def get_snapshot(self, camera_id: str) -> tuple[bytes | None, bytes | None]:
+    def get_snapshot(
+        self, camera_id: str
+    ) -> tuple[bytes | None, bytes | None, bytes | None]:
         now = time.monotonic()
         with self._lock:
             entry = self._snapshots.get(camera_id)
             if entry is None:
-                return None, None
-            payload, pub_bytes, expires_at = entry
+                return None, None, None
+            payload, pub_bytes, cap_bytes, expires_at = entry
             if now > expires_at:
                 self._snapshots.pop(camera_id, None)
-                return None, None
-            return payload, pub_bytes
+                return None, None, None
+            return payload, pub_bytes, cap_bytes
 
     def set_latest_emission(
         self,

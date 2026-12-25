@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { translate } from "../src/i18n/index.ts";
 import { readMjpeg } from "../src/services/mjpeg.ts";
+import { resolveFeedBadgeLabel } from "../src/utils/streamStatus.ts";
 
 const encoder = new TextEncoder();
 const part = (bytes) =>
@@ -115,4 +117,67 @@ test("frame identity and server age survive fragmented multipart headers", async
     /ended/,
   );
   assert.deepEqual(metadata, { id: "123.45", ageMs: 42000 });
+});
+
+test("feed badge shows honest filming delay next to Live in both languages", () => {
+  for (const [lang, expected] of [
+    [
+      "id",
+      {
+        fresh: "Langsung",
+        delayedLive: "Langsung · tunda 24 dtk",
+        stalled: "Tertunda 8 dtk",
+        stalledNoGap: "Tertunda",
+        paused: "Dijeda",
+        offline: "Terputus",
+        connecting: "Menghubungkan",
+      },
+    ],
+    [
+      "en",
+      {
+        fresh: "Live",
+        delayedLive: "Live · 24s delay",
+        stalled: "Delayed 8s",
+        stalledNoGap: "Delayed",
+        paused: "Paused",
+        offline: "Offline",
+        connecting: "Connecting",
+      },
+    ],
+  ]) {
+    const t = (key, vars) => translate(lang, key, vars);
+    assert.equal(
+      resolveFeedBadgeLabel(false, "streaming", 0, 0, t),
+      expected.fresh,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(false, "streaming", 0, 1, t),
+      expected.fresh,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(false, "streaming", 0, 24, t),
+      expected.delayedLive,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(false, "delayed", 8, 24, t),
+      expected.stalled,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(false, "delayed", 0, 24, t),
+      expected.stalledNoGap,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(true, "streaming", 0, 24, t),
+      expected.paused,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(false, "error", 0, 24, t),
+      expected.offline,
+    );
+    assert.equal(
+      resolveFeedBadgeLabel(false, "loading", 0, 0, t),
+      expected.connecting,
+    );
+  }
 });

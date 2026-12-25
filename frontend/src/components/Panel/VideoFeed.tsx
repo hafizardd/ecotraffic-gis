@@ -4,8 +4,9 @@ import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Maximize2, Pause, Play, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { useMjpegStream, type StreamStatus } from "@/hooks/useMjpegStream";
+import { useMjpegStream } from "@/hooks/useMjpegStream";
 import { formatTimeWib } from "@/i18n/format";
+import { resolveFeedBadgeLabel, type StreamStatus } from "@/utils/streamStatus";
 
 // The feed is dark in both themes, so its status colours are fixed.
 const STATUS_DOT = {
@@ -32,29 +33,6 @@ function resolveTone(paused: boolean, status: StreamStatus): StatusTone {
     return "delayed";
   }
   return "connecting";
-}
-
-function resolveBadgeLabel(
-  paused: boolean,
-  status: StreamStatus,
-  gap: number,
-  t: (key: string, params?: Record<string, string | number>) => string,
-): string {
-  if (paused) {
-    return t("feed.status.paused");
-  }
-  if (status === "streaming") {
-    return t("feed.status.live");
-  }
-  if (status === "error") {
-    return t("feed.status.offline");
-  }
-  if (status === "delayed") {
-    return gap > 0
-      ? t("status.delayedWithGap", { n: gap })
-      : t("feed.status.delayed");
-  }
-  return t("feed.status.connecting");
 }
 
 function resolveOfflineMeta(
@@ -85,12 +63,13 @@ function VideoFeed({
   const [expanded, setExpanded] = useState(false);
   const [paused, setPaused] = useState(false);
 
-  const { effectiveStatus, gap, hasFrame, frameAt } = useMjpegStream({
-    cameraId,
-    canvasRef,
-    paused,
-    unavailable,
-  });
+  const { effectiveStatus, gap, delaySeconds, hasFrame, frameAt } =
+    useMjpegStream({
+      cameraId,
+      canvasRef,
+      paused,
+      unavailable,
+    });
 
   // Promote the same canvas to the top layer; keep one connection and decoder.
   useEffect(() => {
@@ -118,7 +97,13 @@ function VideoFeed({
   };
   const frameTime = frameAt != null ? formatTimeWib(frameAt, lang, true) : null;
   const tone = resolveTone(paused, effectiveStatus);
-  const badgeLabel = resolveBadgeLabel(paused, effectiveStatus, gap, t);
+  const badgeLabel = resolveFeedBadgeLabel(
+    paused,
+    effectiveStatus,
+    gap,
+    delaySeconds,
+    t,
+  );
   const showOffline = !paused && effectiveStatus === "error";
   const showLoading =
     !paused && !unavailable && !hasFrame && effectiveStatus !== "error";

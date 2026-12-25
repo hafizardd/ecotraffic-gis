@@ -8,10 +8,17 @@ from app.live.repository.memory import InMemoryLiveHub
 
 def test_live_hub_snapshots_and_emissions_roundtrip():
     hub = InMemoryLiveHub()
-    hub.set_snapshot("atcs_balaikota_timur", b"jpeg-bytes", 1234.5, ttl_seconds=60)
-    payload, published_at = hub.get_snapshot("atcs_balaikota_timur")
+    hub.set_snapshot(
+        "atcs_balaikota_timur",
+        b"jpeg-bytes",
+        1234.5,
+        captured_at=1210.0,
+        ttl_seconds=60,
+    )
+    payload, published_at, captured_at = hub.get_snapshot("atcs_balaikota_timur")
     assert payload == b"jpeg-bytes"
     assert published_at == b"1234.5"
+    assert captured_at == b"1210.0"
 
     hub.set_latest_emission(
         "atcs_balaikota_timur", {"camera_id": "atcs_balaikota_timur", "car": 4}

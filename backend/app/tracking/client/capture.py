@@ -32,12 +32,14 @@ def open_live_capture(cv2_module, stream_url: str, referer: str | None):
     from app.tracking.client.hls_buffer import HlsPrefetchCapture, is_hls_url
 
     workers = int(getattr(settings, "HLS_PREFETCH_WORKERS", 1))
+    start_segments = int(getattr(settings, "HLS_PREFETCH_START_SEGMENTS", 1))
     if workers > 1 and is_hls_url(stream_url):
         capture = HlsPrefetchCapture(
             cv2_module,
             stream_url,
             referer,
             workers=workers,
+            start_segments=start_segments,
             open_timeout=float(settings.FRAME_CAPTURE_OPEN_TIMEOUT_SECONDS),
             segment_timeout=float(settings.HLS_SEGMENT_TIMEOUT_SECONDS),
         )
@@ -92,6 +94,7 @@ class PlaybackClock:
     media: float
     last: float
     captured_at: datetime
+    filmed_at: datetime | None = None
 
 
 # Further off schedule than this means the stream stalled or jumped, not slow inference.
@@ -145,7 +148,9 @@ def read_live(
             wall, media = clock.wall, clock.media
             if early > 0:
                 sleep(early)
-    return frame, PlaybackClock(wall, media, position, captured_at)
+    filmed_at_fn = getattr(cap, "frame_filmed_at", None)
+    filmed_at = filmed_at_fn() if callable(filmed_at_fn) else None
+    return frame, PlaybackClock(wall, media, position, captured_at, filmed_at=filmed_at)
 
 
 def grab_frame(stream_url: str, referer: str | None):

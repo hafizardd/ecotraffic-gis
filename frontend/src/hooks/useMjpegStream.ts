@@ -3,8 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { openMjpegStream, readMjpeg } from "@/services/mjpeg";
 import { reportTelemetry } from "@/services/telemetry";
-
-export type StreamStatus = "loading" | "streaming" | "delayed" | "error";
+import type { StreamStatus } from "@/utils/streamStatus";
 
 export function useMjpegStream({
   cameraId,
@@ -19,6 +18,7 @@ export function useMjpegStream({
 }) {
   const [status, setStatus] = useState<StreamStatus>("loading");
   const [gap, setGap] = useState(0);
+  const [delaySeconds, setDelaySeconds] = useState(0);
   const [hasFrame, setHasFrame] = useState(false);
   const [frameAt, setFrameAt] = useState<number | null>(null);
 
@@ -35,6 +35,7 @@ export function useMjpegStream({
       setHasFrame(false);
       setFrameAt(null);
       setGap(0);
+      setDelaySeconds(0);
       setStatus("loading");
     });
     const canvas = canvasRef.current;
@@ -62,6 +63,7 @@ export function useMjpegStream({
     let lastUiUpdate = 0;
     let lastStatus: StreamStatus = "loading";
     let lastGap = 0;
+    let lastDelay = 0;
     let lastHasFrame = false;
 
     const pushStatus = (next: StreamStatus) => {
@@ -74,6 +76,12 @@ export function useMjpegStream({
       if (next !== lastGap) {
         lastGap = next;
         setGap(next);
+      }
+    };
+    const pushDelay = (next: number) => {
+      if (next !== lastDelay) {
+        lastDelay = next;
+        setDelaySeconds(next);
       }
     };
 
@@ -122,20 +130,22 @@ export function useMjpegStream({
               );
             }
             const nowPerf = performance.now();
+            const isFirstFrame = !received;
             lastId = metadata.id;
             received = true;
-            lastFrame = nowPerf - metadata.ageMs;
-            if (metadata.ageMs < 3000) {
-              backoff = 1000;
-            }
+            // Track transport liveness separately from filming age so normal
+            // HLS broadcast lag does not trip stall detection or reconnects.
+            lastFrame = nowPerf;
+            backoff = 1000;
             if (!lastHasFrame) {
               lastHasFrame = true;
               setHasFrame(true);
             }
-            pushStatus(metadata.ageMs >= 3000 ? "delayed" : "streaming");
-            if (nowPerf - lastUiUpdate >= 1000) {
+            pushGap(0);
+            pushStatus("streaming");
+            if (isFirstFrame || nowPerf - lastUiUpdate >= 1000) {
               lastUiUpdate = nowPerf;
-              pushGap(Math.floor(metadata.ageMs / 1000));
+              pushDelay(Math.max(0, Math.round(metadata.ageMs / 1000)));
               setFrameAt(Date.now() - metadata.ageMs);
             }
           } finally {
@@ -164,8 +174,8 @@ export function useMjpegStream({
         return;
       }
       const elapsed = performance.now() - lastFrame;
-      pushGap(Math.floor(elapsed / 1000));
       if (!failed && elapsed >= 3000) {
+        pushGap(Math.floor(elapsed / 1000));
         pushStatus("delayed");
       }
       if (!timeoutReported && elapsed >= 15000) {
@@ -206,6 +216,7 @@ export function useMjpegStream({
   return {
     effectiveStatus: unavailable ? "error" : status,
     gap,
+    delaySeconds,
     hasFrame,
     frameAt,
   };

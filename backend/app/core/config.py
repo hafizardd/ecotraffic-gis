@@ -28,8 +28,9 @@ class Settings(BaseSettings):
     YOLO_DEVICE: str = "auto"
     YOLO_IMAGE_SIZE: int = Field(default=416, gt=0)
     CONFIDENCE_THRESHOLD: float = Field(default=0.25, ge=0.0, le=1.0)
-    # Below 5 fps motorcycles move too far between frames to be followed.
-    TRACK_FPS: float = Field(default=6.0, gt=0)
+    # Source HLS is 25 fps (40 ms/frame); 6.25 = 25/4 samples cleanly every 160 ms
+    # (6.0 quantizes to 200 ms = 5.0 fps, leaving no margin before motorcycles are lost).
+    TRACK_FPS: float = Field(default=6.25, gt=0)
     TRACK_CAMS: str = "atcs_balaikota_timur"
     TRACK_FLOW_MIN_FRAMES: int = Field(default=3, gt=0)
     TRACK_FLOW_EXIT_FRAMES: int = Field(default=5, gt=0)
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
     STREAM_JPEG_QUALITY: int = Field(default=70, ge=1, le=100)
     # Full HD at 6 fps costs every viewer about 1 MB/s; 960 px costs about a third.
     STREAM_MAX_WIDTH: int = Field(default=960, gt=0)
-    STREAM_FPS: float = Field(default=6.0, gt=0)
+    STREAM_FPS: float = Field(default=6.25, gt=0)
 
     STREAM_REFERER: str = "https://cctv.jogjakota.go.id/"
 
@@ -59,6 +60,9 @@ class Settings(BaseSettings):
     # Parallel HLS segment prefetching bypasses per-connection throttling from
     # the upstream CCTV server (1 connection ~2.3 Mbps vs 3 connections ~6 Mbps).
     HLS_PREFETCH_WORKERS: int = Field(default=3, ge=1)
+    # Number of tail segments to enqueue on stream open, decoupled from download
+    # workers so playback starts near the live edge instead of 3 chunks behind.
+    HLS_PREFETCH_START_SEGMENTS: int = Field(default=1, ge=1)
     HLS_SEGMENT_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0)
 
     # Short-TTL in-memory cache for read-only dashboard JSON endpoints.

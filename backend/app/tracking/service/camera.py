@@ -187,7 +187,12 @@ def initial_state() -> TrackerState:
 
 
 def process(
-    tracker: Tracker, state: TrackerState, frame: np.ndarray, streamed_at: datetime
+    tracker: Tracker,
+    state: TrackerState,
+    frame: np.ndarray,
+    streamed_at: datetime,
+    *,
+    filmed_at: datetime | None = None,
 ) -> TrackerState:
     """Track, count, store and publish one frame; skip it when inference fails.
 
@@ -218,7 +223,13 @@ def process(
         max_width=settings.STREAM_MAX_WIDTH,
     )
     try:
-        writer.save_snapshot(tracker.live, camera_id, annotated, time.time())
+        writer.save_snapshot(
+            tracker.live,
+            camera_id,
+            annotated,
+            time.time(),
+            captured_at=filmed_at.timestamp() if filmed_at is not None else None,
+        )
         metrics.TRACK_FRAMES.labels(camera_id).inc()
         metrics.TRACK_LAST.labels(camera_id).set(time.time())
     except Exception:
