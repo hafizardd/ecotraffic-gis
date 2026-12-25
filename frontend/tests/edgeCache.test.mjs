@@ -1,6 +1,6 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { isCacheablePath } from "../worker/index.ts";
+import worker, { isCacheablePath, isLiveHlsPath } from "../worker/index.ts";
 
 const HOST = "https://dashboard.example";
 const LATEST = "/api/analytics/emissions/latest";
@@ -235,4 +235,125 @@ test("an unreachable backend is reported without the edge header", async (t) => 
   const response = await send(LATEST);
   assert.equal(response.status, 502);
   assert.equal(stateOf(response), null);
+});
+
+test("live HLS path matcher accepts playlists, .ts parts, and .json boxes only", () => {
+  const allowed = [
+    "/api/cameras/atcs_balaikota_timur/hls/playlist.m3u8",
+    "/api/cameras/atcs_balaikota_timur/hls/parts/abc123_000001.ts",
+    "/api/cameras/atcs_balaikota_timur/hls/parts/abc123_000001.json",
+  ];
+  const rejected = [
+    "/api/cameras/atcs_balaikota_timur/live/playlist.m3u8",
+    "/api/cameras/atcs_balaikota_timur/tracked.mjpg",
+    "/api/cameras/atcs_balaikota_timur/hls/parts/../secret.ts",
+    "/api/cameras/atcs_balaikota_timur/hls/parts/bad.name.ts",
+    "/api/cameras/atcs_balaikota_timur/hls/parts/abc123_000001.mp4",
+  ];
+  assert.deepEqual(allowed.filter(isLiveHlsPath), allowed);
+  assert.deepEqual(rejected.filter(isLiveHlsPath), []);
+});
+
+test("live HLS playlist caches for 1 s while video parts and boxes cache for 60 s", async (t) => {
+  freeze(t);
+  const playlistPath = "/api/cameras/cam/hls/playlist.m3u8";
+  const partTsPath = "/api/cameras/cam/hls/parts/gen1_000001.ts";
+  const partJsonPath = "/api/cameras/cam/hls/parts/gen1_000001.json";
+
+  answer = () =>
+    new Response("#EXTM3U\nparts/gen1_000001.ts\n", {
+      headers: {
+        "content-type": "application/vnd.apple.mpegurl",
+        "cache-control": "public, max-age=1",
+      },
+    });
+  const plMiss = await send(playlistPath);
+  assert.equal(stateOf(plMiss), "MISS");
+  assert.equal(plMiss.headers.get("cache-control"), "public, max-age=1");
+
+  t.mock.timers.setTime(1_000_500);
+  const plHit = await send(playlistPath);
+  assert.equal(stateOf(plHit), "HIT");
+  assert.equal(asked.length, 1);
+
+  t.mock.timers.setTime(1_001_200);
+  const plExpired = await send(playlistPath);
+  assert.equal(stateOf(plExpired), "MISS");
+  assert.equal(asked.length, 2);
+
+  // Video part (.ts) and box JSON stay cached for 60 s with immutable flag.
+  answer = () =>
+    new Response(new Uint8Array([0x47, 0x40, 0x00, 0x10]), {
+      headers: {
+        "content-type": "video/MP2T",
+        "cache-control": "public, max-age=60, immutable",
+      },
+    });
+  assert.equal(stateOf(await send(partTsPath)), "MISS");
+  t.mock.timers.setTime(1_031_200);
+  const tsHit = await send(partTsPath);
+  assert.equal(stateOf(tsHit), "HIT");
+  assert.match(tsHit.headers.get("cache-control") ?? "", /immutable/);
+
+  answer = () =>
+    Response.json(
+      { part_id: "gen1_000001", frames: [] },
+      { headers: { "cache-control": "public, max-age=60, immutable" } },
+    );
+  assert.equal(stateOf(await send(partJsonPath)), "MISS");
+  const jsonHit = await send(partJsonPath);
+  assert.equal(stateOf(jsonHit), "HIT");
+  assert.equal((await jsonHit.json()).part_id, "gen1_000001");
+
+  t.mock.timers.setTime(1_062_000);
+  assert.equal(stateOf(await send(partTsPath)), "MISS");
+});
+
+test("live HLS errors, missing parts, empty bodies, and HTML pages are never cached", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const partTsPath = "/api/cameras/cam/hls/parts/gen1_000099.ts";
+  const badResponses = [
+    new Response(JSON.stringify({ detail: "Video part not found." }), {
+      status: 404,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+      },
+    }),
+    new Response(JSON.stringify({ detail: "Not ready" }), {
+      status: 503,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+      },
+    }),
+    new Response("<html>Space building</html>", {
+      status: 200,
+      headers: {
+        "content-type": "text/html",
+        "cache-control": "public, max-age=60",
+      },
+    }),
+    new Response(new Uint8Array(), {
+      status: 200,
+      headers: {
+        "content-type": "video/MP2T",
+        "cache-control": "public, max-age=60",
+      },
+    }),
+  ];
+  for (const resp of badResponses) {
+    answer = () => resp;
+    const out = await send(partTsPath);
+    assert.equal(out.status, resp.status);
+    assert.equal(out.headers.get("cache-control"), "no-store");
+  }
+  assert.equal(stored.size, 0);
+
+  // Unreachable Space omits x-edge-cache so browser falls back directly.
+  answer = () => Promise.reject(new Error("origin down"));
+  const offline = await send(partTsPath);
+  assert.equal(offline.status, 502);
+  assert.equal(stateOf(offline), null);
+  assert.equal(offline.headers.get("cache-control"), "no-store");
 });

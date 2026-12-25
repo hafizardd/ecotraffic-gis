@@ -25,7 +25,12 @@ from app.cameras.schema import (
 from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.errors import Forbidden, NotFound, Unavailable
-from app.live.domain import FreshnessPolicy, classify_freshness
+from app.live.domain import (
+    FreshnessPolicy,
+    classify_freshness,
+    render_hls_playlist,
+    safe_hls_part_id,
+)
 from app.live.repository import reader as live_store
 from app.live.repository.reader import LiveStore
 from app.observability import metrics
@@ -232,6 +237,64 @@ async def tracked_stream(
     """MJPEG parts for one viewer, sharing one poller per camera."""
     await _active_camera(db, camera_id)
     return _broadcaster(live, camera_id).stream()
+
+
+async def tracked_hls_playlist(live: LiveStore, camera_id: str) -> str:
+    """Published 2-second HLS playlist backed by the tracker's sliding window."""
+    if not settings.LIVE_HLS_ENABLED:
+        raise Unavailable("Live HLS stream is disabled.")
+    if not is_live_cam(camera_id, settings.track_cams_list):
+        raise NotFound(f"No live HLS stream for '{camera_id}'.")
+    try:
+        manifest = await live_store.get_hls_manifest(live, camera_id)
+    except Exception as exc:
+        raise Unavailable("Live HLS store unavailable.") from exc
+    if manifest is None:
+        raise Unavailable(f"Live HLS playlist not ready for '{camera_id}'.")
+    parts, discontinuity_seq = manifest
+    return render_hls_playlist(
+        parts,
+        discontinuity_sequence=discontinuity_seq,
+        target_duration_min=max(1, round(settings.LIVE_HLS_PART_SECONDS)),
+    )
+
+
+async def tracked_hls_part_ts(live: LiveStore, camera_id: str, part_id: str) -> bytes:
+    """Lossless MPEG-TS video part from the tracker's sliding window."""
+    safe = _validate_hls_part(camera_id, part_id)
+    try:
+        payload = await live_store.get_hls_part_ts(live, camera_id, safe)
+    except Exception as exc:
+        raise Unavailable("Live HLS store unavailable.") from exc
+    if payload is None:
+        raise NotFound("Video part not found.")
+    metrics.VIDEO_BYTES.labels("hls_part").inc(len(payload))
+    return payload
+
+
+async def tracked_hls_part_boxes(
+    live: LiveStore, camera_id: str, part_id: str
+) -> bytes:
+    """Tracked box timeline JSON paired with a lossless video part."""
+    safe = _validate_hls_part(camera_id, part_id)
+    try:
+        payload = await live_store.get_hls_part_boxes(live, camera_id, safe)
+    except Exception as exc:
+        raise Unavailable("Live HLS store unavailable.") from exc
+    if payload is None:
+        raise NotFound("Track boxes not found.")
+    return payload
+
+
+def _validate_hls_part(camera_id: str, part_id: str) -> str:
+    if not settings.LIVE_HLS_ENABLED:
+        raise Unavailable("Live HLS stream is disabled.")
+    if not is_live_cam(camera_id, settings.track_cams_list):
+        raise NotFound(f"No live HLS stream for '{camera_id}'.")
+    safe = safe_hls_part_id(part_id)
+    if safe is None:
+        raise NotFound("Video part not found.")
+    return safe
 
 
 async def snapshot(db: AsyncSession | None, live: LiveStore, camera_id: str) -> bytes:

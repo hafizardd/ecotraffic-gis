@@ -12,7 +12,7 @@ from typing import cast
 import redis.asyncio as aioredis
 
 from app.core.config import settings
-from app.live.domain import FreshnessPolicy
+from app.live.domain import FreshnessPolicy, HlsPartMeta
 from app.live.repository.camera_state import load_camera_states
 from app.live.repository.memory import InMemoryLiveHub
 from app.live.repository.segment_state import segment_key
@@ -87,3 +87,36 @@ async def get_segment_states(
         return {}
     values = await live.mget([segment_key(sid) for sid in segment_ids])
     return {sid: json.loads(value) for sid, value in zip(segment_ids, values) if value}
+
+
+async def get_hls_manifest(
+    live: LiveStore, camera_id: str
+) -> tuple[list[HlsPartMeta], int] | None:
+    """Return active HLS parts and discontinuity sequence, or None when unavailable."""
+    max_age = max(90.0, float(settings.LIVE_HLS_WINDOW_SECONDS) + 30.0)
+    if isinstance(live, InMemoryLiveHub):
+        return live.get_hls_manifest(camera_id, max_age_seconds=max_age)
+    raw = cast("bytes | None", await live.get(f"live:hls:{camera_id}:manifest"))
+    if not raw:
+        return None
+    loaded = json.loads(raw)
+    parts = [HlsPartMeta.from_dict(item) for item in loaded.get("parts", [])]
+    if not parts:
+        return None
+    return parts, int(loaded.get("discontinuity_sequence", 0))
+
+
+async def get_hls_part_ts(
+    live: LiveStore, camera_id: str, part_id: str
+) -> bytes | None:
+    if isinstance(live, InMemoryLiveHub):
+        return live.get_hls_part_ts(camera_id, part_id)
+    return cast("bytes | None", await live.get(f"live:hls:{camera_id}:ts:{part_id}"))
+
+
+async def get_hls_part_boxes(
+    live: LiveStore, camera_id: str, part_id: str
+) -> bytes | None:
+    if isinstance(live, InMemoryLiveHub):
+        return live.get_hls_part_boxes(camera_id, part_id)
+    return cast("bytes | None", await live.get(f"live:hls:{camera_id}:boxes:{part_id}"))

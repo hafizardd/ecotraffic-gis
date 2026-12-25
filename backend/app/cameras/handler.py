@@ -51,6 +51,36 @@ async def get_live_segment(
     )
 
 
+@router.get("/{camera_id}/hls/playlist.m3u8")
+async def get_tracked_hls_playlist(camera_id: str, live: LiveStoreDep):
+    """Published 25 FPS lossless HLS playlist synced with per-part box JSON."""
+    return Response(
+        content=await service.tracked_hls_playlist(live, camera_id),
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "public, max-age=1"},
+    )
+
+
+@router.get("/{camera_id}/hls/parts/{part_id}.ts")
+async def get_tracked_hls_part_ts(camera_id: str, part_id: str, live: LiveStoreDep):
+    """Published ~2-second lossless MPEG-TS video part."""
+    return Response(
+        content=await service.tracked_hls_part_ts(live, camera_id, part_id),
+        media_type="video/MP2T",
+        headers={"Cache-Control": "public, max-age=60, immutable"},
+    )
+
+
+@router.get("/{camera_id}/hls/parts/{part_id}.json")
+async def get_tracked_hls_part_boxes(camera_id: str, part_id: str, live: LiveStoreDep):
+    """Tracked vehicle boxes and frame occupancy paired with a video part."""
+    return Response(
+        content=await service.tracked_hls_part_boxes(live, camera_id, part_id),
+        media_type="application/json",
+        headers={"Cache-Control": "public, max-age=60, immutable"},
+    )
+
+
 @router.get("/{camera_id}/tracked.mjpg")
 async def get_tracked_stream(camera_id: str, db: ReadDbSession, live: LiveStoreDep):
     """Annotated MJPEG stream: frames already contain boxes + track IDs."""

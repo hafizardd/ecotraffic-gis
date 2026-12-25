@@ -57,7 +57,7 @@ def add_app_error_handler(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         content: dict[str, object] = {"detail": exc.detail}
-        headers: dict[str, str] = {}
+        headers: dict[str, str] = {"Cache-Control": "no-store"}
         if isinstance(exc, RateLimited):
             content["retry_after_seconds"] = exc.retry_after_seconds
             if exc.retry_after_seconds is not None:
@@ -65,5 +65,5 @@ def add_app_error_handler(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=content,
-            headers=headers or None,
+            headers=headers,
         )

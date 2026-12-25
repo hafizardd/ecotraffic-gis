@@ -17,6 +17,7 @@ from app.emissions import repository as emission_repository
 from app.emissions.domain.camera_aggregation import (
     EmissionObservation,
     EmissionWindows,
+    LateEmissionObservation,
     observe,
 )
 from app.emissions.domain.fuel_model import calculate_emission
@@ -186,6 +187,37 @@ def initial_state() -> TrackerState:
     )
 
 
+def record_frame_observations(
+    tracker: Tracker,
+    state: TrackerState,
+    tracks: list[dict[str, Any]],
+    video_time: datetime,
+    *,
+    publish_live: bool = True,
+) -> tuple[
+    TrackerState, dict[str, int], dict[str, int], dict[str, Any], dict[str, Any] | None
+]:
+    """Update flow and emission windows in video time for one tracked frame.
+
+    Returns ``(state, occupancy, flow_exits, instant_emission, latest_payload)``.
+    Shared by both the legacy per-frame loop and the HLS chunk pipeline so both
+    paths compute identical vehicle counts and emissions.
+    """
+    occupancy = occupancy_counts(tracks)
+    state, flow_exits = _count_flow(tracker, state, tracks, video_time)
+    instant_emission = calculate_emission(occupancy)
+    state, latest_payload = _record_emission(
+        tracker,
+        state,
+        occupancy,
+        flow_exits,
+        instant_emission,
+        video_time,
+        publish_live=publish_live,
+    )
+    return state, occupancy, flow_exits, instant_emission, latest_payload
+
+
 def process(
     tracker: Tracker,
     state: TrackerState,
@@ -196,7 +228,8 @@ def process(
 ) -> TrackerState:
     """Track, count, store and publish one frame; skip it when inference fails.
 
-    Flow is measured in stream time, so a stalled download does not void a window.
+    Flow and emissions are measured in video time, so a stalled download or
+    faster-than-real-time chunk tracking does not distort windows.
     """
     camera_id = tracker.camera.camera_id
     try:
@@ -207,12 +240,8 @@ def process(
         logger.exception("tracking_inference_failed", extra={"camera_id": camera_id})
         return state
     tracks = parse_tracks(tracker.detector, frame, result)
-    occupancy = occupancy_counts(tracks)
-    captured_at = datetime.now(UTC)
-    state, flow_exits = _count_flow(tracker, state, tracks, streamed_at)
-    instant_emission = calculate_emission(occupancy)
-    state = _record_emission(
-        tracker, state, occupancy, flow_exits, instant_emission, captured_at
+    state, occupancy, flow_exits, instant_emission, _ = record_frame_observations(
+        tracker, state, tracks, streamed_at, publish_live=True
     )
     annotated = annotate(
         tracker.detector,
@@ -324,37 +353,47 @@ def _record_emission(
     state: TrackerState,
     occupancy: dict[str, int],
     flow_exits: dict[str, int],
-    instant_emission: dict,
+    instant_emission: dict[str, Any],
     captured_at: datetime,
-) -> TrackerState:
+    *,
+    publish_live: bool = True,
+) -> tuple[TrackerState, dict[str, Any] | None]:
     camera_id = tracker.camera.camera_id
-    emission_windows, current = observe(
-        state.emission_windows,
-        EmissionObservation(
-            camera_id=camera_id,
-            camera_database_id=str(tracker.camera.id),
-            job_id=f"track-{camera_id}-{captured_at.timestamp()}",
-            captured_at=captured_at,
-            vehicle_counts=occupancy,
-        ),
-    )
+    try:
+        emission_windows, current = observe(
+            state.emission_windows,
+            EmissionObservation(
+                camera_id=camera_id,
+                camera_database_id=str(tracker.camera.id),
+                job_id=f"track-{camera_id}-{captured_at.timestamp()}",
+                captured_at=captured_at,
+                vehicle_counts=occupancy,
+            ),
+        )
+    except LateEmissionObservation:
+        logger.warning(
+            "tracking_late_emission_observation_skipped",
+            extra={"camera_id": camera_id, "captured_at": captured_at.isoformat()},
+        )
+        return state, None
+
+    latest = {
+        **camera_state(current.current, datetime.now(UTC)),
+        "type": "emission_update",
+        "source": "tracking",
+        "occupancy": occupancy,
+        "flow_exits": flow_exits,
+        "instant_emission": instant_emission,
+        "calculation_mode": "live_occupancy_estimate",
+    }
     now_mono = time.monotonic()
     # Detection runs at TRACK_FPS, but browsers only need ~1 numeric update a
     # second; per-frame publishes re-rendered every client 8x/s for nothing.
-    publish_due = (
+    publish_due = publish_live and (
         now_mono - state.last_emission_publish >= settings.LIVE_EMISSION_PUBLISH_SECONDS
         or bool(current.completed)
     )
     if publish_due:
-        latest = {
-            **camera_state(current.current, datetime.now(UTC)),
-            "type": "emission_update",
-            "source": "tracking",
-            "occupancy": occupancy,
-            "flow_exits": flow_exits,
-            "instant_emission": instant_emission,
-            "calculation_mode": "live_occupancy_estimate",
-        }
         try:
             writer.publish_camera_state(tracker.live, camera_id, latest)
         except Exception:
@@ -380,10 +419,15 @@ def _record_emission(
                         "tracking_historical_emission_store_failed",
                         extra={"camera_id": camera_id},
                     )
-    return replace(
-        state,
-        emission_windows=emission_windows,
-        last_emission_publish=now_mono if publish_due else state.last_emission_publish,
+    return (
+        replace(
+            state,
+            emission_windows=emission_windows,
+            last_emission_publish=(
+                now_mono if publish_due else state.last_emission_publish
+            ),
+        ),
+        latest,
     )
 
 

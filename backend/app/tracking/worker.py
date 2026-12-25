@@ -23,8 +23,15 @@ from app.core.database import get_sync_read_db
 from app.observability import metrics
 from app.observability.logging import configure_logging
 from app.tracking.client.capture import open_live_capture, read_live
+from app.tracking.client.hls_buffer import HlsPrefetchCapture
 from app.tracking.dependencies import get_tracker
 from app.tracking.service.camera import initial_state, process
+from app.tracking.service.hls_pipeline import (
+    PartPacer,
+    initial_hls_state,
+    mark_discontinuity,
+    process_hls_segment,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +44,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
         return
     tracker = get_tracker(camera)
     state = initial_state()
+    hls_state = initial_hls_state()
+    pacer = PartPacer(tracker.live, camera_id) if settings.LIVE_HLS_ENABLED else None
     interval = 1.0 / float(settings.TRACK_FPS)
 
     cap = open_live_capture(cv2, camera.stream_url, camera.referer)
@@ -65,7 +74,37 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                     metrics.TRACK_ERRORS.labels(camera_id, "open").inc()
                     consecutive_misses += 1
                     continue
+                hls_state = mark_discontinuity(hls_state)
                 continue
+
+            if pacer is not None and isinstance(cap, HlsPrefetchCapture):
+                downloaded = cap.next_segment()
+                if downloaded is None:
+                    consecutive_misses += 1
+                    metrics.TRACK_ERRORS.labels(camera_id, "capture").inc()
+                    logger.warning(
+                        "tracking_segment_missed", extra={"camera_id": camera_id}
+                    )
+                    try:
+                        cap.release()
+                    except Exception:
+                        pass
+                    cap = None
+                    hls_state = mark_discontinuity(hls_state)
+                    continue
+                consecutive_misses = 0
+                state, hls_state, published = process_hls_segment(
+                    tracker,
+                    state,
+                    hls_state,
+                    downloaded,
+                    pacer,
+                    cv2_module=cv2,
+                )
+                if published == 0:
+                    metrics.TRACK_ERRORS.labels(camera_id, "hls_split").inc()
+                continue
+
             frame, clock = read_live(cap, clock, interval)
             if frame is None or clock is None:
                 consecutive_misses += 1
@@ -84,6 +123,8 @@ def run_camera_loop(camera_id: str, stop: threading.Event) -> None:
                 tracker, state, frame, clock.captured_at, filmed_at=clock.filmed_at
             )
     finally:
+        if pacer is not None:
+            pacer.stop()
         if tracker.db_writer is not None:
             tracker.db_writer.stop()
         if cap is not None:

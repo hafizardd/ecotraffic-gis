@@ -73,6 +73,8 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `TRACK_CAMS` = `atcs_balaikota_timur`
      - `TRACK_FPS` = `6.25`
      - `STREAM_FPS` = `6.25`
+     - `LIVE_HLS_ENABLED` = `true` *(publishes lossless 2-second `.ts` parts + box JSON files; set `false` to roll back to MJPEG only)*
+     - `LIVE_MJPEG_FALLBACK` = `true` *(keeps `/tracked.mjpg` updated as fallback for slow connections during rollout)*
      - `DEBUG` = `false`
      - `BANGJO_FALLBACK_MODEL` = `openai/gpt-oss-20b` *(optional backup model on Groq when the primary model is rate-limited; reuses `GROQ_API_KEY`)*
      - `BANGJO_FALLBACK_BASE_URL` = *(optional — full chat completions URL if the backup model uses a different OpenAI-compatible provider)*
@@ -95,26 +97,29 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
    - `NEXT_PUBLIC_API_URL` = `https://<your-hf-user>-<your-space>.hf.space` *(no trailing slash)*
    - `NEXT_PUBLIC_WS_URL` = `wss://<your-hf-user>-<your-space>.hf.space` *(optional — derived automatically from `NEXT_PUBLIC_API_URL`)*
    - `STATIC_EXPORT` = `true`
-   - `NEXT_PUBLIC_EDGE_CACHE` = `true` *(sends dashboard reads through the edge cache below)*
+   - `NEXT_PUBLIC_EDGE_CACHE` = `true` *(sends dashboard reads and live HLS parts through the edge cache below)*
+   - `NEXT_PUBLIC_LIVE_VIDEO_MODE` = `hls` *(set `mjpeg` for instant rollback to the legacy MJPEG player)*
+   - `NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE` = `true` *(optional — set `false` to serve HLS parts straight from the Space)*
    - `BUN_VERSION` = `1.5.0`
 2. Trigger a redeploy so the static bundle embeds your Hugging Face Spaces backend URL.
 3. Open `https://<your-frontend>.workers.dev/` — it automatically focuses on `Simpang Balaikota View Timur` (`atcs_balaikota_timur`) with live YOLO bounding boxes, track IDs, real-time WebSocket emissions, analytics, and BangJo AI.
 
-### Edge cache for dashboard reads
+### Edge cache for dashboard reads and live HLS parts
 
-`frontend/worker/index.ts` runs in front of the static assets for `/api/*` only. It caches the
-read-only dashboard `GET` endpoints (the list in `is_cacheable_path`, `backend/app/core/cache.py`)
-in the Cloudflare data centre nearest the viewer. Video, exports, chat, telemetry and the
-WebSocket still go straight to the Space.
+`frontend/worker/index.ts` runs in front of the static assets for `/api/*` only. It caches:
 
-- **Window:** the Worker follows the backend's `Cache-Control`: 15 s fresh, then up to 60 s stale
-  while it fetches a new copy.
-- **Refetches:** a request with `Cache-Control: no-cache` or `max-age=0` always asks the Space and
-  replaces the copy in that data centre.
+1. Read-only dashboard `GET` endpoints (the list in `is_cacheable_path`, `backend/app/core/cache.py`):
+   - **Window:** 15 s fresh, then up to 60 s stale while refreshing in the background.
+   - **Refetches:** `Cache-Control: no-cache` or `max-age=0` bypasses the edge copy and refreshes it.
+2. Published 25 FPS live video HLS endpoints (`/api/cameras/{id}/hls/playlist.m3u8`, `/api/cameras/{id}/hls/parts/{part_id}.ts`, `/api/cameras/{id}/hls/parts/{part_id}.json`):
+   - **Window:** playlist cached for `1 s`; content-versioned `.ts` parts and `.json` box timelines cached for `60 s` (`immutable`).
+   - **Safety:** errors (`404`, `503`, `5xx`), empty bodies, and non-matching content types are never stored.
+   - **Fallback:** if the Worker does not answer (e.g. daily quota reached) or `NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE=false`, the browser asks the Space directly; if HLS is unavailable or repeatedly stalls on a slow connection, the player falls back to `/tracked.mjpg`.
+
+Exports, MJPEG, chat, telemetry and the WebSocket still go straight to the Space.
+
 - **Backend URL:** `API_ORIGIN` in `frontend/wrangler.jsonc`. The deploy workflow overrides it with
   `NEXT_PUBLIC_API_URL`; if you deploy another way, set it to your own Space.
-- **Failure:** when the cache fails, the Worker asks the Space. When the Worker itself does not
-  answer (the free plan allows 100,000 requests a day), the frontend asks the Space.
 
 Check it with `curl -sD - -o /dev/null https://<your-frontend>.workers.dev/api/cameras`: the
 `x-edge-cache` header says `HIT`, `STALE`, `MISS` or `REVALIDATED`.

@@ -27,6 +27,8 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     TRACK_CAMS=atcs_balaikota_timur \
     TRACK_FPS=6.25 \
     STREAM_FPS=6.25 \
+    LIVE_HLS_ENABLED=true \
+    LIVE_MJPEG_FALLBACK=true \
     PORT=7860
 
 WORKDIR /app
