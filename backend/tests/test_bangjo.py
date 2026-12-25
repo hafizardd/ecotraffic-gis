@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy.dialects import postgresql
 
 from app.analytics.domain import VEHICLE_KEYS
@@ -39,7 +40,7 @@ from app.bangjo.schema import ChatRequest
 from app.bangjo.service import chat
 from app.bangjo.service import context as contexts
 from app.core.config import settings
-from app.core.errors import UpstreamFailed
+from app.core.errors import RateLimited, UpstreamFailed, add_app_error_handler
 from app.emissions.domain.tier2_factors import POLLUTANTS
 from app.live.domain import FreshnessPolicy
 from app.live.repository.memory import InMemoryLiveHub
@@ -72,10 +73,11 @@ def test_validate_markdown_rejects_too_short():
 
 
 class _FakeResponse:
-    def __init__(self, status_code, content, finish_reason="stop"):
+    def __init__(self, status_code, content, finish_reason="stop", headers=None):
         self.status_code = status_code
         self._content = content
         self._finish_reason = finish_reason
+        self.headers = headers or {}
         self.request = None
 
     def raise_for_status(self):
@@ -123,8 +125,13 @@ class _StatusFakeClient:
 
     async def post(self, url, headers=None, json=None):
         self.calls.append(json)
-        status, content = self._responses.pop(0)
-        return _FakeResponse(status, content)
+        entry = self._responses.pop(0)
+        if len(entry) == 3:
+            status, content, response_headers = entry
+        else:
+            status, content = entry
+            response_headers = None
+        return _FakeResponse(status, content, headers=response_headers)
 
 
 class _FinishFakeClient:
@@ -223,9 +230,80 @@ async def test_ask_llm_raises_when_all_models_fail(monkeypatch):
         await ask("halo", _base_context(), [])
 
     assert exc.value.reason == "http_error"
+    assert exc.value.retry_after_seconds is None
     assert len(client.calls) == 2
 
     monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", None)
+
+
+@pytest.mark.asyncio
+async def test_ask_llm_returns_shortest_wait_when_all_models_are_rate_limited(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(settings, "BANGJO_MODEL", "primary/model")
+    monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", "fallback/model")
+    client = _StatusFakeClient(
+        [
+            (429, "", {"Retry-After": "60"}),
+            (429, "", {"retry-after": "17.2"}),
+        ]
+    )
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
+
+    with pytest.raises(BangJoLLMError) as exc:
+        await ask("halo", _base_context(), [])
+
+    assert exc.value.reason == "rate_limited"
+    assert exc.value.retry_after_seconds == 18
+    assert len(client.calls) == 2
+    assert client.calls[0]["model"] == "primary/model"
+    assert client.calls[1]["model"] == "fallback/model"
+
+
+@pytest.mark.asyncio
+async def test_ask_llm_handles_missing_and_invalid_retry_after_on_rate_limit(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(settings, "BANGJO_MODEL", "primary/model")
+    monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", "fallback/model")
+    client = _StatusFakeClient(
+        [
+            (429, "", {}),
+            (429, "", {"Retry-After": "not-a-number"}),
+        ]
+    )
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
+
+    with pytest.raises(BangJoLLMError) as exc:
+        await ask("halo", _base_context(), [])
+
+    assert exc.value.reason == "rate_limited"
+    assert exc.value.retry_after_seconds is None
+    assert len(client.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_ask_llm_uses_known_wait_when_one_rate_limited_model_omits_retry_after(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(settings, "BANGJO_MODEL", "primary/model")
+    monkeypatch.setattr(settings, "BANGJO_FALLBACK_MODEL", "fallback/model")
+    client = _StatusFakeClient(
+        [
+            (429, "", {"Retry-After": "25"}),
+            (429, "", {}),
+        ]
+    )
+    monkeypatch.setattr("app.bangjo.client.get_http_client", lambda: client)
+
+    with pytest.raises(BangJoLLMError) as exc:
+        await ask("halo", _base_context(), [])
+
+    assert exc.value.reason == "rate_limited"
+    assert exc.value.retry_after_seconds == 25
 
 
 @pytest.mark.asyncio
@@ -1181,6 +1259,53 @@ async def test_bangjo_chat_maps_llm_failure_to_502(ask_bangjo):
         )
 
     assert exc.value.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_bangjo_chat_maps_rate_limit_to_429_with_retry_after(ask_bangjo):
+    async def fake_build(db, live, scope, message, *, session_factory=None):
+        return _route_context(), "Jalan Kenari", None
+
+    async def rate_limited_ask(*args, **kwargs):
+        raise BangJoLLMError("rate_limited", retry_after_seconds=20)
+
+    with pytest.raises(RateLimited) as exc:
+        await ask_bangjo(
+            "berapa emisi jalan kenari", build=fake_build, ask=rate_limited_ask
+        )
+
+    assert exc.value.status_code == 429
+    assert exc.value.retry_after_seconds == 20
+
+
+@pytest.mark.asyncio
+async def test_rate_limited_error_handler_sends_header_and_body():
+    app = FastAPI()
+    add_app_error_handler(app)
+
+    @app.get("/limited")
+    async def limited():
+        raise RateLimited("Bang Jo sibuk", retry_after_seconds=20)
+
+    @app.get("/limited-unknown")
+    async def limited_unknown():
+        raise RateLimited("Bang Jo sibuk", retry_after_seconds=None)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        with_wait = await client.get("/limited")
+        without_wait = await client.get("/limited-unknown")
+
+    assert with_wait.status_code == 429
+    assert with_wait.headers["retry-after"] == "20"
+    assert with_wait.json() == {"detail": "Bang Jo sibuk", "retry_after_seconds": 20}
+
+    assert without_wait.status_code == 429
+    assert "retry-after" not in without_wait.headers
+    assert without_wait.json() == {
+        "detail": "Bang Jo sibuk",
+        "retry_after_seconds": None,
+    }
 
 
 @pytest.mark.asyncio

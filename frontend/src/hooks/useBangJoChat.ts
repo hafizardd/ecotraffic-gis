@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { stripInternalIds } from "@/i18n/format";
 import { fetchBangJoReply } from "@/services/api";
 import type { BangJoMessage } from "@/types";
+import { formatBangJoError } from "@/utils/bangjoError";
 import { parseStoredBangJoMessages } from "@/utils/schemas";
 
 const STORAGE_KEY = "ecotraffic.bangjo.messages";
@@ -122,14 +123,7 @@ export default function useBangJoChat() {
       if (abortRef.current === controller) {
         abortRef.current = null;
       }
-      let errorText: string;
-      if (aborted) {
-        errorText = t("chat.error.timeout");
-      } else if (error instanceof Error) {
-        errorText = t("chat.error.request", { detail: error.message });
-      } else {
-        errorText = t("chat.error.unavailable");
-      }
+      const errorText = formatBangJoError(error, aborted, t);
       setMessages((prev) => [
         ...prev,
         {

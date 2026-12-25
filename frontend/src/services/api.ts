@@ -120,6 +120,42 @@ export async function fetchCameraEmissions(
   return readJson<CameraEmissionsResponse>(response);
 }
 
+export class BangJoRequestError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+
+  constructor(
+    message: string,
+    status: number,
+    retryAfterSeconds: number | null = null,
+  ) {
+    super(message);
+    this.name = "BangJoRequestError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+function parseRetryAfterSeconds(
+  bodyValue: unknown,
+  headerValue: string | null,
+): number | null {
+  if (
+    typeof bodyValue === "number" &&
+    Number.isFinite(bodyValue) &&
+    bodyValue > 0
+  ) {
+    return Math.ceil(bodyValue);
+  }
+  if (headerValue) {
+    const numeric = Number(headerValue.trim());
+    if (Number.isFinite(numeric) && numeric > 0) {
+      return Math.ceil(numeric);
+    }
+  }
+  return null;
+}
+
 export async function fetchBangJoReply(
   message: string,
   history: { role: string; content: string }[],
@@ -137,14 +173,25 @@ export async function fetchBangJoReply(
     }),
   });
   if (!response.ok) {
-    const body = await readJson<{ detail?: unknown }>(response).catch(() => ({
+    const body = await readJson<{
+      detail?: unknown;
+      retry_after_seconds?: unknown;
+    }>(response).catch(() => ({
       detail: undefined,
+      retry_after_seconds: undefined,
     }));
-    throw new Error(
+    const detail =
       typeof body.detail === "string"
         ? body.detail
-        : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`,
-    );
+        : `Bang Jo tidak dapat dihubungi (${response.status}). Coba lagi.`;
+    const retryAfterSeconds =
+      response.status === 429
+        ? parseRetryAfterSeconds(
+            body.retry_after_seconds,
+            response.headers.get("retry-after"),
+          )
+        : null;
+    throw new BangJoRequestError(detail, response.status, retryAfterSeconds);
   }
   return readJson<BangJoReply>(response);
 }

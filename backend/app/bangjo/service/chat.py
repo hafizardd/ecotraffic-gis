@@ -31,7 +31,7 @@ from app.bangjo.schema import ChatRequest
 from app.bangjo.service import context as contexts
 from app.core.config import settings
 from app.core.database import get_session_factory
-from app.core.errors import UpstreamFailed
+from app.core.errors import RateLimited, UpstreamFailed
 from app.live.repository.reader import LiveStore
 
 logger = logging.getLogger(__name__)
@@ -127,8 +127,22 @@ async def chat(
         )
     except BangJoLLMError as exc:
         logger.warning(
-            "bangjo_llm_unavailable", extra={**timings, "reason": exc.reason}
+            "bangjo_llm_unavailable",
+            extra={
+                **timings,
+                "reason": exc.reason,
+                **(
+                    {"retry_after_seconds": exc.retry_after_seconds}
+                    if exc.retry_after_seconds is not None
+                    else {}
+                ),
+            },
         )
+        if exc.reason == "rate_limited":
+            raise RateLimited(
+                "Bang Jo sedang sibuk. Coba lagi sebentar lagi.",
+                retry_after_seconds=exc.retry_after_seconds,
+            )
         raise UpstreamFailed(
             f"Maaf, Bang Jo tidak dapat dihubungi ({exc.reason}). Coba lagi."
         )

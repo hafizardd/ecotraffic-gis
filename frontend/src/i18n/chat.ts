@@ -18,6 +18,10 @@ export const chat = {
     "chat.error.noScope":
       "Saya belum bisa menentukan lokasi data. Tanya lagi tentang Simpang Balaikota.",
     "chat.error.request": "Bang Jo tidak dapat memuat jawaban.",
+    "chat.error.rateLimitShort":
+      "Bang Jo sedang sibuk, coba lagi dalam {seconds} detik.",
+    "chat.error.rateLimitLong":
+      "Bang Jo telah mencapai batas penggunaan, coba lagi nanti.",
     "chat.error.unavailable": "Layanan Bang Jo sedang tidak tersedia.",
     "chat.error.timeout": "Bang Jo terlalu lama menjawab. Coba kirim ulang.",
     "chat.copy": "Salin",
@@ -48,6 +52,10 @@ export const chat = {
     "chat.error.noScope":
       "I could not determine the data location yet. Ask again about Simpang Balaikota.",
     "chat.error.request": "Bang Jo could not load an answer.",
+    "chat.error.rateLimitShort":
+      "Bang Jo is busy, try again in {seconds} seconds.",
+    "chat.error.rateLimitLong":
+      "Bang Jo has reached its limit, try again later.",
     "chat.error.unavailable": "The Bang Jo service is unavailable right now.",
     "chat.error.timeout":
       "Bang Jo took too long to answer. Try sending it again.",
