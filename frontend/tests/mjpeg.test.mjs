@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { translate } from "../src/i18n/index.ts";
 import { readMjpeg } from "../src/services/mjpeg.ts";
-import { resolveFeedBadgeLabel } from "../src/utils/streamStatus.ts";
+import {
+  resolveFeedBadgeLabel,
+  resolveFeedLagLabel,
+} from "../src/utils/streamStatus.ts";
 
 const encoder = new TextEncoder();
 const part = (bytes) =>
@@ -119,13 +122,13 @@ test("frame identity and server age survive fragmented multipart headers", async
   assert.deepEqual(metadata, { id: "123.45", ageMs: 42000 });
 });
 
-test("feed badge shows honest filming delay next to Live in both languages", () => {
+test("split feed HUD separates live status and filming lag in both languages", () => {
   for (const [lang, expected] of [
     [
       "id",
       {
-        fresh: "Langsung",
-        delayedLive: "Langsung · tunda 24 dtk",
+        live: "Langsung",
+        lag: "tertunda 24 dtk",
         stalled: "Tertunda 8 dtk",
         stalledNoGap: "Tertunda",
         paused: "Dijeda",
@@ -136,8 +139,8 @@ test("feed badge shows honest filming delay next to Live in both languages", () 
     [
       "en",
       {
-        fresh: "Live",
-        delayedLive: "Live · 24s delay",
+        live: "Live",
+        lag: "24s behind",
         stalled: "Delayed 8s",
         stalledNoGap: "Delayed",
         paused: "Paused",
@@ -148,36 +151,33 @@ test("feed badge shows honest filming delay next to Live in both languages", () 
   ]) {
     const t = (key, vars) => translate(lang, key, vars);
     assert.equal(
-      resolveFeedBadgeLabel(false, "streaming", 0, 0, t),
-      expected.fresh,
+      resolveFeedBadgeLabel(false, "streaming", 0, t),
+      expected.live,
     );
+    assert.equal(resolveFeedLagLabel(false, "streaming", 0, t), null);
+    assert.equal(resolveFeedLagLabel(false, "streaming", 1, t), null);
+    assert.equal(resolveFeedLagLabel(false, "streaming", 24, t), expected.lag);
+
     assert.equal(
-      resolveFeedBadgeLabel(false, "streaming", 0, 1, t),
-      expected.fresh,
-    );
-    assert.equal(
-      resolveFeedBadgeLabel(false, "streaming", 0, 24, t),
-      expected.delayedLive,
-    );
-    assert.equal(
-      resolveFeedBadgeLabel(false, "delayed", 8, 24, t),
+      resolveFeedBadgeLabel(false, "delayed", 8, t),
       expected.stalled,
     );
+    assert.equal(resolveFeedLagLabel(false, "delayed", 24, t), null);
     assert.equal(
-      resolveFeedBadgeLabel(false, "delayed", 0, 24, t),
+      resolveFeedBadgeLabel(false, "delayed", 0, t),
       expected.stalledNoGap,
     );
     assert.equal(
-      resolveFeedBadgeLabel(true, "streaming", 0, 24, t),
+      resolveFeedBadgeLabel(true, "streaming", 0, t),
       expected.paused,
     );
+    assert.equal(resolveFeedLagLabel(true, "streaming", 24, t), null);
+    assert.equal(resolveFeedBadgeLabel(false, "error", 0, t), expected.offline);
+    assert.equal(resolveFeedLagLabel(false, "error", 24, t), null);
     assert.equal(
-      resolveFeedBadgeLabel(false, "error", 0, 24, t),
-      expected.offline,
-    );
-    assert.equal(
-      resolveFeedBadgeLabel(false, "loading", 0, 0, t),
+      resolveFeedBadgeLabel(false, "loading", 0, t),
       expected.connecting,
     );
+    assert.equal(resolveFeedLagLabel(false, "loading", 24, t), null);
   }
 });
