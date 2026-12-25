@@ -184,7 +184,7 @@ Rules:
 - **Sidebar (240px).** It never moves. The content panel slides over it with its right edge anchored, so the labels are wiped away rather than squeezed. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
 - **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants + CO₂eq, and the 30-minute CO₂eq chart on the right. In one column the map goes last.
-- **Emisi & Tren.** The trend with series toggles, mass composition, CO₂ peak.
+- **Emisi & Tren.** The trend with series toggles, mass composition, CO₂eq peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
 - **Riwayat.** Date-range filter (`Semua` · `1j` · `24j` · `Kustom` in WIB) and Export CSV (with anchored confirmation popover naming the active range) in the toolbar, then the table edge to edge.
 - **Bang Jo.** A 400px panel that slides over the page, full screen on phones. Nothing behind it moves. Answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).

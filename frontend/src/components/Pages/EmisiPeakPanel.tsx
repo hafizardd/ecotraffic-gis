@@ -128,7 +128,7 @@ export default function EmisiPeakPanel({
                     key={bar.timestamp}
                     className={cn(
                       "chart-frame flex-1 rounded-t-sm",
-                      bar.isPeak ? "bg-(--c-co2)" : "bg-(--chart-neutral)",
+                      bar.isPeak ? "bg-(--c-co2eq)" : "bg-(--chart-neutral)",
                     )}
                     style={
                       {

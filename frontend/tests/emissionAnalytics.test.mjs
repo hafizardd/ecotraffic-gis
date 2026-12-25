@@ -264,12 +264,12 @@ test("newest includes CSV and live without an implicit date cutoff", () => {
   assert.equal(query.to, undefined);
 });
 
-test("peak summary selects the highest CO2 bucket and keeps a bounded bar strip", () => {
+test("peak summary selects the highest CO2eq bucket and keeps a bounded bar strip", () => {
   const points = [
-    { timestamp: "2026-12-14T01:00:00Z", co2_kg_h: 10 },
-    { timestamp: "2026-12-14T02:00:00Z", co2_kg_h: 30 },
-    { timestamp: "2026-12-14T03:00:00Z", co2_kg_h: 20 },
-    { timestamp: "2026-12-14T04:00:00Z", co2_kg_h: null },
+    { timestamp: "2026-12-14T01:00:00Z", co2eq_kg_h: 10 },
+    { timestamp: "2026-12-14T02:00:00Z", co2eq_kg_h: 30 },
+    { timestamp: "2026-12-14T03:00:00Z", co2eq_kg_h: 20 },
+    { timestamp: "2026-12-14T04:00:00Z", co2eq_kg_h: null },
   ];
   const summary = buildPeakSummary(points, "1h");
   assert.equal(summary.peakTimestamp, "2026-12-14T02:00:00Z");
@@ -282,7 +282,7 @@ test("peak summary selects the highest CO2 bucket and keeps a bounded bar strip"
   assert.equal(summary.bars.filter((bar) => bar.isPeak).length, 1);
   assert.equal(
     buildPeakSummary(
-      [{ timestamp: "2026-12-14T01:00:00Z", co2_kg_h: null }],
+      [{ timestamp: "2026-12-14T01:00:00Z", co2eq_kg_h: null }],
       "1h",
     ),
     null,
@@ -294,7 +294,7 @@ test("peak summary selects the highest CO2 bucket and keeps a bounded bar strip"
 
   const many = Array.from({ length: 60 }, (_, index) => ({
     timestamp: new Date(Date.UTC(2026, 11, 14, 0, index)).toISOString(),
-    co2_kg_h: index === 37 ? 999 : index,
+    co2eq_kg_h: index === 37 ? 999 : index,
   }));
   const capped = buildPeakSummary(many, "1m");
   assert.ok(capped.bars.length <= 25);

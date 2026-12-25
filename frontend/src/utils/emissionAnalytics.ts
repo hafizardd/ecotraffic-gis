@@ -254,12 +254,12 @@ export interface PeakSummary {
 }
 
 export function buildPeakSummary(
-  points: Pick<EmissionTrendPoint, "timestamp" | "co2_kg_h">[],
+  points: Pick<EmissionTrendPoint, "timestamp" | "co2eq_kg_h">[],
   bucket: string | null | undefined,
 ): PeakSummary | null {
   const valid = points.flatMap((point) => {
     const time = Date.parse(point.timestamp);
-    const value = point.co2_kg_h;
+    const value = point.co2eq_kg_h;
     return typeof value === "number" &&
       Number.isFinite(value) &&
       Number.isFinite(time)

@@ -42,11 +42,12 @@ export const analytics = {
       "Komposisi akan muncul setelah ada observasi polutan.",
     "emisi.comp.errorTitle": "Komposisi tidak tersedia",
 
-    "emisi.peak.title": "Puncak CO₂",
+    "emisi.peak.title": "Puncak CO₂eq",
     "emisi.peak.delta": "{v} dari rata-rata rentang",
-    "emisi.peak.barsAria": "Laju CO₂ pada rentang terpilih, puncak {t}",
+    "emisi.peak.barsAria": "Laju CO₂eq pada rentang terpilih, puncak {t}",
     "emisi.peak.emptyTitle": "Belum ada puncak pada rentang ini",
-    "emisi.peak.emptyMeta": "Tren CO₂ belum tersedia untuk menghitung puncak.",
+    "emisi.peak.emptyMeta":
+      "Tren CO₂eq belum tersedia untuk menghitung puncak.",
 
     "veh.totalFlow": "Total arus",
     "veh.totalVkt": "Total VKT",
@@ -147,12 +148,12 @@ export const analytics = {
       "Composition appears once pollutant observations exist.",
     "emisi.comp.errorTitle": "Composition unavailable",
 
-    "emisi.peak.title": "CO₂ peak",
+    "emisi.peak.title": "CO₂eq peak",
     "emisi.peak.delta": "{v} vs the range average",
-    "emisi.peak.barsAria": "CO₂ rate in the selected range, peaking at {t}",
+    "emisi.peak.barsAria": "CO₂eq rate in the selected range, peaking at {t}",
     "emisi.peak.emptyTitle": "No peak data in this range",
     "emisi.peak.emptyMeta":
-      "CO₂ trend data is not available to compute a peak.",
+      "CO₂eq trend data is not available to compute a peak.",
 
     "veh.totalFlow": "Total flow",
     "veh.totalVkt": "Total VKT",
