@@ -1,4 +1,5 @@
 import { deriveWsUrl, normalizeBaseUrl } from "@/utils/apiConfig";
+import { BangJoRequestError } from "@/utils/bangjoError";
 import {
   type BangJoReply,
   type CameraEmissionsResponse,
@@ -118,22 +119,6 @@ export async function fetchCameraEmissions(
   }
 
   return readJson<CameraEmissionsResponse>(response);
-}
-
-export class BangJoRequestError extends Error {
-  readonly status: number;
-  readonly retryAfterSeconds: number | null;
-
-  constructor(
-    message: string,
-    status: number,
-    retryAfterSeconds: number | null = null,
-  ) {
-    super(message);
-    this.name = "BangJoRequestError";
-    this.status = status;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
 }
 
 function parseRetryAfterSeconds(

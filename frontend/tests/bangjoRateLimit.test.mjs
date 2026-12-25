@@ -1,8 +1,11 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { translate } from "../src/i18n/index.ts";
-import { BangJoRequestError, fetchBangJoReply } from "../src/services/api.ts";
-import { formatBangJoError } from "../src/utils/bangjoError.ts";
+import { fetchBangJoReply } from "../src/services/api.ts";
+import {
+  BangJoRequestError,
+  formatBangJoError,
+} from "../src/utils/bangjoError.ts";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {

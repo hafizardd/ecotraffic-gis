@@ -1,8 +1,22 @@
-import { BangJoRequestError } from "@/services/api";
-
 // Per-minute Groq limits recover within ~60s; anything beyond 2 minutes is
 // treated as a long/daily limit so users are never told to "wait a minute".
 const SHORT_RATE_LIMIT_MAX_SECONDS = 120;
+
+export class BangJoRequestError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+
+  constructor(
+    message: string,
+    status: number,
+    retryAfterSeconds: number | null = null,
+  ) {
+    super(message);
+    this.name = "BangJoRequestError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
 
 export function formatBangJoError(
   error: unknown,
