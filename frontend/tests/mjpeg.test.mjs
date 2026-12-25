@@ -125,7 +125,7 @@ test("feed badge shows honest filming delay next to Live in both languages", () 
       "id",
       {
         fresh: "Langsung",
-        delayedLive: "Langsung · tunda 24 dtk",
+        delayedLive: "Langsung · tertunda 24 dtk",
         stalled: "Tertunda 8 dtk",
         stalledNoGap: "Tertunda",
         paused: "Dijeda",

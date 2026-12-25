@@ -36,7 +36,7 @@ export const common = {
     "feed.roiTag": "Area pantau",
     "feed.imageTime": "Gambar {t} WIB",
     "feed.status.live": "Langsung",
-    "feed.status.liveDelayed": "Langsung · tunda {n} dtk",
+    "feed.status.liveDelayed": "Langsung · tertunda {n} dtk",
     "feed.status.connecting": "Menghubungkan",
     "feed.status.delayed": "Tertunda",
     "feed.status.offline": "Terputus",
