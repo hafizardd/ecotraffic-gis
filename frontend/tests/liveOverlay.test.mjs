@@ -155,11 +155,10 @@ test("interpolateBoxes smoothly tracks moving vehicles across frames and part se
       },
     ],
   };
-  const seam = interpolateBoxes(
-    [{ ...frames[0], t: 0.08 }],
-    0.0,
-    { prevLastFrame, prevPartDuration: 2.0 },
-  );
+  const seam = interpolateBoxes([{ ...frames[0], t: 0.08 }], 0.0, {
+    prevLastFrame,
+    prevPartDuration: 2.0,
+  });
   assert.equal(seam.boxes.length, 1);
   assert.ok(Math.abs(seam.boxes[0].x1 - 0.06) < 1e-6);
 });
@@ -252,7 +251,11 @@ test("HLS probe and box fetches use the Cloudflare Worker edge cache and fall ba
     edgeProbe.playlistUrl,
     "/api/cameras/atcs_balaikota_timur/hls/playlist.m3u8",
   );
-  const edgeBoxes = await fetchLiveHlsBoxes("", "atcs_balaikota_timur", "g_000001");
+  const edgeBoxes = await fetchLiveHlsBoxes(
+    "",
+    "atcs_balaikota_timur",
+    "g_000001",
+  );
   assert.equal(edgeBoxes?.part_id, "g_000001");
   assert.deepEqual(requestedUrls, [
     "/api/cameras/atcs_balaikota_timur/hls/playlist.m3u8",

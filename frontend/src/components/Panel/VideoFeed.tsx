@@ -51,8 +51,7 @@ function VideoFeed({
   const configuredMode = resolveLiveVideoMode(
     process.env.NEXT_PUBLIC_LIVE_VIDEO_MODE,
   );
-  const hlsEnabled =
-    configuredMode === "hls" && fallbackCameraId !== cameraId;
+  const hlsEnabled = configuredMode === "hls" && fallbackCameraId !== cameraId;
 
   const handleFallbackToMjpeg = useCallback(() => {
     setFallbackCameraId(cameraId);
