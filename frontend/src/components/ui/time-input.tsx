@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import { TimeInput as TimeInputPrimitive } from "@ui-sdk/react/time-input";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 function TimeInput({
   className,

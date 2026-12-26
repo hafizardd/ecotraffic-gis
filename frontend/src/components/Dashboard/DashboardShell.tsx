@@ -24,6 +24,19 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
     setBangJoOpen(true);
   };
 
+  // Ctrl+K or Cmd+K opens and closes Bang Jo from any page.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setBangJoActivated(true);
+        setBangJoOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   useEffect(() => {
     if (previousPathRef.current === pathname) {
       return;

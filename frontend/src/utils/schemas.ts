@@ -1,10 +1,22 @@
 import { z } from "zod";
 import type {
-  BangJoMessage,
+  BangJoConversation,
   EmissionUpdate,
   RealtimeSegmentEmission,
   SegmentUpdate,
 } from "@/types";
+
+const EMISSION_KEYS = [
+  "tsp",
+  "co",
+  "nox",
+  "so2",
+  "hc",
+  "co2",
+  "ch4",
+  "n2o",
+  "co2eq",
+] as const;
 
 const nullableFiniteNumber = z.number().finite().nullable();
 
@@ -63,28 +75,49 @@ export function parseSegmentUpdateMessage(
   return parsed.success ? (value as SegmentUpdate) : null;
 }
 
-const bangJoStoredMessageSchema = z
-  .object({
-    id: z.string().optional(),
-    role: z.enum(["user", "assistant"]).optional(),
-    content: z.string(),
-    timestamp: z.string().optional(),
-  })
-  .passthrough();
+const bangJoConversationsSchema = z.array(
+  z.object({
+    id: z.string(),
+    title: z.string(),
+    updatedAt: z.string(),
+    messages: z.array(
+      z.object({
+        id: z.string(),
+        role: z.enum(["user", "assistant"]),
+        content: z.string(),
+        citations: z
+          .array(z.object({ label: z.string(), source: z.string().optional() }))
+          .optional(),
+        contextLabel: z.string().optional(),
+        timestamp: z.string(),
+        error: z.boolean().optional(),
+        stopped: z.boolean().optional(),
+        trendSeries: z.array(z.enum(EMISSION_KEYS)).optional(),
+        seen: z
+          .object({
+            counts: z.object({
+              car: z.number(),
+              motorcycle: z.number(),
+              bus: z.number(),
+              truck: z.number(),
+            }),
+            total: z.number(),
+            timestamp: z.string(),
+          })
+          .optional(),
+      }),
+    ),
+  }),
+);
 
-export function parseStoredBangJoMessages(raw: string | null): BangJoMessage[] {
+export function parseStoredBangJoConversations(
+  raw: string | null,
+): BangJoConversation[] {
   if (!raw) {
     return [];
   }
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter(
-      (item): item is BangJoMessage =>
-        bangJoStoredMessageSchema.safeParse(item).success,
-    );
+    return bangJoConversationsSchema.parse(JSON.parse(raw));
   } catch {
     return [];
   }

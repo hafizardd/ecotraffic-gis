@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode, RefObject } from "react";
-import { cn } from "cn";
 import { Maximize2, Pause, Pentagon, Play, Scan, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   resolveFeedBadgeLabel,

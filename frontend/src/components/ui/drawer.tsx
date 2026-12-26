@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DrawerPrimitive from "@ui-sdk/react/drawer";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 type SwipeDirection = "up" | "down" | "left" | "right";
 
@@ -137,6 +137,7 @@ function DrawerContent({
   children,
   surface = "popover",
   square = false,
+  borderless = false,
   safeTop = false,
   ...props
 }: Omit<
@@ -146,6 +147,8 @@ function DrawerContent({
   children?: React.ReactNode;
   surface?: keyof typeof DRAWER_SURFACE_CLASSES;
   square?: boolean;
+  /** For a drawer that covers the whole screen. */
+  borderless?: boolean;
   safeTop?: boolean;
 }) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer();
@@ -163,6 +166,7 @@ function DrawerContent({
           "group/drawer-popup flex max-h-(--drawer-content-max-height,none) min-h-0 flex-col text-sm data-nested-open:overflow-hidden data-nested-open:brightness-95 data-[swipe-axis=x]:h-full data-[swipe-axis=x]:w-3/4 data-[swipe-axis=x]:flex-row data-[swipe-axis=y]:w-full data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-6rem)] data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=left]:rounded-r-xl data-[swipe-direction=left]:border-r data-[swipe-direction=right]:rounded-l-xl data-[swipe-direction=right]:border-l data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:sm:max-w-sm",
           DRAWER_SURFACE_CLASSES[surface],
           square && "rounded-none!",
+          borderless && "border-0!",
           safeTop && "pt-safe",
           className,
         )}

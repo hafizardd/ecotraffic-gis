@@ -2,8 +2,8 @@
 
 import type * as React from "react";
 import * as CalendarPrimitive from "@ui-sdk/react/calendar";
-import { cn } from "cn";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 
 function Calendar({

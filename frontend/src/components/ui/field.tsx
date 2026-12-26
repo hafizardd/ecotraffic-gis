@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import * as FieldPrimitive from "@ui-sdk/react/field";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 function Field({
   className,

@@ -15,7 +15,7 @@ Tokens live in [`frontend/src/app/globals.css`](../frontend/src/app/globals.css)
 | Road | Jalan Kenari |
 | Time zone | WIB · UTC+7 |
 | Navigable views | Live Monitor · Emisi & Tren · Kendaraan · Riwayat |
-| Assistant | Bang Jo, docked panel opened from the header button |
+| Assistant | Bang Jo, full-screen chat opened from the header button or Ctrl+K, can dock to the side |
 | Vehicle classes | Mobil (car) · Motor (motorcycle) · Bus · Truk (truck) |
 | Pollutants | CO₂ · CO₂eq (derived GWP₁₀₀) · CO · NOx · TSP · SO₂ · HC · CH₄ · N₂O |
 | Time ranges | Semua · 1j · 24j · Kustom |
@@ -46,6 +46,8 @@ Data semantics that must stay visible:
 - **The stepped squares** appear once per page, in the title band, away from data.
 - No gradients, glows, blurred overlays, pills or shadows heavier than the popup shadow.
 - No eyebrow labels, no uppercase, no subtitle that repeats the title.
+- **Bang Jo is a traffic light** (abang = red, ijo = green). Three square lamps cycle while it thinks, end green on an answer and red on a stop or error. The street marks beside it are one per vehicle in the latest camera reading, never decoration, and disappear when that reading is over a minute old.
+- Bang Jo's thread fades out above the composer. It is the only fade in the product.
 
 ## 3. Tokens
 
@@ -99,12 +101,13 @@ A bar that is context rather than the point uses `--chart-neutral`.
 | Label, metadata | Inter 400 | 13/20 |
 | Chart axis | Inter 400 | 12 |
 | Time stamped on the feed | Space Mono 400 | 12 |
+| Bang Jo's greeting, answers and status | Source Serif 4 | 16/26, greeting 32/40 |
 
-All three are under the SIL Open Font License and are self-hosted by `next/font`. Onest stands in for the reference's own typeface, which is not licensed to us. Figures that change while you watch, and columns of figures, use `tabular-nums`.
+All four are under the SIL Open Font License and are self-hosted by `next/font`. Onest stands in for the reference's own typeface, which is not licensed to us. Figures that change while you watch, and columns of figures, use `tabular-nums`.
 
 ### 3.4 Shape and size
 
-Radius is 4px inside controls, 6px for controls, 8px for popups and tiles, and 0 for sections. Controls are 40px high, 44px on touch. The header is 48px. Page gutters are 16px on phones and 24px from 768px.
+Radius is 4px inside controls, 6px for controls, 8px for popups and tiles, and 0 for sections. Controls are 40px high, 44px on touch. The header is 48px. Bang Jo's composer and question bubbles are the one exception, at 20px. Page gutters are 16px on phones and 24px from 768px.
 
 ---
 
@@ -187,7 +190,7 @@ Rules:
 - **Emisi & Tren.** The trend with series toggles, mass composition, CO₂eq peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
 - **Riwayat.** Date-range filter (`Semua` · `1j` · `24j` · `Kustom` in WIB) and Export CSV (with anchored confirmation popover naming the active range) in the toolbar, then the table edge to edge.
-- **Bang Jo.** A 400px panel that slides over the page, full screen on phones. Nothing behind it moves. Answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).
+- **Bang Jo.** A full-screen chat that can dock as a 400px panel over the page. Nothing behind it moves. The conversation list sits under the chat, which slides off it like the sidebar. Built from shadcn `message-scroller`, `message`, `bubble` and `marker`; answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).
 
 Each figure appears once per view. A bar may repeat the numbers in the list under it, and nothing else may.
 

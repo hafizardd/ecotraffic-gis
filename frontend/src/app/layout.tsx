@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Onest, Space_Mono } from "next/font/google";
+import { Inter, Onest, Source_Serif_4, Space_Mono } from "next/font/google";
 import "./globals.css";
 import BrowserTelemetry from "@/components/BrowserTelemetry";
 import DashboardShell from "@/components/Dashboard/DashboardShell";
@@ -14,6 +14,12 @@ const spaceMono = Space_Mono({
   subsets: ["latin"],
   weight: "400",
   variable: "--font-space-mono",
+});
+// Only Bang Jo uses it, so it loads when the chat first opens.
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  variable: "--font-source-serif",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -45,7 +51,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${inter.variable} ${onest.variable} ${spaceMono.variable}`}
+      className={`${inter.variable} ${onest.variable} ${spaceMono.variable} ${sourceSerif.variable}`}
       suppressHydrationWarning
     >
       <head>

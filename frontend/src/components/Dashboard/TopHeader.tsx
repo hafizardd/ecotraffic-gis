@@ -82,6 +82,7 @@ export default function TopHeader({
             type="button"
             className={`${CELL} w-12 gap-2 border-l-0 bg-primary text-primary-foreground hover:bg-primary/85 md:w-auto md:px-4`}
             aria-label={t("bangjo.open")}
+            title={`${t("bangjo.open")} (Ctrl K)`}
             aria-haspopup="dialog"
             onClick={onBangJoOpen}
           >

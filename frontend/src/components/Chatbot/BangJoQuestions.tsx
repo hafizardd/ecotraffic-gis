@@ -18,7 +18,7 @@ export default function BangJoQuestions({
     <div
       role="group"
       aria-label={label}
-      className="flex flex-wrap content-start gap-2"
+      className="flex flex-wrap content-start justify-center gap-2"
     >
       {questionTexts(questionKeys, t).map((question) => (
         <Button
