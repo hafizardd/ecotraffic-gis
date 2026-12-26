@@ -184,7 +184,7 @@ Rules:
 ## 6. Layout
 
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
-- **Sidebar (240px).** It never moves. The content panel slides over it with its right edge anchored, so the labels are wiped away rather than squeezed. Below 1024px it is a drawer.
+- **Sidebar (240px open / 48px collapsed).** On desktop it sits in flow under the header, aligned to the toggle cell (48px) when collapsed and the brand cell border (240px) when expanded, transitioning width in 200ms while icons stay anchored on the 24px axis. When collapsed, labels fade out and UI SDK tooltips appear to the right on hover or focus; items remain clickable and keyboard-focusable. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
 - **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants + CO₂eq, and the 30-minute CO₂eq chart on the right. In one column the map goes last.
 - **Emisi & Tren.** The trend with series toggles, mass composition, CO₂eq peak.

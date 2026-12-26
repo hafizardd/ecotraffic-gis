@@ -2,16 +2,16 @@
 
 import NavList from "./NavList";
 
-// Never moves or resizes: the content panel slides over it, so the labels are
-// wiped away rather than being squeezed.
+// Desktop flex rail that collapses to a 48px icon rail aligned under the
+// header toggle cell and expands to 240px aligned with the brand cell border.
 export default function Sidebar({ open }: { open: boolean }) {
   return (
     <aside
       id="sidebar"
-      inert={!open}
-      className="absolute inset-y-0 left-0 hidden w-60 bg-surface lg:block"
+      data-open={open}
+      className="hidden shrink-0 border-r bg-surface lg:block lg:w-12 lg:transition-width lg:duration-200 lg:ease-out lg:data-open:w-60"
     >
-      <NavList />
+      <NavList collapsed={!open} />
     </aside>
   );
 }

@@ -295,8 +295,8 @@
 @utility transition-slide {
   transition-property: left, translate;
 }
-@utility transition-left {
-  transition-property: left;
+@utility transition-width {
+  transition-property: width;
 }
 @utility grid-cols-monitor {
   grid-template-columns: minmax(0, 1fr) 25rem;
