@@ -67,8 +67,11 @@ export function greetingKey(now: number): string {
   return "chat.greeting.night";
 }
 
-const TREND_WORDS = /\b(tren|trend|trends|grafik|chart|graph)\b/i;
-const EMISSION_WORDS = /\b(emisi|emission|emissions)\b/i;
+const TREND_WORDS = /\b(tren(nya)?|trends?|grafik(nya)?|charts?|graphs?)\b/i;
+const EMISSION_WORDS = /\b(emisi(nya)?|emissions?)\b/i;
+// The chart holds emissions only, so it cannot answer these.
+const TRAFFIC_WORDS =
+  /\b(kendaraan|volume|arus|motor|mobil|bus|truk|vkt|vehicles?|traffic|motorcycles?|cars?|trucks?)\b/i;
 const SERIES_WORDS: [EmissionKey, RegExp][] = [
   ["co2eq", /\bco2eq\b/i],
   ["co2", /\bco2\b/i],
@@ -88,7 +91,8 @@ function namedSeries(text: string): EmissionKey[] {
 /**
  * The series to chart under an answer; undefined when the question is not about
  * an emission trend. The answer decides which series, so the chart shows what
- * the text talks about.
+ * the text talks about. That also covers follow-ups such as "buat grafiknya",
+ * which name no pollutant themselves.
  */
 export function trendSeriesFor(
   question: string,
@@ -97,9 +101,10 @@ export function trendSeriesFor(
   // NFKC turns the subscript in CO₂ into a plain 2.
   const asked = question.normalize("NFKC");
   const inQuestion = namedSeries(asked);
+  const asksEmission = inQuestion.length > 0 || EMISSION_WORDS.test(asked);
   if (
     !TREND_WORDS.test(asked) ||
-    (!inQuestion.length && !EMISSION_WORDS.test(asked))
+    (!asksEmission && TRAFFIC_WORDS.test(asked))
   ) {
     return undefined;
   }
@@ -107,7 +112,30 @@ export function trendSeriesFor(
   if (inAnswer.length) {
     return inAnswer;
   }
+  if (!asksEmission) {
+    return undefined;
+  }
   return inQuestion.length ? inQuestion : ["co2eq"];
+}
+
+// A fenced block, with the "Grafik sederhana:" line that introduces it.
+const FENCED_BLOCK =
+  /(?:^[^\n]*:[*_ \t]*\n\s*)?^[ \t]*```[^\n]*\n([\s\S]*?)^[ \t]*```[ \t]*$/gm;
+const DRAWING = /[\u2500-\u259f\u25cf\u2022]|[-=_*#]{6,}/;
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*\|/m;
+
+/**
+ * Drops charts the model drew out of characters: their points are guesses, and
+ * the recorded trend is charted under the answer instead.
+ */
+export function stripTextCharts(content: string): string {
+  const stripped = content
+    .replace(FENCED_BLOCK, (block, body: string) =>
+      DRAWING.test(body) && !TABLE_RULE.test(body) ? "" : block,
+    )
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return stripped || content;
 }
 
 const CURRENT_WORDS = /\b(sekarang|saat ini|now|current|currently)\b/i;
