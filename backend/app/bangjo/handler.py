@@ -10,4 +10,4 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 @router.post("/bangjo", response_model=BangJoReply)
 async def bangjo_chat(payload: ChatRequest, live: LiveStoreDep, redis: RedisClient):
-    return await service.chat(None, live, redis, payload)
+    return await service.chat(live, redis, payload)

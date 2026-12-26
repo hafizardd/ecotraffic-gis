@@ -344,7 +344,7 @@ async def _attempt_model(
             # Defense in depth: the budget should prevent this, but if the
             # provider still rejects it, retry once with no history and the
             # most compact context instead of failing the user.
-            minimal = compact_context(context, message, minimal=True)
+            minimal = compact_context(context, minimal=True)
             reduced = fit_messages(system, user_turn(message, minimal), [], budget)
             if reduced is not None:
                 try:
