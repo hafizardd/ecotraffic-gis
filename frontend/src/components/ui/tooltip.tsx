@@ -15,10 +15,24 @@ function Tooltip({
   return <TooltipPrimitive delay={delay} {...props} />;
 }
 
+const TOOLTIP_TRIGGER_CLASSES = {
+  default: "",
+  nav: "flex h-11 items-center gap-2.5 overflow-hidden rounded-md px-3 font-heading text-sm font-medium tracking-wide text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:h-9 lg:px-2.5",
+} as const;
+
 function TooltipTrigger({
+  className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof TooltipTriggerPrimitive>) {
-  return <TooltipTriggerPrimitive {...props} />;
+}: React.ComponentProps<typeof TooltipTriggerPrimitive> & {
+  variant?: keyof typeof TOOLTIP_TRIGGER_CLASSES;
+}) {
+  return (
+    <TooltipTriggerPrimitive
+      className={cn(TOOLTIP_TRIGGER_CLASSES[variant], className)}
+      {...props}
+    />
+  );
 }
 
 function TooltipContent({

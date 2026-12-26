@@ -31,12 +31,12 @@ export default function NavList({
         return (
           <Tooltip key={href} disabled={!collapsed} type="label">
             <TooltipTrigger
+              variant="nav"
               render={
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
-                  className="flex h-11 items-center gap-2.5 overflow-hidden rounded-md px-3 font-heading text-sm font-medium tracking-wide text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:h-9 lg:px-2.5"
                 />
               }
             >
