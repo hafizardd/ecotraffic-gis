@@ -1,8 +1,9 @@
 "use client";
 
-import { cn } from "cn";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { cn } from "@/lib/utils";
+import { rehypeFigureColumns, rehypeReveal } from "@/utils/rehypeAnswer";
 
 // Only http(s) links survive; javascript:/data: become inert.
 const SAFE_URL = /^https?:\/\//i;
@@ -26,7 +27,12 @@ const ALLOWED_ELEMENTS = [
   "tr",
   "th",
   "td",
+  // Added by rehypeReveal; raw HTML is still dropped.
+  "span",
 ];
+
+const PLUGINS = [rehypeFigureColumns];
+const REVEAL_PLUGINS = [rehypeFigureColumns, rehypeReveal];
 
 function MarkdownTable({
   node: _node,
@@ -44,10 +50,13 @@ const MARKDOWN_COMPONENTS = { table: MarkdownTable };
 export default function MarkdownText({
   children,
   tone = "default",
+  reveal = false,
   className,
 }: {
   children: string;
   tone?: "default" | "destructive";
+  /** Fade the words in one after another. */
+  reveal?: boolean;
   className?: string;
 }) {
   return (
@@ -60,6 +69,7 @@ export default function MarkdownText({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={reveal ? REVEAL_PLUGINS : PLUGINS}
         components={MARKDOWN_COMPONENTS}
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed

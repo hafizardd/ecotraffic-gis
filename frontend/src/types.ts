@@ -211,9 +211,27 @@ export interface BangJoMessage {
   citations?: { label: string; source?: string }[];
   contextLabel?: string;
   timestamp: string;
-  /** Assistant turn that failed; `retryOf` is the user question to resend. */
+  /** Assistant turn that failed. */
   error?: boolean;
-  retryOf?: string;
+  /** Assistant turn the user stopped before it arrived; it has no content. */
+  stopped?: boolean;
+  /** Emission series to draw under the answer, over the 24 hours before it. */
+  trendSeries?: EmissionKey[];
+  /** What the camera saw when an answer about current traffic arrived. */
+  seen?: VehiclesInView;
+}
+
+export interface VehiclesInView {
+  counts: Record<VehicleKey, number>;
+  total: number;
+  timestamp: string;
+}
+
+export interface BangJoConversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: BangJoMessage[];
 }
 
 export type BangJoReply = ApiBangJoReply;

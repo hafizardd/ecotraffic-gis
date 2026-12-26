@@ -5,17 +5,14 @@ Missing pieces stay ``None`` - nothing is fabricated.
 
 import hashlib
 import json
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta, timezone
-from functools import reduce
-from operator import add
 
 from app.analytics.domain import VEHICLE_KEYS
 from app.cameras.model import Camera
 from app.emissions.domain.display_fact import OBSERVED, DisplayFact
 from app.emissions.domain.gwp import calculate_co2eq
 from app.emissions.domain.tier2_factors import POLLUTANTS
-from app.emissions.model import SegmentEmission
 from app.live.domain import FreshnessPolicy, classify_freshness
 from app.segments.model import RoadSegment
 
@@ -43,6 +40,11 @@ def iso_wib(value: datetime | str | None) -> str | None:
     return dt.astimezone(WIB).isoformat()
 
 
+def csv_table(header: list[str], rows: list[list[str]]) -> str:
+    """Rows as CSV, which takes a fraction of the prompt tokens JSON does."""
+    return "\n".join(",".join(row) for row in [header, *rows])
+
+
 def _emissions_kg_h(totals: dict | None) -> dict:
     values = {
         pollutant.lower(): (
@@ -56,24 +58,12 @@ def _emissions_kg_h(totals: dict | None) -> dict:
     return values
 
 
-def hourly_point(emission: SegmentEmission | Mapping) -> dict:
-    if isinstance(emission, Mapping):
-        calc_meta = emission.get("calculation_metadata") or {}
-        period_start = emission["period_start"]
-        totals = emission["pollutant_totals_g_h"]
-        volume = emission["volume_per_hour"]
-    else:
-        metadata = emission.ahp_metadata or {}
-        calc_meta = metadata.get("calculation_metadata") or {}
-        period_start = emission.period_start
-        totals = emission.pollutant_totals_g_h
-        volume = emission.volume_per_hour
+def hourly_point(row: Mapping) -> dict:
     return {
-        "hour": iso_wib(period_start),
-        "emissions_kg_h": _emissions_kg_h(totals),
-        "volume_per_hour": volume,
-        "is_interpolated": bool(calc_meta.get("is_interpolated")),
-        "interpolation_method": calc_meta.get("interpolation_method"),
+        "hour": iso_wib(row["period_start"]),
+        "emissions_kg_h": _emissions_kg_h(row["pollutant_totals_g_h"]),
+        "volume_per_hour": row["volume_per_hour"],
+        "is_interpolated": bool(row["calculation_metadata"].get("is_interpolated")),
     }
 
 
@@ -182,50 +172,19 @@ def today_counts_from_hourly(rows: Collection[Mapping], now: datetime) -> dict |
         "kendaraan_terhitung": nonzero_totals or totals,
         "total_kendaraan": sum(totals.values()),
         "menit_teramati": round(duration_total / 60, 1),
-        "per_jam_wib": per_hour,
-        "jam_tersibuk_wib": busiest["jam_wib"] if busiest else None,
-        "catatan": "jumlah kendaraan unik yang melintas sejak 00:00 WIB selama kamera aktif",
-    }
-
-
-def today_counts(
-    rows: Collection[tuple[datetime, dict | None, float | None]], now: datetime
-) -> dict | None:
-    """Vehicles that actually crossed the monitored area today (WIB), per type and hour."""
-    if not rows:
-        return None
-    crossings = [
-        (captured_at.astimezone(WIB).hour, counts or {})
-        for captured_at, counts, _ in rows
-    ]
-    totals = _add_up(counts for _, counts in crossings)
-    hourly = {
-        hour: _add_up(counts for h, counts in crossings if h == hour)
-        for hour in sorted({hour for hour, counts in crossings if counts})
-    }
-    per_hour = [
-        {"jam_wib": f"{hour:02d}:00", "total": sum(counts.values()), **counts}
-        for hour, counts in hourly.items()
-    ]
-    busiest = max(per_hour, key=lambda item: item["total"]) if per_hour else None
-    return {
-        "tanggal_wib": midnight_wib(now).date().isoformat(),
-        "kendaraan_terhitung": totals,
-        "total_kendaraan": sum(totals.values()),
-        "menit_teramati": round(
-            reduce(add, (float(row[2] or 0) for row in rows), 0.0) / 60, 1
+        "per_jam_wib": csv_table(
+            ["jam_wib", "total", *VEHICLE_KEYS],
+            [
+                [
+                    hour["jam_wib"],
+                    str(hour["total"]),
+                    *(str(hour.get(key, 0)) for key in VEHICLE_KEYS),
+                ]
+                for hour in per_hour
+            ],
         ),
-        "per_jam_wib": per_hour,
         "jam_tersibuk_wib": busiest["jam_wib"] if busiest else None,
         "catatan": "jumlah kendaraan unik yang melintas sejak 00:00 WIB selama kamera aktif",
-    }
-
-
-def _add_up(counts: Iterable[Mapping]) -> dict[str, int]:
-    items = list(counts)
-    return {
-        key: sum(int(item.get(key) or 0) for item in items)
-        for key in dict.fromkeys(key for item in items for key in item)
     }
 
 

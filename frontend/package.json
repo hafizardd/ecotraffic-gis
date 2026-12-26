@@ -12,6 +12,7 @@
     "gen:api": "sh -c 'tmp=$(mktemp) && (cd ../backend && uv run python -c \"import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))\") > \"$tmp\" && OPENAPI_SPEC=\"$tmp\" bunx orval --config orval.config.ts && bun fmt src/generated/api.ts && rm -f \"$tmp\"'"
   },
   "dependencies": {
+    "@shadcn/react": "^0.3.1",
     "@tanstack/query-async-storage-persister": "^5.108.9",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-query-persist-client": "^5.108.9",

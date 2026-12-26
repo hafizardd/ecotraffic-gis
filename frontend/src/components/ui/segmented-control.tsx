@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import * as SegmentedControlPrimitive from "@ui-sdk/react/segmented-control";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 function SegmentedControl<T extends string = string>({
   className,

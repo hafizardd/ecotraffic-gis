@@ -1,9 +1,9 @@
 """Fit the prompt into the provider's token limit: context first, then history."""
 
 import json
-import re
 from itertools import accumulate, takewhile
 
+from app.bangjo.domain.context import csv_table
 from app.bangjo.domain.prompt import system_prompt
 
 
@@ -19,10 +19,6 @@ def estimate_tokens(text: str) -> int:
 
 # Prompt headroom kept free beyond the output reservation, for provider-side drift.
 BANGJO_SAFETY_TOKENS = 200
-_TREND_QUERY = re.compile(
-    r"\b(tren|trend|per jam|tiap jam|sepanjang hari|naik|turun|puncak|jam sibuk|pola|histori|history)\b",
-    re.IGNORECASE,
-)
 
 
 def input_budget(request_limit: int, max_tokens: int) -> int:
@@ -35,14 +31,15 @@ def series_summary(series: list[dict] | None) -> dict | None:
     points = series or []
     if not points:
         return None
+    # CO2eq is derived from pollutants already in the sum, so it never joins it.
     totals = [
         (point.get("hour"), sum(values))
         for point in points
         if (
             values := [
                 value
-                for value in (point.get("emissions_kg_h") or {}).values()
-                if value is not None
+                for key, value in (point.get("emissions_kg_h") or {}).items()
+                if value is not None and key != "co2eq"
             ]
         )
     ]
@@ -51,8 +48,9 @@ def series_summary(series: list[dict] | None) -> dict | None:
         "jumlah_jam_interpolasi": sum(
             1 for point in points if point.get("is_interpolated")
         ),
-        "catatan": "ringkasan jam; minta 'tren per jam' bila perlu rincian tiap jam",
+        "catatan": "rata-rata per jam; total = delapan polutan fisik tanpa co2eq",
         **(_extremes(totals) if totals else {}),
+        "puncak_per_polutan_kg_h": _peaks(points),
     }
 
 
@@ -67,21 +65,52 @@ def _extremes(totals: list[tuple[str | None, float]]) -> dict:
     }
 
 
-def compact_context(context: dict, message: str, minimal: bool = False) -> dict:
-    """Shrink the context for the prompt only; the full context is still built.
+def _peaks(points: list[dict]) -> dict:
+    """Highest hourly mean of each pollutant, and the hour it fell in."""
+    peaks: dict[str, dict] = {}
+    for point in points:
+        for key, value in (point.get("emissions_kg_h") or {}).items():
+            if value is not None and (key not in peaks or value > peaks[key]["nilai"]):
+                peaks[key] = {"jam": point.get("hour"), "nilai": value}
+    return {
+        key: {**peak, "nilai": round(peak["nilai"], 3)} for key, peak in peaks.items()
+    }
 
-    Full time series is kept only when the question is time/trend-shaped.
-    """
+
+def hourly_table(series: list[dict]) -> str:
+    """Every hour's means, short enough to sit in the prompt."""
+    pollutants = list(series[0]["emissions_kg_h"])
+    rows = [
+        [
+            # 2026-12-25T16:00:00+07:00 -> 12-25 16:00
+            point["hour"][5:16].replace("T", " "),
+            *(_short(point["emissions_kg_h"][key]) for key in pollutants),
+            _short(sum(value or 0 for value in point["volume_per_hour"].values())),
+        ]
+        for point in series
+    ]
+    return csv_table(["jam_wib", *pollutants, "kendaraan_per_jam"], rows)
+
+
+def _short(value: float | None) -> str:
+    """Four significant digits; empty when there is no value."""
+    return "" if value is None else f"{float(f'{value:.4g}'):g}"
+
+
+def compact_context(context: dict, minimal: bool = False) -> dict:
+    """The context as the prompt carries it; ``minimal`` leaves out the hourly table."""
     series = context.get("hourly_series")
     rest = {
         key: value
         for key, value in context.items()
         if key not in ("generated_at", "hourly_series")
     }
-    if series and not minimal and _TREND_QUERY.search(message or ""):
-        return {**rest, "hourly_series": series}
-    summary = series_summary(series)
-    return {**rest, "hourly_series_ringkasan": summary} if summary else rest
+    if not series:
+        return rest
+    summary = {"hourly_series_ringkasan": series_summary(series)}
+    if minimal:
+        return {**rest, **summary}
+    return {**rest, **summary, "hourly_series": hourly_table(series)}
 
 
 def user_turn(message: str, context: dict) -> str:
@@ -134,8 +163,8 @@ def fit_context_conversation(
 ) -> tuple[list[dict], dict]:
     """Pick the smallest context that fits, then fit history around it."""
     system = system_prompt(style, language)
-    minimal = compact_context(context, message, minimal=True)
-    for candidate in (context, compact_context(context, message), minimal):
+    minimal = compact_context(context, minimal=True)
+    for candidate in (compact_context(context), minimal):
         conversation = fit_messages(
             system, user_turn(message, candidate), history, budget
         )

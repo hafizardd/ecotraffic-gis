@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import * as ToastPrimitive from "@ui-sdk/react/toast";
-import { cn } from "cn";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -11,6 +10,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 const toast = ToastPrimitive.toast;

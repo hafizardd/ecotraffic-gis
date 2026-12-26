@@ -572,6 +572,22 @@ class _FakeDB:
         return self._results.pop(0)
 
 
+class _FakeSessions:
+    """A session factory whose sessions take their results from one shared queue."""
+
+    def __init__(self, results):
+        self._db = _FakeDB(results)
+
+    def __call__(self):
+        return self
+
+    async def __aenter__(self):
+        return self._db
+
+    async def __aexit__(self, *args):
+        return False
+
+
 @pytest.mark.asyncio
 async def test_hourly_counts_accept_the_fractional_counts_the_tracker_stores():
     """Counts are stored as ``6.0``, which Postgres refuses to cast to INTEGER."""
@@ -657,12 +673,10 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
     today_start = moment.astimezone(wib).replace(
         hour=0, minute=0, second=0, microsecond=0
     )
-    db = _FakeDB(
+    sessions = _FakeSessions(
         [
             _FakeResult(rows=[segment]),
             _FakeResult(rows=[camera]),
-            _FakeResult(mapping=[history]),
-            _FakeResult(mapping=[series_row]),
             _FakeResult(
                 mapping=[
                     {
@@ -683,10 +697,12 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
                     },
                 ]
             ),
+            _FakeResult(mapping=[history]),
+            _FakeResult(mapping=[series_row]),
         ]
     )
 
-    context = await contexts.build(db, live)
+    context = await contexts.build(sessions, live)
 
     assert context["generated_at"].endswith("+07:00")
     assert context["camera"]["camera_id"] == "atcs_balaikota_timur"
@@ -707,8 +723,8 @@ async def test_build_context_reports_camera_live_history_and_series(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_build_context_returns_none_for_an_unknown_segment():
-    db = _FakeDB([_FakeResult(rows=[])])
-    assert await contexts.build(db, None, "SEG-9999") is None
+    sessions = _FakeSessions([_FakeResult(rows=[])])
+    assert await contexts.build(sessions, None) is None
 
 
 @pytest.mark.asyncio
@@ -732,7 +748,7 @@ async def test_build_overview_context_and_payload_use_the_single_segment(monkeyp
         "hourly_series": [],
     }
 
-    async def fake_build(db, live, road_segment_id="SEG-0137", *, session_factory=None):
+    async def fake_build(sessions, live):
         return context
 
     monkeypatch.setattr(contexts, "build", fake_build)
@@ -915,44 +931,18 @@ async def test_all_context_scopes_emit_wib_and_no_utc_timestamps(monkeypatch):
         },
     )
 
-    def _make_db():
-        return _FakeDB(
+    def _make_sessions():
+        return _FakeSessions(
             [
                 _FakeResult(rows=[segment]),
                 _FakeResult(rows=[camera]),
+                _FakeResult(mapping=[]),
                 _FakeResult(mapping=[history]),
                 _FakeResult(mapping=series_rows),
-                _FakeResult(mapping=[]),
             ]
         )
 
-    context = await contexts.build(_make_db(), live)
-
-    class _FakeSessionContext:
-        def __init__(self, session):
-            self._session = session
-
-        async def __aenter__(self):
-            return self._session
-
-        async def __aexit__(self, *args):
-            return False
-
-    parallel_sessions = [
-        _FakeDB([_FakeResult(rows=[segment])]),
-        _FakeDB([]),
-        _FakeDB([_FakeResult(rows=[camera])]),
-        _FakeDB([_FakeResult(mapping=[history])]),
-        _FakeDB([_FakeResult(mapping=[])]),
-        _FakeDB([_FakeResult(mapping=series_rows)]),
-    ]
-    parallel_context = await contexts.build(
-        None,
-        live,
-        session_factory=lambda: _FakeSessionContext(parallel_sessions.pop(0)),  # ty: ignore[invalid-argument-type]
-    )
-
-    assert parallel_context == context
+    context = await contexts.build(_make_sessions(), live)
 
     assert context["generated_at"] == "2026-12-24T18:59:00+07:00"
     assert context["camera"]["last_success_at"] == "2026-12-24T18:59:00+07:00"
@@ -969,7 +959,7 @@ async def test_all_context_scopes_emit_wib_and_no_utc_timestamps(monkeypatch):
     assert context["hourly_series"][1]["hour"] == "2026-12-25T01:30:00+07:00"
     assert context["live_now"]["observed_at"] == "2026-12-24T18:59:00+07:00"
 
-    compact = compact_context(context, "berapa emisi sekarang?")
+    compact = compact_context(context)
     assert (
         compact["hourly_series_ringkasan"]["jam_puncak"] == "2026-12-25T01:30:00+07:00"
     )
@@ -978,7 +968,7 @@ async def test_all_context_scopes_emit_wib_and_no_utc_timestamps(monkeypatch):
         == "2026-12-24T18:59:00+07:00"
     )
 
-    overview = await contexts.build_overview(_make_db(), live)
+    overview = await contexts.build_overview(_make_sessions(), live)
     overview_view = overview_payload(overview)
     assert overview["generated_at"] == "2026-12-24T18:59:00+07:00"
     assert overview_view["kamera"]["last_success_at"] == "2026-12-24T18:59:00+07:00"
@@ -987,7 +977,7 @@ async def test_all_context_scopes_emit_wib_and_no_utc_timestamps(monkeypatch):
     assert overview_view["live_sekarang"]["observed_at"] == "2026-12-24T18:59:00+07:00"
 
     empty_overview = await contexts.build_overview(
-        _FakeDB([_FakeResult(rows=[])]), live
+        _FakeSessions([_FakeResult(rows=[])]), live
     )
     assert empty_overview["generated_at"] == "2026-12-24T18:59:00+07:00"
 
@@ -1033,7 +1023,6 @@ def test_hourly_point_and_compact_summary_use_wib_peak_and_low_hours():
     ]
     compact = compact_context(
         {"segment": {"name": "Jalan Kenari"}, "hourly_series": series},
-        "berapa emisi sekarang?",
     )
 
     assert (
@@ -1162,34 +1151,35 @@ def test_build_meta_context_falls_back_when_no_topic_matches():
 # --- prompt budgeting / context compaction -------------------------------------
 
 
-def test_compact_context_summarizes_series_unless_trend_question():
+def test_compact_context_drops_only_the_hourly_table_when_minimal():
     series = [
         {
             "hour": "2026-09-12T05:00:00+00:00",
             "emissions_kg_h": {"co2": 10.0, "nox": 1.0},
+            "volume_per_hour": {"car": 60, "bus": 2},
             "is_interpolated": False,
         },
         {
             "hour": "2026-09-12T06:00:00+00:00",
             "emissions_kg_h": {"co2": 30.0, "nox": 3.0},
+            "volume_per_hour": {"car": 60, "bus": 2},
             "is_interpolated": True,
         },
     ]
     context = {"segment": {"name": "Jalan Kenari"}, "hourly_series": series}
 
-    compact = compact_context(context, "berapa emisi kamera ini?")
+    compact = compact_context(context)
 
-    assert "hourly_series" not in compact
+    assert compact["hourly_series"] == (
+        "jam_wib,co2,nox,kendaraan_per_jam\n09-12 05:00,10,1,62\n09-12 06:00,30,3,62"
+    )
     assert compact["hourly_series_ringkasan"]["jumlah_jam"] == 2
     assert (
         compact["hourly_series_ringkasan"]["jam_puncak"] == "2026-09-12T06:00:00+00:00"
     )
     assert compact["hourly_series_ringkasan"]["total_tertinggi_kg_h"] == 33.0
 
-    trend = compact_context(context, "tren emisi per jam?")
-    assert trend["hourly_series"] == series
-
-    minimal = compact_context(context, "tren emisi per jam?", minimal=True)
+    minimal = compact_context(context, minimal=True)
     assert "hourly_series" not in minimal
     assert "hourly_series_ringkasan" in minimal
 
@@ -1238,16 +1228,14 @@ def ask_bangjo(monkeypatch):
             monkeypatch.setattr(chat.contexts, "build_for_scope", build)
         if ask:
             monkeypatch.setattr(chat.client, "ask", ask)
-        return await chat.chat(
-            None, None, None, ChatRequest(message=message, **options)
-        )
+        return await chat.chat(None, None, ChatRequest(message=message, **options))
 
     return run
 
 
 @pytest.mark.asyncio
 async def test_bangjo_chat_maps_llm_failure_to_502(ask_bangjo):
-    async def fake_build(db, live, scope, message, *, session_factory=None):
+    async def fake_build(sessions, live, scope, message):
         return _route_context(), "Jalan Kenari", None
 
     async def failing_ask_llm(*args, **kwargs):
@@ -1263,7 +1251,7 @@ async def test_bangjo_chat_maps_llm_failure_to_502(ask_bangjo):
 
 @pytest.mark.asyncio
 async def test_bangjo_chat_maps_rate_limit_to_429_with_retry_after(ask_bangjo):
-    async def fake_build(db, live, scope, message, *, session_factory=None):
+    async def fake_build(sessions, live, scope, message):
         return _route_context(), "Jalan Kenari", None
 
     async def rate_limited_ask(*args, **kwargs):
@@ -1326,7 +1314,7 @@ async def test_bangjo_chat_answers_the_single_segment_in_the_requested_language(
 ):
     captured = {}
 
-    async def fake_build(db, live, scope, message, *, session_factory=None):
+    async def fake_build(sessions, live, scope, message):
         captured["scope"] = scope
         return _route_context(), "Jalan Kenari", None
 
@@ -1383,7 +1371,7 @@ async def test_bangjo_chat_meta_disabled_declines_as_last_resort(
 
 @pytest.mark.asyncio
 async def test_bangjo_chat_returns_not_found_when_the_segment_is_missing(ask_bangjo):
-    async def fake_build(db, live, scope, message, *, session_factory=None):
+    async def fake_build(sessions, live, scope, message):
         return (
             None,
             None,

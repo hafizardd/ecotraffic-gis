@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { useEmissionsConnection } from "@/context/EmissionsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import useNow from "@/hooks/useNow";

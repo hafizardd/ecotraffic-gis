@@ -8,7 +8,7 @@ import {
   PopoverTitle as PopoverTitlePrimitive,
   PopoverTrigger as PopoverTriggerPrimitive,
 } from "@ui-sdk/react/popover";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
   return <PopoverPrimitive {...props} />;

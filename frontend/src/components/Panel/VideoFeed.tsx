@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import { useCameraSourceOffline } from "@/hooks/useCameraSourceOffline";
 import { useHlsLiveStream } from "@/hooks/useHlsLiveStream";

@@ -1,12 +1,16 @@
 import logging
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
+from itertools import chain
 
 import redis.asyncio as aioredis
-from sqlalchemy import Float, Row, RowMapping, cast, func, select
+from sqlalchemy import Boolean, Float, RowMapping, cast, func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.analytics.domain import VEHICLE_KEYS
+from app.analytics.domain import VEHICLE_KEYS, AnalyticsFilter
+from app.analytics.repository import fact_query
 from app.cameras.model import Camera
 from app.core.config import settings
 from app.emissions.domain.tier2_factors import POLLUTANTS
@@ -26,27 +30,53 @@ async def tracked_camera(db: AsyncSession) -> Camera | None:
     return result.scalar_one_or_none()
 
 
-async def facts_since(
-    db: AsyncSession, segment_id: uuid.UUID, start: datetime
+async def hourly_facts(
+    db: AsyncSession, segment_id: uuid.UUID, start: datetime, end: datetime
 ) -> list[RowMapping]:
-    """Projected fields for every stored fact from ``start`` on, oldest first."""
+    """Mean rates per clock hour, from the same facts as the analytics trend chart."""
+    facts = (
+        fact_query(
+            AnalyticsFilter(start, end, source_mode="CSV_AND_LIVE"),
+            columns=(
+                SegmentEmission.period_start,
+                SegmentEmission.pollutant_totals_g_h,
+                SegmentEmission.volume_per_hour,
+                SegmentEmission.ahp_metadata,
+            ),
+            include_metadata_labels=False,
+        )
+        .where(SegmentEmission.road_segment_id == segment_id)
+        .cte("facts")
+    )
+    hour = func.date_trunc("hour", facts.c.period_start).label("period_start")
+    interpolated = facts.c.ahp_metadata["calculation_metadata"][
+        "is_interpolated"
+    ].astext.cast(Boolean)
     result = await db.execute(
         select(
-            SegmentEmission.period_start,
-            SegmentEmission.pollutant_totals_g_h,
-            SegmentEmission.volume_per_hour,
-            SegmentEmission.ahp_metadata["calculation_metadata"].label(
-                "calculation_metadata"
+            hour,
+            _hourly_means(facts.c.pollutant_totals_g_h, POLLUTANTS).label(
+                "pollutant_totals_g_h"
             ),
+            _hourly_means(facts.c.volume_per_hour, VEHICLE_KEYS).label(
+                "volume_per_hour"
+            ),
+            func.jsonb_build_object(
+                "is_interpolated",
+                func.coalesce(func.bool_or(interpolated), False),
+                type_=JSONB,
+            ).label("calculation_metadata"),
         )
-        .where(
-            SegmentEmission.road_segment_id == segment_id,
-            SegmentEmission.period_start >= start,
-            source_mode_expression().notin_(["SYNTHETIC"]),
-        )
-        .order_by(SegmentEmission.period_start)
+        .group_by(hour)
+        .order_by(hour)
     )
     return list(result.mappings().all())
+
+
+def _hourly_means(column, keys: Iterable[str]):
+    """The JSON column's shape again, holding the mean of each key."""
+    means = [(key, func.avg(cast(column[key].astext, Float))) for key in keys]
+    return func.jsonb_build_object(*chain.from_iterable(means), type_=JSONB)
 
 
 async def history_means(db: AsyncSession, segment_id: uuid.UUID) -> RowMapping:
@@ -116,23 +146,6 @@ async def hourly_interval_counts_since(
         .order_by(hour_wib)
     )
     return list(result.mappings().all())
-
-
-async def interval_counts_since(
-    db: AsyncSession, segment_id: uuid.UUID, start: datetime
-) -> list[Row[tuple[datetime, dict, float]]]:
-    result = await db.execute(
-        select(
-            SegmentTrafficObservationRecord.captured_at,
-            SegmentTrafficObservationRecord.raw_detected_count,
-            SegmentTrafficObservationRecord.observation_duration_seconds,
-        ).where(
-            SegmentTrafficObservationRecord.road_segment_id == segment_id,
-            SegmentTrafficObservationRecord.captured_at >= start,
-            SegmentTrafficObservationRecord.vehicle_count_semantics == "interval_count",
-        )
-    )
-    return list(result.all())
 
 
 # Answers are only cached with Redis, and a cache failure never fails a chat.

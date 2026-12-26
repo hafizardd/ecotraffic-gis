@@ -11,7 +11,6 @@ import logging
 import time
 
 import redis.asyncio as aioredis
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bangjo import client, repository
 from app.bangjo.client import BangJoLLMError
@@ -38,7 +37,6 @@ logger = logging.getLogger(__name__)
 
 
 async def chat(
-    db: AsyncSession | None,
     live: LiveStore,
     redis: aioredis.Redis | None,
     payload: ChatRequest,
@@ -80,16 +78,10 @@ async def chat(
     timings["resolve_ms"] = round((time.monotonic() - started) * 1000, 2)
 
     context_started = time.monotonic()
-    # Keep any DB session scoped strictly to context retrieval so we never hold
-    # an open transaction while waiting on Groq HTTP calls.
-    if db is not None:
-        context, label, error = await contexts.build_for_scope(
-            db, live, scope, payload.message
-        )
-    else:
-        context, label, error = await contexts.build_for_scope(
-            None, live, scope, payload.message, session_factory=get_session_factory()
-        )
+    # Database sessions close before the slow LLM call starts.
+    context, label, error = await contexts.build_for_scope(
+        get_session_factory(), live, scope, payload.message
+    )
     if error is not None:
         timings["retrieval_ms"] = round((time.monotonic() - started) * 1000, 2)
         return error

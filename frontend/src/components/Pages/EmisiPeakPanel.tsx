@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { ChartPending } from "@/components/charts/theme";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
