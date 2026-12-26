@@ -512,6 +512,10 @@ def test_system_prompt_allows_light_tables_but_forbids_headers():
     assert "Jangan pakai heading" in prompt
 
 
+def test_system_prompt_forbids_charts_drawn_with_characters():
+    assert "JANGAN menggambar grafik dari karakter" in system_prompt("general")
+
+
 def test_system_prompt_marks_times_as_already_wib():
     prompt = system_prompt("general")
 

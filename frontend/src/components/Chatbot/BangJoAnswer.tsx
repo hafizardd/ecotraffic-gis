@@ -9,6 +9,7 @@ import MarkdownText from "@/components/ui/MarkdownText";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatTimeWib, stripInternalIds } from "@/i18n/format";
 import type { BangJoMessage } from "@/types";
+import { stripTextCharts } from "@/utils/bangjoConversations";
 import BangJoLamps from "./BangJoLamps";
 import BangJoSeen from "./BangJoSeen";
 import CopyButton from "./CopyButton";
@@ -55,17 +56,17 @@ export default function BangJoAnswer({
   }
 
   const { citations = [], seen, trendSeries } = message;
+  // Here rather than on arrival, so saved conversations are cleaned too.
+  const content = stripTextCharts(message.content);
   return (
     <article className="flex flex-col gap-4">
       <div>
         <span className="sr-only">{t("chat.assistant")}: </span>
-        <MarkdownText reveal={fresh}>{message.content}</MarkdownText>
+        <MarkdownText reveal={fresh}>{content}</MarkdownText>
       </div>
       <div
         className={fresh ? "reveal-after flex flex-col gap-4" : "contents"}
-        style={
-          { "--reveal-delay": revealDelay(message.content) } as CSSProperties
-        }
+        style={{ "--reveal-delay": revealDelay(content) } as CSSProperties}
       >
         {seen ? <BangJoSeen then={seen} /> : null}
         {trendSeries ? (
@@ -87,7 +88,7 @@ export default function BangJoAnswer({
           </details>
         )}
         <div className="-ml-2 flex items-center text-xs text-muted-foreground tabular-nums">
-          <CopyButton text={message.content} />
+          <CopyButton text={content} />
           {onRetry ? (
             <Button
               variant="ghost"

@@ -20,6 +20,7 @@ const ALLOWED_ELEMENTS = [
   "li",
   "br",
   "code",
+  "pre",
   "a",
   "table",
   "thead",

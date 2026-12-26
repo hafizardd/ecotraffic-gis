@@ -53,6 +53,10 @@ SYSTEM_PROMPT = (
     "penanda, jangan berlebihan). "
     "Maksimal sekitar dua paragraf pendek ditambah satu daftar atau tabel; jangan menumpuk. "
     "Jangan pakai heading (#, ##), tautan, blok kode, JSON, atau HTML mentah; tabel ringan boleh. "
+    "JANGAN menggambar grafik dari karakter (ASCII, garis, balok, atau titik), walaupun diminta. "
+    "Jika pengguna meminta grafik atau tren, sebutkan nama polutannya lalu jelaskan puncak, titik "
+    "terendah, dan arah perubahannya; dasbor menampilkan grafik emisinya sendiri, jadi jangan "
+    "bilang Anda tidak bisa membuat grafik. "
     "Jangan pernah mengisi jawaban dengan kata 'str', '...', atau placeholder; tulis kalimat "
     "sebenarnya. Keluarkan HANYA jawaban markdown itu sendiri, tanpa kalimat pembuka atau penutup."
 )
