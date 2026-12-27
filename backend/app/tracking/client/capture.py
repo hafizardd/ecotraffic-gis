@@ -32,6 +32,7 @@ def open_live_capture(cv2_module, stream_url: str, referer: str | None):
     from app.tracking.client.hls_buffer import HlsPrefetchCapture, is_hls_url
 
     workers = int(getattr(settings, "HLS_PREFETCH_WORKERS", 1))
+    segment_connections = int(getattr(settings, "HLS_SEGMENT_CONNECTIONS", 1))
     start_segments = int(getattr(settings, "HLS_PREFETCH_START_SEGMENTS", 1))
     if workers > 1 and is_hls_url(stream_url):
         capture = HlsPrefetchCapture(
@@ -39,6 +40,7 @@ def open_live_capture(cv2_module, stream_url: str, referer: str | None):
             stream_url,
             referer,
             workers=workers,
+            segment_connections=segment_connections,
             start_segments=start_segments,
             open_timeout=float(settings.FRAME_CAPTURE_OPEN_TIMEOUT_SECONDS),
             segment_timeout=float(settings.HLS_SEGMENT_TIMEOUT_SECONDS),

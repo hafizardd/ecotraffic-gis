@@ -75,6 +75,7 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
      - `STREAM_FPS` = `6.25`
      - `LIVE_HLS_ENABLED` = `true` *(publishes lossless 2-second `.ts` parts + box JSON files; set `false` to roll back to MJPEG only)*
      - `LIVE_MJPEG_FALLBACK` = `true` *(keeps `/tracked.mjpg` updated as fallback for slow connections during rollout)*
+     - `HLS_SEGMENT_CONNECTIONS` = `4` *(optional, this is the default: connections used to download each 10 s chunk from the city server; more lowers the live delay, `1` turns it off)*
      - `DEBUG` = `false`
      - `BANGJO_FALLBACK_MODEL` = `openai/gpt-oss-20b` *(optional backup model on Groq when the primary model is rate-limited; reuses `GROQ_API_KEY`)*
      - `BANGJO_FALLBACK_BASE_URL` = *(optional — full chat completions URL if the backup model uses a different OpenAI-compatible provider)*

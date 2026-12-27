@@ -1,9 +1,10 @@
 """Parallel HLS segment prefetcher with a VideoCapture-compatible interface.
 
-The upstream Jogja CCTV server throttles each TCP connection to ~2.3 Mbps,
-which is slower than the ~3.4 Mbps 1080p stream bitrate and causes 3-5 s stalls
-when FFmpeg downloads segments sequentially. Downloading 3 segments in parallel
-yields ~6 Mbps aggregate throughput so frames arrive without stalls.
+From the Hugging Face Space, one connection to the upstream Jogja CCTV server gets
+~2.4 Mbps, slower than the ~4.1 Mbps stream, but several at once each keep that
+speed. Segments are therefore downloaded in parallel, so frames arrive without
+stalls, and each segment is fetched in several byte ranges at once, because a 10 s
+segment on one connection takes ~20 s and all of that is added to the live delay.
 """
 
 from __future__ import annotations
@@ -11,16 +12,18 @@ from __future__ import annotations
 import logging
 import os
 import queue
+import re
 import shutil
 import tempfile
 import threading
 import time
 from collections import deque
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -30,6 +33,10 @@ logger = logging.getLogger(__name__)
 
 _CAP_PROP_POS_MSEC = 0
 _CAP_PROP_FPS = 5
+# First byte range of a segment. A 10 s segment is ~5 MB, so with 4 connections
+# the remaining ranges come out about the same size.
+_FIRST_RANGE_BYTES = 1_280_000
+_CONTENT_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +61,8 @@ class DownloadedSegment:
     path: Path
     filmed_start: float
     gap_segments: int = 0
+    # From first seeing the segment in the playlist to having it on disk and in turn.
+    fetch_seconds: float = 0.0
 
 
 def is_hls_url(url: str) -> bool:
@@ -137,6 +146,22 @@ def _estimate_segment_starts(
     return starts
 
 
+def _parse_content_range(resp: httpx.Response) -> tuple[int, int, int]:
+    """Return ``(start, end, total)`` of a 206 response, ``end`` inclusive."""
+    match = _CONTENT_RANGE.fullmatch(resp.headers.get("Content-Range", "").strip())
+    if resp.status_code != 206 or match is None:
+        raise ValueError("upstream did not return the requested byte range")
+    return int(match[1]), int(match[2]), int(match[3])
+
+
+def _split_range(start: int, total: int, count: int) -> list[tuple[int, int]]:
+    """Split ``[start, total)`` into up to ``count`` inclusive byte ranges."""
+    if start >= total or count < 1:
+        return []
+    size = -(-(total - start) // count)
+    return [(at, min(at + size, total) - 1) for at in range(start, total, size)]
+
+
 class HlsPrefetchCapture:
     """Downloads HLS segments in parallel and decodes them sequentially via OpenCV.
 
@@ -151,6 +176,7 @@ class HlsPrefetchCapture:
         referer: str | None,
         *,
         workers: int = 3,
+        segment_connections: int = 1,
         start_segments: int = 1,
         open_timeout: float = 10.0,
         segment_timeout: float = 30.0,
@@ -159,6 +185,7 @@ class HlsPrefetchCapture:
         self._stream_url = stream_url
         self._referer = referer
         self._workers = max(1, int(workers))
+        self._segment_connections = max(1, int(segment_connections))
         self._start_segments = max(1, int(start_segments))
         self._open_timeout = float(open_timeout)
         self._segment_timeout = float(segment_timeout)
@@ -171,17 +198,26 @@ class HlsPrefetchCapture:
             follow_redirects=True,
             timeout=httpx.Timeout(self._segment_timeout, connect=self._open_timeout),
             limits=httpx.Limits(
-                max_connections=self._workers + 2,
-                max_keepalive_connections=self._workers + 2,
+                max_connections=self._workers + self._segment_connections + 1,
+                max_keepalive_connections=self._workers + self._segment_connections + 1,
             ),
         )
         self._tmpdir = Path(tempfile.mkdtemp(prefix="ecotraffic-hls-"))
         self._stop = threading.Event()
         self._queue: queue.Queue[
-            tuple[HlsSegment, float, Future[Path | None]] | None
+            tuple[HlsSegment, float, float, Future[Path | None]] | None
         ] = queue.Queue(maxsize=self._workers + 2)
         self._executor = ThreadPoolExecutor(
             max_workers=self._workers, thread_name_prefix="hls-dl"
+        )
+        # Shared by all segments, which caps the extra connections to the upstream.
+        self._range_executor = (
+            ThreadPoolExecutor(
+                max_workers=self._segment_connections - 1,
+                thread_name_prefix="hls-range",
+            )
+            if self._segment_connections > 1
+            else None
         )
         self._media_url: str | None = None
         self._seen: deque[str] = deque(maxlen=64)
@@ -298,7 +334,7 @@ class HlsPrefetchCapture:
                 return None
             if item is None:
                 return None
-            segment, start_epoch, future = item
+            segment, start_epoch, seen_mono, future = item
             remaining = max(0.1, deadline - time.monotonic())
             try:
                 path = future.result(timeout=remaining)
@@ -322,6 +358,7 @@ class HlsPrefetchCapture:
                 path=path,
                 filmed_start=start_epoch,
                 gap_segments=gap_segments,
+                fetch_seconds=time.monotonic() - seen_mono,
             )
         return None
 
@@ -341,6 +378,8 @@ class HlsPrefetchCapture:
         except Exception:
             pass
         # Wait for in-flight download threads to exit before removing _tmpdir.
+        if self._range_executor is not None:
+            self._range_executor.shutdown(wait=True, cancel_futures=True)
         self._executor.shutdown(wait=True, cancel_futures=True)
         shutil.rmtree(self._tmpdir, ignore_errors=True)
 
@@ -411,6 +450,7 @@ class HlsPrefetchCapture:
             initial=initial,
             poll_interval=poll_interval,
         )
+        seen_mono = time.monotonic()
         for segment, start_epoch in zip(unseen, starts):
             if self._stop.is_set():
                 return
@@ -421,7 +461,9 @@ class HlsPrefetchCapture:
             future = self._executor.submit(self._download_segment, segment.url, dest)
             while not self._stop.is_set():
                 try:
-                    self._queue.put((segment, start_epoch, future), timeout=0.5)
+                    self._queue.put(
+                        (segment, start_epoch, seen_mono, future), timeout=0.5
+                    )
                     break
                 except queue.Full:
                     continue
@@ -430,13 +472,7 @@ class HlsPrefetchCapture:
         if self._stop.is_set():
             return None
         try:
-            with self._http.stream("GET", url, timeout=self._segment_timeout) as resp:
-                resp.raise_for_status()
-                with dest.open("wb") as handle:
-                    for chunk in resp.iter_bytes(64 * 1024):
-                        if self._stop.is_set():
-                            return None
-                        handle.write(chunk)
+            self._fetch_segment(url, dest)
             return dest
         except Exception:
             try:
@@ -444,6 +480,77 @@ class HlsPrefetchCapture:
             except OSError:
                 pass
             return None
+
+    def _fetch_segment(self, url: str, dest: Path) -> None:
+        """Download ``url`` to ``dest``, over several connections when possible."""
+        ranges = self._range_executor
+        headers = (
+            {} if ranges is None else {"Range": f"bytes=0-{_FIRST_RANGE_BYTES - 1}"}
+        )
+        rest: list[Future[None]] = []
+        try:
+            with self._http.stream(
+                "GET", url, headers=headers, timeout=self._segment_timeout
+            ) as resp:
+                resp.raise_for_status()
+                with dest.open("wb") as handle:
+                    if ranges is None or resp.status_code == 200:
+                        # The upstream sent the whole segment.
+                        self._write_body(resp, handle)
+                        return
+                    start, end, total = _parse_content_range(resp)
+                    if start != 0:
+                        raise ValueError("upstream returned a different byte range")
+                    handle.truncate(total)
+                    # The size is known as soon as the headers arrive, so the other
+                    # ranges download while this one does.
+                    rest = [
+                        ranges.submit(self._fetch_range, url, dest, first, last)
+                        for first, last in _split_range(
+                            end + 1, total, self._segment_connections - 1
+                        )
+                    ]
+                    self._write_body(resp, handle, expected=end + 1)
+            for future in rest:
+                future.result()
+        finally:
+            # Nothing may still be writing when the caller deletes the file. Not
+            # concurrent.futures.wait(), which hangs on futures cancelled by release().
+            for future in rest:
+                with suppress(CancelledError):
+                    future.exception()
+
+    def _fetch_range(self, url: str, dest: Path, first: int, last: int) -> None:
+        """Download one byte range into its place in ``dest``, retrying once."""
+        for attempt in range(2):
+            try:
+                with self._http.stream(
+                    "GET",
+                    url,
+                    headers={"Range": f"bytes={first}-{last}"},
+                    timeout=self._segment_timeout,
+                ) as resp:
+                    resp.raise_for_status()
+                    if _parse_content_range(resp)[:2] != (first, last):
+                        raise ValueError("upstream returned a different byte range")
+                    with dest.open("r+b") as handle:
+                        handle.seek(first)
+                        self._write_body(resp, handle, expected=last - first + 1)
+                return
+            except Exception:
+                if attempt or self._stop.is_set():
+                    raise
+
+    def _write_body(
+        self, resp: httpx.Response, handle: BinaryIO, *, expected: int | None = None
+    ) -> None:
+        written = 0
+        for chunk in resp.iter_bytes(64 * 1024):
+            if self._stop.is_set():
+                raise RuntimeError("capture released")
+            written += handle.write(chunk)
+        if expected is not None and written != expected:
+            raise ValueError(f"expected {expected} bytes, got {written}")
 
     def _open_next_segment(self) -> tuple[bool, bool]:
         """Open the next prefetched segment. Returns ``(opened, retryable)``."""
@@ -455,7 +562,7 @@ class HlsPrefetchCapture:
             return False, False
         if item is None:
             return False, False
-        segment, start_epoch, future = item
+        segment, start_epoch, _, future = item
         remaining = max(0.1, deadline - time.monotonic())
         try:
             path = future.result(timeout=remaining)

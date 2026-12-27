@@ -115,6 +115,14 @@ class PartPacer:
         self._stop = False
         self._thread: threading.Thread | None = None
         self._next_release_mono: float | None = None
+        # Age of the newest published video, for the per-chunk log line.
+        self.last_publish_age_seconds: float | None = None
+
+    @property
+    def queued_seconds(self) -> float:
+        """Video waiting to be released, all of it added to the live delay."""
+        with self._cond:
+            return sum(part.meta.duration for part in self._queue)
 
     def start(self) -> None:
         if not self._pace:
@@ -208,7 +216,11 @@ class PartPacer:
                 part.boxes_json,
                 window_seconds=settings.LIVE_HLS_WINDOW_SECONDS,
             )
-            metrics.TRACK_LAST.labels(self._camera_id).set(time.time())
+            now = time.time()
+            metrics.TRACK_LAST.labels(self._camera_id).set(now)
+            self.last_publish_age_seconds = (
+                now - part.meta.filmed_at - part.meta.duration
+            )
         except Exception:
             metrics.TRACK_ERRORS.labels(self._camera_id, "hls_publish").inc()
             logger.warning(
@@ -281,6 +293,8 @@ def process_hls_segment(
 ) -> tuple[TrackerState, HlsPipelineState, int]:
     """Split, track in video time, and enqueue lossless parts for one 10 s chunk."""
     camera_id = tracker.camera.camera_id
+    # Before this chunk is added: what the previous chunks left waiting.
+    queued_seconds = pacer.queued_seconds
     chunk_started = time.perf_counter()
     parts_dir = Path(tempfile.mkdtemp(prefix="ecotraffic-parts-"))
     try:
@@ -340,6 +354,7 @@ def process_hls_segment(
 
     infer_ms = (time.perf_counter() - infer_started) * 1000.0
     total_ms = (time.perf_counter() - chunk_started) * 1000.0
+    publish_age = pacer.last_publish_age_seconds
     logger.info(
         "tracking_hls_chunk_processed",
         extra={
@@ -351,6 +366,9 @@ def process_hls_segment(
             "infer_ms": round(infer_ms, 1),
             "total_ms": round(total_ms, 1),
             "gap_segments": downloaded.gap_segments,
+            "fetch_ms": round(downloaded.fetch_seconds * 1000.0, 1),
+            "queued_s": round(queued_seconds, 1),
+            "publish_age_s": (None if publish_age is None else round(publish_age, 1)),
         },
     )
     return tracker_state, hls_state, published_parts

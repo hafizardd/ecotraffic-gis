@@ -65,9 +65,12 @@ class Settings(BaseSettings):
     FRAME_CAPTURE_READ_TIMEOUT_SECONDS: int = Field(default=10, gt=0)
     FRAME_FFMPEG_TIMEOUT_SECONDS: int = Field(default=30, gt=0)
     INFERENCE_FRAME_MAX_BYTES: int = Field(default=2_000_000, gt=0)
-    # Parallel HLS segment prefetching bypasses per-connection throttling from
-    # the upstream CCTV server (1 connection ~2.3 Mbps vs 3 connections ~6 Mbps).
+    # Segments downloaded at the same time: one connection to the upstream CCTV
+    # server (~2.4 Mbps) is slower than the stream (~4.1 Mbps).
     HLS_PREFETCH_WORKERS: int = Field(default=3, ge=1)
+    # Connections per segment, each fetching a byte range. On one connection a 10 s
+    # segment takes ~20 s, all of it added to the live delay. 1 turns ranges off.
+    HLS_SEGMENT_CONNECTIONS: int = Field(default=4, ge=1, le=8)
     # Number of tail segments to enqueue on stream open, decoupled from download
     # workers so playback starts near the live edge instead of 3 chunks behind.
     HLS_PREFETCH_START_SEGMENTS: int = Field(default=1, ge=1)
