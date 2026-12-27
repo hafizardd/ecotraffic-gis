@@ -12,6 +12,30 @@ const RETRY_MAX_MS = 300_000;
 // HLS that lasted this long counts as recovered, so the next wait starts over.
 const STABLE_MS = 300_000;
 
+// Long enough that ordinary pauses clear by themselves first.
+const STUCK_AFTER_MS = 2000;
+const STUCK_MIN_AHEAD_SECONDS = 1;
+
+/**
+ * True when the picture stands still although the next video is already loaded.
+ * The browser's decoder can stop like this, and loading more does not restart it.
+ */
+export function isPictureStuck(
+  buffered: Pick<TimeRanges, "length" | "start" | "end">,
+  currentTime: number,
+  stillMs: number,
+): boolean {
+  if (stillMs < STUCK_AFTER_MS) {
+    return false;
+  }
+  for (let i = 0; i < buffered.length; i += 1) {
+    if (buffered.start(i) <= currentTime && currentTime < buffered.end(i)) {
+      return buffered.end(i) - currentTime >= STUCK_MIN_AHEAD_SECONDS;
+    }
+  }
+  return false;
+}
+
 export interface StallTracker {
   /** Record that playback ran dry. True once stalls are too frequent. */
   begin: (nowMs: number) => boolean;

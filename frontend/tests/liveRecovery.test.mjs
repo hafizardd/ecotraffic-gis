@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   createStallTracker,
   hlsRetryDelayMs,
+  isPictureStuck,
   nextFallbackCount,
 } from "../src/utils/liveRecovery.ts";
 
@@ -129,4 +130,22 @@ test("a hidden tab does not poll, and stopping ends the checks", async () => {
   globalThis.document.hidden = false;
   await sleep(50);
   assert.deepEqual(seen, { requests: 0, healthy: 0 });
+});
+
+const ranges = (...pairs) => ({
+  length: pairs.length,
+  start: (i) => pairs[i][0],
+  end: (i) => pairs[i][1],
+});
+
+test("a still picture is stuck only when the next video is loaded", () => {
+  // Seen on the live site: 7 s loaded ahead, and no movement for 12 s.
+  assert.equal(isPictureStuck(ranges([200, 218]), 211.1, 2000), true);
+  assert.equal(isPictureStuck(ranges([200, 218]), 211.1, 1900), false);
+  // Ran dry: a seek cannot help, only the next part can.
+  assert.equal(isPictureStuck(ranges([562, 574]), 573.8, 9000), false);
+  assert.equal(isPictureStuck(ranges(), 0, 9000), false);
+  // The playhead is in a gap, which hls.js handles.
+  assert.equal(isPictureStuck(ranges([0, 10], [12, 20]), 11, 9000), false);
+  assert.equal(isPictureStuck(ranges([0, 10], [12, 20]), 13, 9000), true);
 });

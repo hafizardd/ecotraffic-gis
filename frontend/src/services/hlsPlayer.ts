@@ -12,6 +12,7 @@ import {
 } from "@/utils/liveOverlay";
 import {
   createStallTracker,
+  isPictureStuck,
   type HlsFallbackReason,
 } from "@/utils/liveRecovery";
 import type { StreamStatus } from "@/utils/streamStatus";
@@ -71,6 +72,7 @@ const LIVE_SYNC_SECONDS = 10;
 // Catching up is a visible jump. Parts arrive up to 4 s at a time, so leave room
 // for that and for a few stalls before jumping.
 const MAX_LIVE_LAG_SECONDS = 20;
+const UNSTICK_SEEK_SECONDS = 0.1;
 
 function readSafariStartDate(video: HTMLVideoElement): Date | null {
   const candidate: SafariVideoLike = video;
@@ -735,6 +737,16 @@ export function createHlsLiveController(
       return;
     }
     const elapsed = now - lastProgressAt;
+    if (
+      receivedFirstFrame &&
+      !video.seeking &&
+      isPictureStuck(video.buffered, ct, elapsed)
+    ) {
+      // A tiny seek restarts the decoder. hls.js only does this next to a gap.
+      video.currentTime = ct + UNSTICK_SEEK_SECONDS;
+      // The seek itself is not progress: keep counting if it did not help.
+      lastVideoTime = video.currentTime;
+    }
     if (elapsed >= 3000) {
       options.onGap(Math.floor(elapsed / 1000));
       options.onStatus("delayed");
