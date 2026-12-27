@@ -114,7 +114,7 @@ Hugging Face Spaces' **Gradio SDK + CPU Basic** tier is **100% free (2 vCPU, 16 
 2. Published 25 FPS live video HLS endpoints (`/api/cameras/{id}/hls/playlist.m3u8`, `/api/cameras/{id}/hls/parts/{part_id}.ts`, `/api/cameras/{id}/hls/parts/{part_id}.json`):
    - **Window:** playlist cached for `1 s`; content-versioned `.ts` parts and `.json` box timelines cached for `60 s` (`immutable`).
    - **Safety:** errors (`404`, `503`, `5xx`), empty bodies, and non-matching content types are never stored.
-   - **Fallback:** if the Worker does not answer (e.g. daily quota reached) or `NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE=false`, the browser asks the Space directly; if HLS is unavailable or repeatedly stalls on a slow connection, the player falls back to `/tracked.mjpg`.
+   - **Fallback:** if the Worker does not answer (e.g. daily quota reached) or `NEXT_PUBLIC_LIVE_VIDEO_EDGE_CACHE=false`, the browser asks the Space directly; if HLS is unavailable or repeatedly stalls on a slow connection, the player falls back to `/tracked.mjpg` and returns to HLS once the playlist is moving again.
 
 Exports, MJPEG, chat, telemetry and the WebSocket still go straight to the Space.
 

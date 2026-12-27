@@ -170,6 +170,22 @@ def test_browser_validation_limits_metrics(monkeypatch):
     )
 
 
+def test_browser_telemetry_accepts_every_video_fallback_reason():
+    for reason in (
+        "stalls",
+        "no_progress",
+        "player_error",
+        "unavailable",
+        "unsupported",
+    ):
+        browser.BrowserEvent(
+            name=f"video_fallback_{reason}",
+            route="video",
+            outcome="error",
+            duration_ms=1,
+        )
+
+
 def test_prefork_metrics_visible_in_parent(tmp_path):
     env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(tmp_path)}
     child = "from app.observability.celery import before, after; from types import SimpleNamespace; before(task_id='example'); after(task_id='example', task=SimpleNamespace(name='test.task'), state='SUCCESS')"

@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
 import { useCameraSourceOffline } from "@/hooks/useCameraSourceOffline";
+import { useHlsFallback } from "@/hooks/useHlsFallback";
 import { useHlsLiveStream } from "@/hooks/useHlsLiveStream";
 import { useMjpegStream } from "@/hooks/useMjpegStream";
 import { formatTimeWib } from "@/i18n/format";
@@ -11,6 +12,7 @@ import {
   resolveLiveVideoMode,
   type LiveFrameReading,
 } from "@/utils/liveOverlay";
+import type { HlsFallbackReason } from "@/utils/liveRecovery";
 import VideoHudControls from "./VideoHudControls";
 
 function resolveOfflineMeta(
@@ -47,17 +49,24 @@ function VideoFeed({
   const [paused, setPaused] = useState(false);
   const [showBoxes, setShowBoxes] = useState(true);
   const [showRoi, setShowRoi] = useState(true);
-  const [fallbackCameraId, setFallbackCameraId] = useState<string | null>(null);
 
   const configuredMode = resolveLiveVideoMode(
     process.env.NEXT_PUBLIC_LIVE_VIDEO_MODE,
   );
-  const hlsEnabled = configuredMode === "hls" && fallbackCameraId !== cameraId;
+  const { fallbackActive, fallBack } = useHlsFallback({
+    cameraId,
+    paused,
+    unavailable,
+  });
+  const hlsEnabled = configuredMode === "hls" && !fallbackActive;
 
-  const handleFallbackToMjpeg = useCallback(() => {
-    setFallbackCameraId(cameraId);
-    onFrameReading?.(null);
-  }, [cameraId, onFrameReading]);
+  const handleFallbackToMjpeg = useCallback(
+    (reason: HlsFallbackReason) => {
+      fallBack(reason);
+      onFrameReading?.(null);
+    },
+    [fallBack, onFrameReading],
+  );
 
   const vehicleLabels = useMemo(
     () => ({

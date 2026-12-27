@@ -10,6 +10,10 @@ import {
   type LiveBoxesPart,
   type LiveFrameReading,
 } from "@/utils/liveOverlay";
+import {
+  createStallTracker,
+  type HlsFallbackReason,
+} from "@/utils/liveRecovery";
 import type { StreamStatus } from "@/utils/streamStatus";
 import {
   fetchLiveHlsBoxes,
@@ -48,7 +52,7 @@ interface HlsLiveControllerOptions {
   onHasFrame: (hasFrame: boolean) => void;
   onFrameAt: (timestampMs: number | null) => void;
   onFrameReading: (reading: LiveFrameReading | null) => void;
-  onFallbackToMjpeg: () => void;
+  onFallbackToMjpeg: (reason: HlsFallbackReason) => void;
 }
 
 export interface HlsLiveController {
@@ -59,11 +63,14 @@ export interface HlsLiveController {
 }
 
 const MAX_CACHED_PARTS = 40;
-const STALL_FALLBACK_COUNT = 5;
-const STALL_WINDOW_MS = 35_000;
 const MAX_PROBE_503_RETRIES = 3;
 const MAX_FATAL_RETRIES = 3;
-const CATCHUP_LAG_SECONDS = 14;
+// Seconds, not part counts: hls.js multiplies counts by the longest part, and
+// parts vary from 2 s to 5 s, which would move the delay with them.
+const LIVE_SYNC_SECONDS = 10;
+// Catching up is a visible jump. Parts arrive up to 4 s at a time, so leave room
+// for that and for a few stalls before jumping.
+const MAX_LIVE_LAG_SECONDS = 20;
 
 function readSafariStartDate(video: HTMLVideoElement): Date | null {
   const candidate: SafariVideoLike = video;
@@ -81,7 +88,7 @@ function seekToLiveEdge(video: HTMLVideoElement, hls: HlsType | null): void {
   if (video.seekable.length > 0) {
     const end = video.seekable.end(video.seekable.length - 1);
     const start = video.seekable.start(0);
-    video.currentTime = Math.max(start, end - 3);
+    video.currentTime = Math.max(start, end - LIVE_SYNC_SECONDS);
   }
 }
 
@@ -98,13 +105,15 @@ export function createHlsLiveController(
   const partsById = new Map<string, LiveBoxesPart>();
   const partOrder: string[] = [];
   const inflightParts = new Set<string>();
-  const stallTimestamps: number[] = [];
+  const stalls = createStallTracker();
   const loadedFrags = new Map<string, ActiveFragment>();
 
   let hls: HlsType | null = null;
   let origin = "";
   let playlistUrl = "";
   let nativeMode = false;
+  let starting = false;
+  let loadStopped = false;
   let activeFrag: ActiveFragment | null = null;
   let lastKnownRoi: [number, number][] | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -381,27 +390,40 @@ export function createHlsLiveController(
     video.load();
   };
 
-  const triggerFallback = () => {
+  const triggerFallback = (reason: HlsFallbackReason) => {
     if (disposed) {
       return;
     }
+    reportTelemetry(
+      `video_fallback_${reason}`,
+      "video",
+      "error",
+      performance.now() - startedAt,
+    );
     destroy();
     options.onFrameReading(null);
-    options.onFallbackToMjpeg();
+    options.onFallbackToMjpeg(reason);
   };
 
-  const recordStall = () => {
-    const now = performance.now();
-    stallTimestamps.push(now);
-    while (
-      stallTimestamps.length > 0 &&
-      now - stallTimestamps[0] > STALL_WINDOW_MS
-    ) {
-      stallTimestamps.shift();
+  /** Return to live after a pause or a hidden tab, without counting that time. */
+  const resumeLive = () => {
+    lastProgressAt = performance.now();
+    timeoutReported = false;
+    stalls.reset();
+    if (!hls && !nativeMode) {
+      // The page opened, or a retry came due, while the tab was hidden.
+      if (!starting) {
+        clearTimeout(retryTimer);
+        void startPlayback();
+      }
+      return;
     }
-    if (stallTimestamps.length >= STALL_FALLBACK_COUNT) {
-      triggerFallback();
+    if (hls && loadStopped) {
+      loadStopped = false;
+      hls.startLoad(-1);
     }
+    seekToLiveEdge(video, hls);
+    void video.play().catch(() => {});
   };
 
   const syncNativePlaylist = async () => {
@@ -452,6 +474,15 @@ export function createHlsLiveController(
     if (disposed || document.hidden) {
       return;
     }
+    starting = true;
+    try {
+      await openPlayer();
+    } finally {
+      starting = false;
+    }
+  };
+
+  const openPlayer = async () => {
     startedAt = performance.now();
     lastProgressAt = startedAt;
     options.onStatus(receivedFirstFrame ? "delayed" : "loading");
@@ -465,7 +496,7 @@ export function createHlsLiveController(
       }
       fatalErrorCount += 1;
       if (fatalErrorCount >= MAX_FATAL_RETRIES) {
-        triggerFallback();
+        triggerFallback("player_error");
         return;
       }
       options.onStatus("error");
@@ -479,7 +510,7 @@ export function createHlsLiveController(
     }
     if (!probe.available) {
       if (probe.status === 404 || probe503Count >= MAX_PROBE_503_RETRIES) {
-        triggerFallback();
+        triggerFallback("unavailable");
         return;
       }
       probe503Count += 1;
@@ -508,11 +539,10 @@ export function createHlsLiveController(
       const instance = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
-        liveSyncDurationCount: 2,
-        liveMaxLatencyDurationCount: 5,
-        maxLiveSyncPlaybackRate: 1.1,
+        liveSyncDuration: LIVE_SYNC_SECONDS,
+        liveMaxLatencyDuration: MAX_LIVE_LAG_SECONDS,
         backBufferLength: 10,
-        maxBufferLength: 12,
+        maxBufferLength: MAX_LIVE_LAG_SECONDS,
         maxBufferHole: 0.5,
       });
       hls = instance;
@@ -548,10 +578,6 @@ export function createHlsLiveController(
         if (disposed) {
           return;
         }
-        if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
-          recordStall();
-          return;
-        }
         if (!data.fatal) {
           return;
         }
@@ -567,7 +593,7 @@ export function createHlsLiveController(
         }
         fatalErrorCount += 1;
         if (fatalErrorCount >= MAX_FATAL_RETRIES) {
-          triggerFallback();
+          triggerFallback("player_error");
           return;
         }
         options.onStatus("delayed");
@@ -600,7 +626,7 @@ export function createHlsLiveController(
       return;
     }
 
-    triggerFallback();
+    triggerFallback("unsupported");
   };
 
   const onPlaying = () => {
@@ -609,6 +635,7 @@ export function createHlsLiveController(
     }
     fatalErrorCount = 0;
     backoff = 1500;
+    stalls.end();
     lastProgressAt = performance.now();
     if (!receivedFirstFrame) {
       receivedFirstFrame = true;
@@ -625,8 +652,12 @@ export function createHlsLiveController(
   };
 
   const onWaiting = () => {
-    if (!disposed && !paused && receivedFirstFrame) {
-      recordStall();
+    // Seeking also fires `waiting`, but nothing ran dry.
+    if (disposed || paused || !receivedFirstFrame || video.seeking) {
+      return;
+    }
+    if (stalls.begin(performance.now())) {
+      triggerFallback("stalls");
     }
   };
 
@@ -636,7 +667,7 @@ export function createHlsLiveController(
     }
     fatalErrorCount += 1;
     if (fatalErrorCount >= MAX_FATAL_RETRIES) {
-      triggerFallback();
+      triggerFallback("player_error");
       return;
     }
     options.onStatus("error");
@@ -657,17 +688,14 @@ export function createHlsLiveController(
     }
     if (document.hidden) {
       video.pause();
-      hls?.stopLoad();
+      if (hls) {
+        hls.stopLoad();
+        loadStopped = true;
+      }
       return;
     }
     if (!paused) {
-      if (hls) {
-        hls.startLoad(-1);
-        seekToLiveEdge(video, hls);
-      } else if (nativeMode && playlistUrl) {
-        seekToLiveEdge(video, null);
-      }
-      void video.play().catch(() => {});
+      resumeLive();
     }
   };
 
@@ -692,15 +720,20 @@ export function createHlsLiveController(
         );
         options.onFrameAt(lastFilmedAtMs);
       }
-      if (video.seekable.length > 0) {
+      // hls.js does this itself through liveMaxLatencyDuration.
+      if (nativeMode && video.seekable.length > 0) {
         const edge = video.seekable.end(video.seekable.length - 1);
-        if (edge - ct > CATCHUP_LAG_SECONDS) {
-          seekToLiveEdge(video, hls);
+        if (edge - ct > MAX_LIVE_LAG_SECONDS) {
+          seekToLiveEdge(video, null);
         }
       }
       return;
     }
 
+    if (receivedFirstFrame && stalls.frozenSecond(now)) {
+      triggerFallback("stalls");
+      return;
+    }
     const elapsed = now - lastProgressAt;
     if (elapsed >= 3000) {
       options.onGap(Math.floor(elapsed / 1000));
@@ -711,7 +744,7 @@ export function createHlsLiveController(
       timeoutReported = true;
     }
     if (elapsed >= 25_000) {
-      triggerFallback();
+      triggerFallback("no_progress");
     }
   };
 
@@ -739,8 +772,7 @@ export function createHlsLiveController(
       return;
     }
     if (wasPaused && !document.hidden) {
-      seekToLiveEdge(video, hls);
-      void video.play().catch(() => {});
+      resumeLive();
     }
   };
 
