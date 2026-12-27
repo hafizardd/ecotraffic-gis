@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.tracking.client.hls_buffer import (
+    _FIRST_RANGE_BYTES,
     HlsPrefetchCapture,
     HlsSegment,
     _estimate_segment_starts,
@@ -329,3 +332,168 @@ def test_prefetch_starts_near_live_edge_separately_from_worker_count():
         cap.release()
         server.shutdown()
         server.server_close()
+
+
+_SEGMENT = bytes(range(256)) * 16_000  # ~4.1 MB, more than one range
+
+
+@contextmanager
+def _segment_server(*, ranges: bool = True, fail_once: bool = False, broken=False):
+    """Serve one large segment slowly, recording the requested byte ranges."""
+    seen: list[str | None] = []
+    lock = threading.Lock()
+    stats = {"active": 0, "max_active": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            if self.path == "/chunklist.m3u8":
+                self._send(
+                    200,
+                    b"#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:7\n"
+                    b"#EXTINF:10.0,\nseg_7.ts\n",
+                )
+                return
+            requested = self.headers.get("Range")
+            with lock:
+                repeated = requested in seen
+                seen.append(requested)
+                stats["active"] += 1
+                stats["max_active"] = max(stats["max_active"], stats["active"])
+            try:
+                match = re.fullmatch(r"bytes=(\d+)-(\d+)", requested or "")
+                if not ranges or match is None:
+                    self._send(200, _SEGMENT)
+                    return
+                first = int(match[1])
+                last = min(int(match[2]), len(_SEGMENT) - 1)
+                if first > 0 and (broken or (fail_once and not repeated)):
+                    self._send(503, b"busy")
+                    return
+                self._send(
+                    206,
+                    _SEGMENT[first : last + 1],
+                    f"bytes {first}-{last}/{len(_SEGMENT)}",
+                )
+            finally:
+                with lock:
+                    stats["active"] -= 1
+
+        def _send(self, code: int, body: bytes, content_range: str | None = None):
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            if content_range:
+                self.send_header("Content-Range", content_range)
+            self.end_headers()
+            half = len(body) // 2
+            try:
+                self.wfile.write(body[:half])
+                self.wfile.flush()
+                if code != 503 and self.path.endswith(".ts"):
+                    time.sleep(0.3)
+                self.wfile.write(body[half:])
+            except OSError:
+                pass  # The client went away.
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/chunklist.m3u8", seen, stats
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _capture(url: str, connections: int = 4) -> HlsPrefetchCapture:
+    return HlsPrefetchCapture(
+        SimpleNamespace(),
+        url,
+        None,
+        workers=2,
+        segment_connections=connections,
+        open_timeout=5.0,
+        segment_timeout=5.0,
+    )
+
+
+def test_segment_is_downloaded_in_parallel_ranges_and_reassembled():
+    with _segment_server() as (url, seen, stats):
+        cap = _capture(url)
+        try:
+            assert cap.start() is True
+            downloaded = cap.next_segment()
+            assert downloaded is not None
+            assert downloaded.path.read_bytes() == _SEGMENT
+            assert downloaded.segment.seq == 7
+            assert 0.3 <= downloaded.fetch_seconds < 5.0
+        finally:
+            cap.release()
+    assert len(seen) == 4
+    assert f"bytes=0-{_FIRST_RANGE_BYTES - 1}" in seen
+    assert stats["max_active"] == 4
+
+
+def test_segment_download_works_when_the_upstream_ignores_ranges():
+    with _segment_server(ranges=False) as (url, seen, _):
+        cap = _capture(url)
+        try:
+            assert cap.start() is True
+            downloaded = cap.next_segment()
+            assert downloaded is not None
+            assert downloaded.path.read_bytes() == _SEGMENT
+        finally:
+            cap.release()
+    assert len(seen) == 1
+
+
+def test_single_connection_sends_no_range():
+    with _segment_server() as (url, seen, _):
+        cap = _capture(url, connections=1)
+        try:
+            assert cap.start() is True
+            downloaded = cap.next_segment()
+            assert downloaded is not None
+            assert downloaded.path.read_bytes() == _SEGMENT
+        finally:
+            cap.release()
+    assert seen == [None]
+
+
+def test_failed_range_is_retried_once():
+    with _segment_server(fail_once=True) as (url, seen, _):
+        cap = _capture(url)
+        try:
+            assert cap.start() is True
+            downloaded = cap.next_segment()
+            assert downloaded is not None
+            assert downloaded.path.read_bytes() == _SEGMENT
+        finally:
+            cap.release()
+    assert len(seen) == 7  # first range once, the other three twice
+
+
+def test_segment_with_a_missing_range_is_dropped_not_served_corrupt():
+    with _segment_server(broken=True) as (url, _, _stats):
+        cap = _capture(url)
+        try:
+            assert cap.start() is True
+            _, _, _, future = cap._queue.get(timeout=5)
+            assert future.result(timeout=5) is None
+            assert list(cap._tmpdir.iterdir()) == []
+        finally:
+            cap.release()
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.1, 0.35])
+def test_release_during_a_ranged_download_does_not_hang(delay: float):
+    with _segment_server() as (url, _, _stats):
+        cap = _capture(url, connections=2)  # one extra connection, so ranges queue up
+        assert cap.start() is True
+        time.sleep(delay)
+        releasing = threading.Thread(target=cap.release, daemon=True)
+        releasing.start()
+        releasing.join(timeout=5)
+        assert not releasing.is_alive()
+        assert not cap._tmpdir.exists()
