@@ -151,6 +151,8 @@ host; dashboard container menggabungkan nama service yang sama lintas project.
   selesai. Headers metric tersedia lebih awal.
 - `eco_video_first_frame_seconds` adalah waktu dari mulai generator sampai
   frame pertama di-yield. Bukan waktu gambar terlihat di perangkat pengguna.
+- `video_fallback_*` dicatat saat pemutar pindah dari HLS ke MJPEG; akhiran nama
+  adalah pemicunya: `stalls`, `no_progress`, `player_error`, `unavailable`, `unsupported`.
 - `video_load_event` dicatat setelah JPEG beranotasi pertama selesai didecode dan
   digambar ke canvas. Ini belum mengukur waktu compositing layar perangkat.
   Player menampilkan status tertunda setelah 3 detik tanpa frame lengkap baru,

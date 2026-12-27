@@ -1,9 +1,12 @@
+import type { HlsFallbackReason } from "@/utils/liveRecovery";
+
 type Name =
   | "fetch_headers"
   | "fetch_body"
   | "video_load_event"
   | "video_error"
   | "video_loading_timeout"
+  | `video_fallback_${HlsFallbackReason}`
   | "page_load"
   | "web_vital_lcp"
   | "web_vital_fcp"

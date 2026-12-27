@@ -13,6 +13,7 @@ import {
 } from "@/services/hlsPlayer";
 import type { VehicleKey } from "@/types";
 import type { LiveFrameReading } from "@/utils/liveOverlay";
+import type { HlsFallbackReason } from "@/utils/liveRecovery";
 import type { StreamStatus } from "@/utils/streamStatus";
 
 export function useHlsLiveStream({
@@ -38,7 +39,7 @@ export function useHlsLiveStream({
   showRoi: boolean;
   labels: Record<VehicleKey, string>;
   onFrameReading?: (reading: LiveFrameReading | null) => void;
-  onFallbackToMjpeg?: () => void;
+  onFallbackToMjpeg?: (reason: HlsFallbackReason) => void;
 }) {
   const [status, setStatus] = useState<StreamStatus>("loading");
   const [gap, setGap] = useState(0);
@@ -55,8 +56,8 @@ export function useHlsLiveStream({
       onFrameReading?.(reading);
     },
   );
-  const emitFallbackToMjpeg = useEffectEvent(() => {
-    onFallbackToMjpeg?.();
+  const emitFallbackToMjpeg = useEffectEvent((reason: HlsFallbackReason) => {
+    onFallbackToMjpeg?.(reason);
   });
 
   useEffect(() => {
