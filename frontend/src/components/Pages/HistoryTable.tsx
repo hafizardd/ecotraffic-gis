@@ -174,11 +174,11 @@ function HistoryTable({
           <TableHead
             aria-sort={order === "asc" ? "ascending" : "descending"}
             padding="bleed-start"
-            className="w-53"
+            className="w-53 pointer-coarse:h-11"
           >
             <button
               type="button"
-              className="-mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-foreground transition-colors duration-150 hover:bg-accent"
+              className="relative -mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-foreground transition-colors duration-150 hover:bg-accent active:bg-pressed active:duration-0 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5"
               aria-label={t("history.sortTime")}
               onClick={onToggleOrder}
             >

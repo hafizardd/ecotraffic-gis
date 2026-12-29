@@ -37,6 +37,7 @@ export default function NavList({
                   href={href}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
+                  className="touch-manipulation select-none"
                 />
               }
             >

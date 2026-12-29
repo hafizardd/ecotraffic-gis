@@ -40,7 +40,7 @@ function MarkdownTable({
   ...props
 }: React.ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
   return (
-    <div className="typeset-scroll">
+    <div className="typeset-scroll" data-drawer-no-drag="">
       <table {...props} />
     </div>
   );

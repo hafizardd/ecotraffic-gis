@@ -119,7 +119,6 @@ function ToastClose({
 }: React.ComponentProps<typeof ToastPrimitive.ToastClose>) {
   return (
     <ToastPrimitive.ToastClose
-      aria-label="Close toast"
       render={render}
       className={cn(
         "relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
@@ -171,9 +170,11 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
 function Toaster({
   children,
+  closeLabel,
   ...props
 }: Omit<React.ComponentProps<typeof ToastPrimitive.ToastRegion>, "children"> & {
   children?: React.ReactNode;
+  closeLabel: string;
 }) {
   return (
     <>
@@ -188,7 +189,7 @@ function Toaster({
                 <ToastDescription />
               </div>
               <ToastAction />
-              <ToastClose />
+              <ToastClose aria-label={closeLabel} />
             </ToastContent>
           </Toast>
         )}

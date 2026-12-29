@@ -58,6 +58,7 @@ Data semantics that must stay visible:
 | `--background` | `#fbfbf8` | `#101013` | Page and panels |
 | `--surface` | `#f5f4ef` | `#1a1a1e` | Sidebar, empty states, lead tile |
 | `--secondary` / `--muted` | `#ebe9e0` | `#27272b` | Selected item, skeleton |
+| `--pressed` | `#07070b1a` | `#f9f9fb29` | Active press fill (one step stronger than `--accent`) |
 | `--border` | `#e4e3de` | `#27272b` | Section rules |
 | `--border-strong` | `#c9c9c4` | `#474754` | Controls, chart baseline |
 | `--foreground` | `#18181b` | `#fafaf4` | Text |
@@ -107,7 +108,7 @@ All four are under the SIL Open Font License and are self-hosted by `next/font`.
 
 ### 3.4 Shape and size
 
-Radius is 4px inside controls, 6px for controls, 8px for popups and tiles, and 0 for sections. Controls are 40px high, 44px on touch. The header is 48px. Bang Jo's composer and question bubbles are the one exception, at 20px. Page gutters are 16px on phones and 24px from 768px.
+Radius is 4px inside controls, 6px for controls, 8px for popups and tiles, and 0 for sections. Controls are 40px high, 44px on touch; compact controls (32px text buttons, segmented items, sort button) extend their touch hit area to 44px via pseudo-element under `pointer: coarse` without shifting layout or overlapping neighbours. Small icon buttons are 40px on touch, because they sit too close together to extend. The header is 48px. Bang Jo's composer and question bubbles are the one exception, at 20px. Page gutters are 16px on phones and 24px from 768px.
 
 ---
 
@@ -210,8 +211,10 @@ Each figure appears once per view. A bar may repeat the numbers in the list unde
 - Popups fade and scale from 0.97 in 150ms and leave in 100ms with CSS transitions, so they reverse from wherever they are. Do not use `@keyframes` for anything that opens and closes.
 - Range, tab and view switches are instant.
 - The hover cursor of everything clickable is `--cursor-interactive` in `globals.css`. Components never set a cursor, and `bun lint` rejects `cursor-*` classes.
-- Free-standing buttons scale to 0.97 while pressed. Cells that share a rule change colour only.
-- The sidebar slide is 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch.
+- Free-standing buttons and toggles scale to 0.97 while pressed. Ruled cells, nav rows, list rows, sort buttons, segmented items, calendar days/nav buttons, and drawer edge triggers change to `--pressed` instantly (`duration-0`) with no scale; the primary cell darkens its own fill.
+- The sidebar slide is 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch; opening Bang Jo from `Ctrl+K` / `Cmd+K` skips its slide.
+- Theme switches set `<html data-theme-switching>` to disable all transitions during the change.
+- The map and camera picture fade in over 200ms when first ready.
 - Reduced motion drops movement and loops and keeps fades and colour.
 - Loading keeps the real labels and puts a skeleton only where the value goes, at the value's size.
 

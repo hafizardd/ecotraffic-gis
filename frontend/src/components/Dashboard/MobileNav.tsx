@@ -25,7 +25,7 @@ export default function MobileNav() {
         <Menu className="size-5" aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent surface="surface" square className="w-72!">
-        <div className="flex h-12 shrink-0 items-stretch justify-between border-b">
+        <div className="flex h-12 shrink-0 items-stretch justify-between border-b pl-safe">
           <DrawerTitle inset="nav" className="self-center">
             EcoTraffic GIS
           </DrawerTitle>
@@ -37,7 +37,9 @@ export default function MobileNav() {
             <X className="size-5" aria-hidden="true" />
           </DrawerClose>
         </div>
-        <NavList onNavigate={() => setOpen(false)} />
+        <div className="pl-safe">
+          <NavList onNavigate={() => setOpen(false)} />
+        </div>
       </DrawerContent>
     </Drawer>
   );

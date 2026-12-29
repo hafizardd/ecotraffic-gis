@@ -57,6 +57,7 @@ export default function useEmissions() {
   >(() => (getWsUrl() ? "connecting" : "disconnected"));
   const [lastMessageAt, setLastMessageAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
   const lastStampRef = useRef(0);
 
   useEffect(() => {
@@ -114,6 +115,10 @@ export default function useEmissions() {
           return;
         }
         setError("Gagal memuat data awal");
+      } finally {
+        if (!cancelled) {
+          setHydrated(true);
+        }
       }
     };
     void hydrate();
@@ -213,5 +218,5 @@ export default function useEmissions() {
     };
   }, [queryClient]);
 
-  return { connectionStatus, lastMessageAt, error };
+  return { connectionStatus, lastMessageAt, error, hydrated };
 }

@@ -105,7 +105,7 @@ export default function BangJoPanel({
       surface="background"
       square
       borderless={!docked}
-      safeTop
+      safeArea
       data-docked={docked}
       className="w-full! sm:max-w-none! md:data-[docked=true]:w-100!"
     >

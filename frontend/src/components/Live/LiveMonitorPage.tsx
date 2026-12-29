@@ -54,14 +54,10 @@ function sumFinite(values: unknown[]): number | null {
 
 export default function LiveMonitorPage() {
   const { t, lang } = useLanguage();
-  const {
-    cameras,
-    loading: camerasLoading,
-    error: camerasError,
-  } = useCameras();
+  const { cameras, error: camerasError } = useCameras();
   const cameraEmissions = useCameraEmissions();
   const segmentEmissions = useSegmentEmissions();
-  const { connectionStatus } = useEmissionsConnection();
+  const { connectionStatus, hydrated } = useEmissionsConnection();
   const now = useNow();
   const [videoReading, setVideoReading] = useState<LiveFrameReading | null>(
     null,
@@ -108,8 +104,7 @@ export default function LiveMonitorPage() {
   );
 
   const vehicleUnavailable = Boolean(
-    cameraUnavailable ||
-    (connectionStatus === "disconnected" && !liveEmission && !camerasLoading),
+    cameraUnavailable || (hydrated && !liveEmission),
   );
 
   return (
@@ -125,7 +120,7 @@ export default function LiveMonitorPage() {
           <dl aria-label={t("metrics.aria")} className="border-b bg-background">
             <div className="p-4 md:px-6">
               <dt className="text-muted-foreground">{t("metric.flow")}</dt>
-              <dd className="mt-1 font-heading text-title whitespace-nowrap @3xl:text-title-lg">
+              <dd className="mt-1 font-heading text-title whitespace-nowrap tabular-nums @3xl:text-title-lg">
                 {formatLocalizedNumber(flowRate, lang, 0)}
                 <small className="ml-1.5 font-sans text-sm font-normal tracking-normal text-muted-foreground">
                   {t("unit.vehH")}
@@ -143,7 +138,7 @@ export default function LiveMonitorPage() {
           />
           <EmissionStats
             emission={liveEmission}
-            waiting={!liveEmission && connectionStatus !== "disconnected"}
+            waiting={!liveEmission && !hydrated}
           />
           <EmissionChart
             cameraId={cameraId}

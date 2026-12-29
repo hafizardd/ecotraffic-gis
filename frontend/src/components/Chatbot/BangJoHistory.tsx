@@ -71,7 +71,7 @@ export default function BangJoHistory({
     <aside
       inert={!open}
       aria-label={t("chat.history")}
-      className="absolute inset-y-0 left-0 flex w-64 flex-col bg-surface"
+      className="absolute inset-y-0 left-0 flex w-64 flex-col bg-surface pb-safe"
     >
       <div className="flex h-12 shrink-0 items-center gap-2 px-4 font-heading text-base font-medium">
         <BrandLogo size={24} />
@@ -80,7 +80,7 @@ export default function BangJoHistory({
       <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         <button
           type="button"
-          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left font-medium transition-colors duration-150 hover:bg-accent"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left font-medium transition-colors duration-150 hover:bg-accent active:bg-pressed active:duration-0"
           onClick={() => onSelect(null)}
         >
           <SquarePen className="size-4" aria-hidden="true" />
@@ -103,7 +103,7 @@ export default function BangJoHistory({
                       <button
                         type="button"
                         aria-current={item.id === activeId ? "page" : undefined}
-                        className="min-w-0 flex-1 truncate rounded-md px-2 py-2 text-left"
+                        className="min-w-0 flex-1 truncate rounded-md px-2 py-2 text-left transition-colors duration-150 active:bg-pressed active:duration-0"
                         onClick={() => onSelect(item.id)}
                       >
                         {item.title}
