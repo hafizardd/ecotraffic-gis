@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useMemo, useRef, type CSSProperties } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
 import { Swatch } from "@/components/charts/theme";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -15,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { VEHICLES } from "@/constants/vehicles";
 import { useLanguage } from "@/context/LanguageContext";
+import { cn } from "@/lib/utils";
 import {
   EMPTY_VALUE,
   formatDateWib,
@@ -22,15 +22,15 @@ import {
   formatTimeWib,
 } from "@/i18n/format";
 import type { EmissionHistoryRecord, VehicleRates } from "@/types";
-import { useHistoryVirtual } from "./useHistoryVirtual";
-
-function totalVkt(vkt: VehicleRates | null): number | null {
-  if (!vkt) {
-    return null;
-  }
-  const values = VEHICLES.map(({ key }) => vkt[key]).filter(Number.isFinite);
-  return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
-}
+import HistorySortButton from "./HistorySortButton";
+import CompactHistoryTable from "./HistoryTableCompact";
+import { totalVkt } from "./HistoryTableCompactRow";
+import {
+  COMPACT_ROW_HEIGHT,
+  HISTORY_ROW_HEIGHT,
+  useHistoryVirtual,
+  useIsPhone,
+} from "./useHistoryVirtual";
 
 function Composition({ volume }: { volume: VehicleRates | null }) {
   const { lang } = useLanguage();
@@ -155,10 +155,13 @@ function HistoryTable({
   onToggleOrder: () => void;
 }) {
   const { t, lang } = useLanguage();
-  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const phone = useIsPhone();
+  const rowHeight = phone ? COMPACT_ROW_HEIGHT : HISTORY_ROW_HEIGHT;
   const { start, end, topSpace, bottomSpace } = useHistoryVirtual(
-    bodyRef,
+    containerRef,
     pending ? 0 : rows.length,
+    rowHeight,
   );
   const skeletonIds = useMemo(
     () => Array.from({ length: pageSize }, (_, i) => `sk-${i + 1}`),
@@ -167,64 +170,89 @@ function HistoryTable({
   const visibleRows = rows.slice(start, end);
 
   return (
-    <Table bordered className="min-w-258 table-fixed">
-      <TableCaption className="sr-only">{t("history.caption")}</TableCaption>
-      <TableHeader>
-        <TableRow interactive={false}>
-          <TableHead
-            aria-sort={order === "asc" ? "ascending" : "descending"}
-            padding="bleed-start"
-            className="w-53 pointer-coarse:h-11"
-          >
-            <button
-              type="button"
-              className="relative -mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-foreground transition-colors duration-150 hover:bg-accent active:bg-pressed active:duration-0 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5"
-              aria-label={t("history.sortTime")}
-              onClick={onToggleOrder}
-            >
-              {t("table.time")}
-              {order === "asc" ? (
-                <ArrowUp className="size-3.5" aria-hidden="true" />
+    <div ref={containerRef}>
+      {/* Until hydration both are there and the classes pick one, so neither
+          flashes. Later they would hide the old layout before the new one
+          mounts, which loses the scroll position. */}
+      {phone === false ? null : (
+        <div className={cn(phone === null && "md:hidden")}>
+          <CompactHistoryTable
+            rows={rows}
+            pending={pending}
+            skeletonIds={skeletonIds}
+            start={start}
+            end={end}
+            topSpace={topSpace}
+            bottomSpace={bottomSpace}
+            order={order}
+            onToggleOrder={onToggleOrder}
+          />
+        </div>
+      )}
+      {phone ? null : (
+        <div className={cn(phone === null && "hidden md:block")}>
+          <Table bordered className="min-w-258 table-fixed">
+            <TableCaption className="sr-only">
+              {t("history.caption")}
+            </TableCaption>
+            <TableHeader>
+              <TableRow interactive={false}>
+                <TableHead
+                  aria-sort={order === "asc" ? "ascending" : "descending"}
+                  padding="bleed-start"
+                  className="w-53 pointer-coarse:h-11"
+                >
+                  <HistorySortButton order={order} onToggle={onToggleOrder} />
+                </TableHead>
+                <TableHead className="w-33 text-right">
+                  {t("table.flow")}, {t("unit.vehH")}
+                </TableHead>
+                <TableHead className="w-80">
+                  <span className="sr-only">{t("table.composition")}: </span>
+                  <span className="grid w-72 grid-cols-vehicles gap-2">
+                    {VEHICLES.map((vehicle) => (
+                      <span
+                        key={vehicle.key}
+                        className="flex items-center gap-1.5"
+                      >
+                        <Swatch color={vehicle.color} />
+                        {t(vehicle.labelKey)}
+                      </span>
+                    ))}
+                  </span>
+                </TableHead>
+                <TableHead className="text-right">
+                  VKT, {t("unit.kmH")}
+                </TableHead>
+                <TableHead className="text-right">
+                  CO₂eq, {t("unit.kgH")}
+                </TableHead>
+                <TableHead padding="bleed-end" className="w-33 text-right">
+                  {t("table.total")}, {t("unit.kgH")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody numeric>
+              {pending ? (
+                skeletonIds.map((id) => <SkeletonRow key={id} />)
               ) : (
-                <ArrowDown className="size-3.5" aria-hidden="true" />
+                <>
+                  {topSpace > 0 ? <SpacerRow height={topSpace} /> : null}
+                  {visibleRows.map((record) => (
+                    <MemoHistoryRow
+                      key={record.id}
+                      record={record}
+                      lang={lang}
+                    />
+                  ))}
+                  {bottomSpace > 0 ? <SpacerRow height={bottomSpace} /> : null}
+                </>
               )}
-            </button>
-          </TableHead>
-          <TableHead className="w-33 text-right">
-            {t("table.flow")}, {t("unit.vehH")}
-          </TableHead>
-          <TableHead className="w-80">
-            <span className="sr-only">{t("table.composition")}: </span>
-            <span className="grid w-72 grid-cols-vehicles gap-2">
-              {VEHICLES.map((vehicle) => (
-                <span key={vehicle.key} className="flex items-center gap-1.5">
-                  <Swatch color={vehicle.color} />
-                  {t(vehicle.labelKey)}
-                </span>
-              ))}
-            </span>
-          </TableHead>
-          <TableHead className="text-right">VKT, {t("unit.kmH")}</TableHead>
-          <TableHead className="text-right">CO₂eq, {t("unit.kgH")}</TableHead>
-          <TableHead padding="bleed-end" className="w-33 text-right">
-            {t("table.total")}, {t("unit.kgH")}
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody ref={bodyRef} numeric>
-        {pending ? (
-          skeletonIds.map((id) => <SkeletonRow key={id} />)
-        ) : (
-          <>
-            {topSpace > 0 ? <SpacerRow height={topSpace} /> : null}
-            {visibleRows.map((record) => (
-              <MemoHistoryRow key={record.id} record={record} lang={lang} />
-            ))}
-            {bottomSpace > 0 ? <SpacerRow height={bottomSpace} /> : null}
-          </>
-        )}
-      </TableBody>
-    </Table>
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
   );
 }
 
