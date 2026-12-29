@@ -78,7 +78,12 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         </span>
         <div className="relative flex min-h-0 flex-1 overflow-clip">
           <Sidebar open={sidebarOpen} />
-          <div className="flex min-w-0 flex-1 bg-background">
+          {/* Slides over the sidebar, which never moves, so its labels are
+              wiped by this edge. */}
+          <div
+            data-open={sidebarOpen}
+            className="absolute inset-0 flex min-w-0 bg-background lg:left-12 lg:-ml-px lg:border-l lg:transition-slide lg:duration-200 lg:ease-out lg:data-open:left-60"
+          >
             <main
               ref={mainRef}
               id="main-content"

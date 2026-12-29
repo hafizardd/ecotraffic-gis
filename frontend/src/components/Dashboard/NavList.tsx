@@ -23,7 +23,9 @@ export default function NavList({
   return (
     <nav
       aria-label={t("nav.label")}
-      className="flex flex-col gap-1 p-2 md:p-3 lg:p-1.5"
+      data-collapsed={collapsed ? "" : undefined}
+      // Collapsed items turn into squares only once the panel has slid over.
+      className="flex flex-col gap-1 p-2 md:p-3 lg:w-full lg:p-1.5 lg:transition-width lg:duration-0 lg:data-collapsed:w-12 lg:data-collapsed:delay-200"
     >
       {NAV_ITEMS.map(({ href, labelKey, icon: Icon }) => {
         const active = isNavActive(pathname, href);
@@ -42,12 +44,7 @@ export default function NavList({
               }
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
-              <span
-                data-collapsed={collapsed ? "" : undefined}
-                className="truncate transition-opacity duration-150 data-collapsed:opacity-0"
-              >
-                {label}
-              </span>
+              <span className="truncate">{label}</span>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
               {label}

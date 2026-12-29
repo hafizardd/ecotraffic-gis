@@ -185,7 +185,7 @@ Rules:
 ## 6. Layout
 
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
-- **Sidebar (240px open / 48px collapsed).** On desktop it sits in flow under the header, aligned to the toggle cell (48px) when collapsed and the brand cell border (240px) when expanded, transitioning width in 200ms while icons stay anchored on the 24px axis. When collapsed, labels fade out and UI SDK tooltips appear to the right on hover or focus; items remain clickable and keyboard-focusable. Below 1024px it is a drawer.
+- **Sidebar (240px open / 48px collapsed).** On desktop it stays still at 240px and the page content slides over it in 200ms, from the brand cell border (240px) to the toggle cell (48px), so labels are wiped by the content's edge. The content's right edge never moves, and icons stay on the 24px axis. When collapsed, UI SDK tooltips appear to the right on hover or focus; items remain clickable and keyboard-focusable. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
 - **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants + CO₂eq, and the 30-minute CO₂eq chart on the right. In one column the map goes last.
 - **Emisi & Tren.** The trend with series toggles, mass composition, CO₂eq peak.
@@ -212,7 +212,7 @@ Each figure appears once per view. A bar may repeat the numbers in the list unde
 - Range, tab and view switches are instant.
 - The hover cursor of everything clickable is `--cursor-interactive` in `globals.css`. Components never set a cursor, and `bun lint` rejects `cursor-*` classes.
 - Free-standing buttons and toggles scale to 0.97 while pressed. Ruled cells, nav rows, list rows, sort buttons, segmented items, calendar days/nav buttons, and drawer edge triggers change to `--pressed` instantly (`duration-0`) with no scale; the primary cell darkens its own fill.
-- The sidebar slide is 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch; opening Bang Jo from `Ctrl+K` / `Cmd+K` skips its slide.
+- The content slides over the sidebar in 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch; opening Bang Jo from `Ctrl+K` / `Cmd+K` skips its slide.
 - Theme switches set `<html data-theme-switching>` to disable all transitions during the change.
 - The map and camera picture fade in over 200ms when first ready.
 - Reduced motion drops movement and loops and keeps fades and colour.
