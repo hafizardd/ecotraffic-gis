@@ -45,11 +45,21 @@ const BROWSER_COLORS: Record<Theme, string> = {
   dark: "#101013",
 };
 
+// Reading layout applies the new colours while transitions are off, so nothing
+// fades late behind the rest of the page.
+function switchDocumentTheme(next: Theme) {
+  const root = document.documentElement;
+  root.toggleAttribute("data-theme-switching", true);
+  root.dataset.theme = next;
+  root.getBoundingClientRect();
+  root.toggleAttribute("data-theme-switching", false);
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>("dark");
 
   const applyTheme = useCallback((next: Theme, persist: boolean) => {
-    document.documentElement.dataset.theme = next;
+    switchDocumentTheme(next);
     if (persist) {
       storageSet(THEME_KEY, next);
     }
@@ -75,7 +85,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const resolved = resolveTheme(urlTheme, stored, media.matches);
     // The inline head script already set data-theme; re-applying the same
     // value is a no-op and keeps state in sync if the script did not run.
-    document.documentElement.dataset.theme = resolved;
+    switchDocumentTheme(resolved);
     const timer = window.setTimeout(() => setTheme(resolved), 0);
 
     const onSystemChange = (event: MediaQueryListEvent) => {
@@ -83,7 +93,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         return;
       }
       const next: Theme = event.matches ? "light" : "dark";
-      document.documentElement.dataset.theme = next;
+      switchDocumentTheme(next);
       setTheme(next);
     };
     media.addEventListener("change", onSystemChange);

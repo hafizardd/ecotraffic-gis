@@ -56,6 +56,7 @@ function BangJoQuestion({
         <Textarea
           variant="composer"
           autoFocus
+          enterKeyHint="send"
           onFocus={(event) =>
             event.target.setSelectionRange(draft.length, draft.length)
           }

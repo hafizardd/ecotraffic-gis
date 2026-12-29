@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchCameraEmissions } from "@/services/api";
+import useCameras from "@/hooks/useCameras";
 import type { EmissionUpdate } from "@/types";
 import {
   mergeRollingCo2eqPoint,
@@ -19,6 +20,7 @@ export function useRollingCo2eqSeries(
   liveEmission: EmissionUpdate | null,
 ) {
   const queryClient = useQueryClient();
+  const { loading: camerasLoading } = useCameras();
   const queryKey = useMemo(
     () => ["camera-emissions", cameraId] as const,
     [cameraId],
@@ -67,7 +69,7 @@ export function useRollingCo2eqSeries(
   return {
     rows,
     visibleData,
-    loading: Boolean(cameraId) && isPending,
+    loading: isPending && (Boolean(cameraId) || camerasLoading),
     error: isError,
     reload,
   };

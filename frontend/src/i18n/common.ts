@@ -3,6 +3,7 @@ export const common = {
   id: {
     "a11y.skip": "Langsung ke konten",
     "a11y.viewChanged": "Tampilan {view}",
+    "toast.close": "Tutup notifikasi",
     "nav.label": "Navigasi utama",
     "nav.close": "Tutup navigasi",
     "nav.open": "Buka navigasi",
@@ -98,6 +99,7 @@ export const common = {
   en: {
     "a11y.skip": "Skip to content",
     "a11y.viewChanged": "View {view}",
+    "toast.close": "Close notification",
     "nav.label": "Primary navigation",
     "nav.close": "Close navigation",
     "nav.open": "Open navigation",

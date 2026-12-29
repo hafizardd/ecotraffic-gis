@@ -38,7 +38,7 @@ function resolveTone(paused: boolean, status: StreamStatus): StatusTone {
 }
 
 const TOOL_BASE =
-  "grid size-10 place-items-center rounded-md border border-white/15 bg-black/75 text-white transition-colors duration-150 hover:bg-black pointer-coarse:size-11";
+  "grid size-10 place-items-center rounded-md border border-white/15 bg-black/75 text-white transition duration-150 ease-out hover:bg-black active:scale-97 pointer-coarse:size-11";
 const TOOL_OFF = "border-white/10 bg-black/45 text-white/50 hover:text-white";
 
 function VideoHudStatus({

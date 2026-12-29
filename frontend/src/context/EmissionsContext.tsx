@@ -9,15 +9,16 @@ interface EmissionsConnectionValue {
   connectionStatus: ConnectionStatus;
   lastMessageAt: string | null;
   error: string | null;
+  hydrated: boolean;
 }
 
 const ConnectionContext = createContext<EmissionsConnectionValue | null>(null);
 export function EmissionsProvider({ children }: { children: ReactNode }) {
-  const { connectionStatus, lastMessageAt, error } = useEmissions();
+  const { connectionStatus, lastMessageAt, error, hydrated } = useEmissions();
 
   const connection = useMemo(
-    () => ({ connectionStatus, lastMessageAt, error }),
-    [connectionStatus, lastMessageAt, error],
+    () => ({ connectionStatus, lastMessageAt, error, hydrated }),
+    [connectionStatus, lastMessageAt, error, hydrated],
   );
 
   return (

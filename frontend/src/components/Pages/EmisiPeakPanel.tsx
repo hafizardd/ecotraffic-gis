@@ -53,7 +53,7 @@ export default function EmisiPeakPanel({
     body = (
       <StateNotice
         error
-        title={t("emisi.trend.errorTitle")}
+        title={t("emisi.peak.errorTitle")}
         description={t("emisi.errorMeta")}
         action={retryButton}
       />

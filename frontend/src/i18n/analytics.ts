@@ -48,6 +48,7 @@ export const analytics = {
     "emisi.peak.emptyTitle": "Belum ada puncak pada rentang ini",
     "emisi.peak.emptyMeta":
       "Tren CO₂eq belum tersedia untuk menghitung puncak.",
+    "emisi.peak.errorTitle": "Puncak CO₂eq tidak tersedia",
 
     "veh.totalFlow": "Total arus",
     "veh.totalVkt": "Total VKT",
@@ -154,6 +155,7 @@ export const analytics = {
     "emisi.peak.emptyTitle": "No peak data in this range",
     "emisi.peak.emptyMeta":
       "CO₂eq trend data is not available to compute a peak.",
+    "emisi.peak.errorTitle": "CO₂eq peak unavailable",
 
     "veh.totalFlow": "Total flow",
     "veh.totalVkt": "Total VKT",

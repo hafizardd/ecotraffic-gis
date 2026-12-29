@@ -24,6 +24,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-pressed: var(--pressed);
   --color-destructive: var(--destructive);
   --color-destructive-soft: var(--destructive-soft);
   --color-success: var(--success);
@@ -83,6 +84,7 @@
   --muted-foreground: #67676f;
   --accent: #07070b0d;
   --accent-foreground: #18181b;
+  --pressed: #07070b1a;
   --destructive: #ad0e00;
   --destructive-soft: #ffe0de;
   --success: #1b7250;
@@ -126,6 +128,7 @@
   --muted-foreground: #a1a1aa;
   --accent: #f9f9fb14;
   --accent-foreground: #fafaf4;
+  --pressed: #f9f9fb29;
   --destructive: #ff6660;
   --destructive-soft: #4b0600;
   --success: #6cd2a7;
@@ -202,6 +205,7 @@
     -webkit-text-size-adjust: 100%;
   }
   button,
+  summary,
   [role="radio"],
   [role="option"] {
     touch-action: manipulation;
@@ -286,6 +290,19 @@
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
 }
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+@utility pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+@utility px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
 @utility pb-safe-3 {
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
@@ -328,6 +345,14 @@
   height: var(--spacer-h);
   padding: 0;
   border: 0;
+}
+
+/* Theme switches apply immediately without mid-fade colour mismatch. */
+html[data-theme-switching],
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
 }
 
 /* Reduced motion drops movement and loops but keeps colour and fades. */

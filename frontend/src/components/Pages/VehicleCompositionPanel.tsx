@@ -76,14 +76,19 @@ export default function VehicleCompositionPanel({
         <TableHeader>
           <TableRow interactive={false}>
             <TableHead padding="none">{t("table.class")}</TableHead>
-            <TableHead padding="tight" className="text-right">
-              {t("table.flow")}, {t("unit.vehH")}
-            </TableHead>
-            <TableHead padding="tight" className="text-right">
-              VKT, {t("unit.kmH")}
+            <TableHead padding="none" className="text-right">
+              <span className="block pl-1.5 @sm:px-2">
+                {t("table.flow")},{" "}
+                <span className="block @sm:inline">{t("unit.vehH")}</span>
+              </span>
             </TableHead>
             <TableHead padding="none" className="text-right">
-              {t("veh.share")}
+              <span className="block pl-1.5 @sm:px-2">
+                VKT, <span className="block @sm:inline">{t("unit.kmH")}</span>
+              </span>
+            </TableHead>
+            <TableHead padding="none" className="text-right">
+              <span className="block pl-1.5 @sm:pl-0">{t("veh.share")}</span>
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -91,7 +96,7 @@ export default function VehicleCompositionPanel({
           {classes.map((item) => (
             <TableRow key={item.key} interactive={false} numeric>
               <TableCell padding="none" className="h-11">
-                <span className="flex items-center gap-2.5">
+                <span className="flex items-center gap-1.5 @sm:gap-2.5">
                   <Swatch color={item.color} />
                   {t(item.labelKey)}
                 </span>
@@ -112,15 +117,23 @@ export default function VehicleCompositionPanel({
               ].map((cell) => (
                 <TableCell
                   key={cell.key}
-                  padding="tight-end"
+                  padding="none"
                   leadMedium
                   className="h-11 text-right"
                 >
-                  {resolving ? (
-                    <Skeleton className="ml-auto h-3 w-12" />
-                  ) : (
-                    cell.value
-                  )}
+                  <span
+                    className={
+                      cell.key === "share"
+                        ? "block pl-1.5 @sm:pl-0"
+                        : "block pl-1.5 @sm:px-2"
+                    }
+                  >
+                    {resolving ? (
+                      <Skeleton className="ml-auto h-3 w-12" />
+                    ) : (
+                      cell.value
+                    )}
+                  </span>
                 </TableCell>
               ))}
             </TableRow>

@@ -58,6 +58,7 @@ Data semantics that must stay visible:
 | `--background` | `#fbfbf8` | `#101013` | Page and panels |
 | `--surface` | `#f5f4ef` | `#1a1a1e` | Sidebar, empty states, lead tile |
 | `--secondary` / `--muted` | `#ebe9e0` | `#27272b` | Selected item, skeleton |
+| `--pressed` | `#07070b1a` | `#f9f9fb29` | Active press fill (one step stronger than `--accent`) |
 | `--border` | `#e4e3de` | `#27272b` | Section rules |
 | `--border-strong` | `#c9c9c4` | `#474754` | Controls, chart baseline |
 | `--foreground` | `#18181b` | `#fafaf4` | Text |
@@ -107,7 +108,7 @@ All four are under the SIL Open Font License and are self-hosted by `next/font`.
 
 ### 3.4 Shape and size
 
-Radius is 4px inside controls, 6px for controls, 8px for popups and tiles, and 0 for sections. Controls are 40px high, 44px on touch. The header is 48px. Bang Jo's composer and question bubbles are the one exception, at 20px. Page gutters are 16px on phones and 24px from 768px.
+Radius is 4px inside controls, 6px for controls, 8px for popups and tiles, and 0 for sections. Controls are 40px high, 44px on touch; compact controls (32px text buttons, segmented items, sort button) extend their touch hit area to 44px via pseudo-element under `pointer: coarse` without shifting layout or overlapping neighbours. Small icon buttons are 40px on touch, because they sit too close together to extend. The header is 48px. Bang Jo's composer and question bubbles are the one exception, at 20px. Page gutters are 16px on phones and 24px from 768px.
 
 ---
 
@@ -184,12 +185,12 @@ Rules:
 ## 6. Layout
 
 - **Header.** Sidebar button, brand, place, connection status, theme, language, Bang Jo. Phones move the status to a second row.
-- **Sidebar (240px open / 48px collapsed).** On desktop it sits in flow under the header, aligned to the toggle cell (48px) when collapsed and the brand cell border (240px) when expanded, transitioning width in 200ms while icons stay anchored on the 24px axis. When collapsed, labels fade out and UI SDK tooltips appear to the right on hover or focus; items remain clickable and keyboard-focusable. Below 1024px it is a drawer.
+- **Sidebar (240px open / 48px collapsed).** On desktop it stays still at 240px and the page content slides over it in 200ms, from the brand cell border (240px) to the toggle cell (48px), so labels are wiped by the content's edge. The content's right edge never moves, and icons stay on the 24px axis. When collapsed, UI SDK tooltips appear to the right on hover or focus; items remain clickable and keyboard-focusable. Below 1024px it is a drawer.
 - **Pages** size themselves from their own width with container queries, because the sidebar can take 240px of the window.
 - **Live Monitor.** Feed, flow, and the map on the left. Vehicle counts, eight pollutants + CO₂eq, and the 30-minute CO₂eq chart on the right. In one column the map goes last.
 - **Emisi & Tren.** The trend with series toggles, mass composition, CO₂eq peak.
 - **Kendaraan.** Total flow and VKT, one table per class with its share bar, stacked flow over time.
-- **Riwayat.** Date-range filter (`Semua` · `1j` · `24j` · `Kustom` in WIB) and Export CSV (with anchored confirmation popover naming the active range) in the toolbar, then the table edge to edge.
+- **Riwayat.** Date-range filter (`Semua` · `1j` · `24j` · `Kustom` in WIB) and Export CSV (with anchored confirmation popover naming the active range) in the toolbar, then the table edge to edge. Below 768px each record takes two lines with no sideways scroll: time, flow, CO₂eq and total, then the class split and VKT, under a header that sticks to the top.
 - **Bang Jo.** A full-screen chat that can dock as a 400px panel over the page. Nothing behind it moves. The conversation list sits under the chat, which slides off it like the sidebar. Built from shadcn `message-scroller`, `message`, `bubble` and `marker`; answers are Markdown styled by shadcn Typeset (`src/app/typeset.css`, preset `typeset-chat`).
 
 Each figure appears once per view. A bar may repeat the numbers in the list under it, and nothing else may.
@@ -210,8 +211,10 @@ Each figure appears once per view. A bar may repeat the numbers in the list unde
 - Popups fade and scale from 0.97 in 150ms and leave in 100ms with CSS transitions, so they reverse from wherever they are. Do not use `@keyframes` for anything that opens and closes.
 - Range, tab and view switches are instant.
 - The hover cursor of everything clickable is `--cursor-interactive` in `globals.css`. Components never set a cursor, and `bun lint` rejects `cursor-*` classes.
-- Free-standing buttons scale to 0.97 while pressed. Cells that share a rule change colour only.
-- The sidebar slide is 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch.
+- Free-standing buttons and toggles scale to 0.97 while pressed. Ruled cells, nav rows, list rows, sort buttons, segmented items, calendar days/nav buttons, and drawer edge triggers change to `--pressed` instantly (`duration-0`) with no scale; the primary cell darkens its own fill.
+- The content slides over the sidebar in 200ms. Bang Jo and the phone menu use UI SDK's drawer spring and can be swiped away on touch; opening Bang Jo from `Ctrl+K` / `Cmd+K` skips its slide.
+- Theme switches set `<html data-theme-switching>` to disable all transitions during the change.
+- The map and camera picture fade in over 200ms when first ready.
 - Reduced motion drops movement and loops and keeps fades and colour.
 - Loading keeps the real labels and puts a skeleton only where the value goes, at the value's size.
 

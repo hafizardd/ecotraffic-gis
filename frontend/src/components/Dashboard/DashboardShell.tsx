@@ -15,13 +15,22 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [bangJoActivated, setBangJoActivated] = useState(false);
   const [bangJoOpen, setBangJoOpen] = useState(false);
+  const [bangJoInstant, setBangJoInstant] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef(pathname);
   const title = t(findNavItem(pathname).labelKey);
 
   const openBangJo = () => {
+    setBangJoInstant(false);
     setBangJoActivated(true);
     setBangJoOpen(true);
+  };
+
+  const handleBangJoOpenChange = (next: boolean) => {
+    if (!next) {
+      setBangJoInstant(false);
+    }
+    setBangJoOpen(next);
   };
 
   // Ctrl+K or Cmd+K opens and closes Bang Jo from any page.
@@ -30,12 +39,13 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setBangJoActivated(true);
-        setBangJoOpen((value) => !value);
+        setBangJoInstant(!bangJoOpen);
+        setBangJoOpen(!bangJoOpen);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [bangJoOpen]);
 
   useEffect(() => {
     if (previousPathRef.current === pathname) {
@@ -68,25 +78,32 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         </span>
         <div className="relative flex min-h-0 flex-1 overflow-clip">
           <Sidebar open={sidebarOpen} />
-          <div className="flex min-w-0 flex-1 bg-background">
+          {/* Slides over the sidebar, which never moves, so its labels are
+              wiped by this edge. */}
+          <div
+            data-open={sidebarOpen}
+            className="absolute inset-0 flex min-w-0 bg-background lg:left-12 lg:-ml-px lg:border-l lg:transition-slide lg:duration-200 lg:ease-out lg:data-open:left-60"
+          >
             <main
               ref={mainRef}
               id="main-content"
               tabIndex={-1}
               aria-label={title}
-              className="@container min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+              className="@container min-w-0 flex-1 overflow-y-auto overscroll-contain px-safe pb-safe outline-none"
             >
               {children}
             </main>
             <BangJoWidget
               activated={bangJoActivated}
               open={bangJoOpen}
-              onOpenChange={setBangJoOpen}
+              instantOpen={bangJoInstant}
+              onOpenChange={handleBangJoOpenChange}
+              onInstantOpenDone={() => setBangJoInstant(false)}
             />
           </div>
         </div>
       </div>
-      <Toaster />
+      <Toaster closeLabel={t("toast.close")} />
     </>
   );
 }

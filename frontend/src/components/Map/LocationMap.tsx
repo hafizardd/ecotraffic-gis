@@ -9,6 +9,7 @@ import useSegments from "@/hooks/useSegments";
 import { useTheme } from "@/context/ThemeContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { Panel } from "@/components/ui/panel";
+import { cn } from "@/lib/utils";
 import { resolveBasemapStyle } from "@/utils/basemap";
 
 const FALLBACK_VIEW = { longitude: 110.3923, latitude: -7.7995, zoom: 16 };
@@ -124,7 +125,12 @@ function LocationMap() {
         {/* react-map-gl pins inline position:relative; height:100%, which collapses
             to 0px inside a min-height-only flex box on mobile unless wrapped in an
             absolutely positioned box with a definite inset height. */}
-        <div className="absolute inset-0">
+        <div
+          className={cn(
+            "absolute inset-0 transition-opacity duration-200 ease-out",
+            !mapReady && "opacity-0",
+          )}
+        >
           <Map
             ref={mapRef}
             mapLib={maplibregl}

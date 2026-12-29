@@ -101,8 +101,8 @@ export default function KendaraanPage() {
                 <Skeleton className="inline-block h-cap w-20 @lg:w-32" />
               ) : (
                 formatLocalizedNumber(item.value, lang, 1)
-              )}
-              <small className="ml-1.5 inline-block font-sans text-sm font-normal tracking-normal text-muted-foreground">
+              )}{" "}
+              <small className="inline-block font-sans text-sm font-normal tracking-normal text-muted-foreground">
                 {item.unit}
               </small>
             </dd>

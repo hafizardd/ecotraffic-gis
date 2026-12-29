@@ -49,6 +49,7 @@ function VideoFeed({
   const [paused, setPaused] = useState(false);
   const [showBoxes, setShowBoxes] = useState(true);
   const [showRoi, setShowRoi] = useState(true);
+  const [everHadFrame, setEverHadFrame] = useState(false);
 
   const configuredMode = resolveLiveVideoMode(
     process.env.NEXT_PUBLIC_LIVE_VIDEO_MODE,
@@ -102,6 +103,9 @@ function VideoFeed({
 
   const stream = hlsEnabled ? hlsStream : mjpegStream;
   const { gap, delaySeconds, hasFrame, frameAt } = stream;
+  if (hasFrame && !everHadFrame) {
+    setEverHadFrame(true);
+  }
   // The players keep retrying underneath, so video returns with the source.
   const sourceOffline = useCameraSourceOffline(
     cameraId,
@@ -191,52 +195,69 @@ function VideoFeed({
               )}
             />
           )}
-          <VideoHudControls
-            status={effectiveStatus}
-            gap={gap}
-            delaySeconds={delaySeconds}
-            showOverlayToggles={hlsEnabled}
-            showBoxes={showBoxes}
-            showRoi={showRoi}
-            paused={paused}
-            expanded={expanded}
-            expandRef={expandRef}
-            onToggleBoxes={() => setShowBoxes((value) => !value)}
-            onToggleRoi={() => setShowRoi((value) => !value)}
-            onTogglePause={() => setPaused((value) => !value)}
-            onExpand={() => setExpanded(true)}
-            onClose={close}
+          {/* Fades over the video: hiding the video itself can block autoplay. */}
+          <div
+            aria-hidden="true"
+            data-revealed={everHadFrame}
+            className="pointer-events-none absolute inset-0 bg-black transition-opacity duration-200 ease-out data-[revealed=true]:opacity-0"
           />
-          {frameTime ? (
-            <span className="absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1 font-mono text-xs">
-              {t("feed.imageTime", { t: frameTime })}
-            </span>
-          ) : null}
-          {showLoading ? (
-            <div
-              role="status"
-              className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
-            >
-              <strong className="font-heading text-base font-medium">
-                {t("stream.loading")}
-              </strong>
+          <div
+            className={cn(
+              "absolute inset-0",
+              expanded && "px-safe pt-safe pb-safe",
+            )}
+          >
+            <div className="relative size-full">
+              <VideoHudControls
+                status={effectiveStatus}
+                gap={gap}
+                delaySeconds={delaySeconds}
+                showOverlayToggles={hlsEnabled}
+                showBoxes={showBoxes}
+                showRoi={showRoi}
+                paused={paused}
+                expanded={expanded}
+                expandRef={expandRef}
+                onToggleBoxes={() => setShowBoxes((value) => !value)}
+                onToggleRoi={() => setShowRoi((value) => !value)}
+                onTogglePause={() => setPaused((value) => !value)}
+                onExpand={() => setExpanded(true)}
+                onClose={close}
+              />
+              {frameTime ? (
+                <span className="absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1 font-mono text-xs">
+                  {t("feed.imageTime", { t: frameTime })}
+                </span>
+              ) : null}
+              {showLoading ? (
+                <div
+                  role="status"
+                  className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
+                >
+                  <strong className="font-heading text-base font-medium">
+                    {t("stream.loading")}
+                  </strong>
+                </div>
+              ) : null}
+              {showOffline ? (
+                <div
+                  role="alert"
+                  className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
+                >
+                  <strong className="font-heading text-base font-medium">
+                    {t(
+                      sourceOffline ? "stream.sourceOffline" : "stream.offline",
+                    )}
+                  </strong>
+                  <span className="text-caption text-white/80">
+                    {sourceOffline
+                      ? t("stream.sourceOfflineMeta")
+                      : resolveOfflineMeta(unavailable, hasFrame, t)}
+                  </span>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          {showOffline ? (
-            <div
-              role="alert"
-              className="absolute inset-0 grid place-content-center justify-items-center gap-1 p-6 text-center"
-            >
-              <strong className="font-heading text-base font-medium">
-                {t(sourceOffline ? "stream.sourceOffline" : "stream.offline")}
-              </strong>
-              <span className="text-caption text-white/80">
-                {sourceOffline
-                  ? t("stream.sourceOfflineMeta")
-                  : resolveOfflineMeta(unavailable, hasFrame, t)}
-              </span>
-            </div>
-          ) : null}
+          </div>
         </div>
       </dialog>
     </div>

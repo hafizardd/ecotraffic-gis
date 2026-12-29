@@ -6,6 +6,8 @@ import useBangJoChat from "@/hooks/useBangJoChat";
 import BangJoPanel from "./BangJoPanel";
 
 const DOCKED_KEY = "ecotraffic.bangjo.docked";
+// Near-instant settle for keyboard-opened Bang Jo while clicks, closes and drags keep the default spring.
+const INSTANT_PHYSICS = { response: 0.001, dampingRatio: 1 } as const;
 
 function loadDocked(): boolean {
   try {
@@ -17,10 +19,14 @@ function loadDocked(): boolean {
 
 export default function BangJoDrawer({
   open,
+  instantOpen,
   onOpenChange,
+  onInstantOpenDone,
 }: {
   open: boolean;
+  instantOpen: boolean;
   onOpenChange: (next: boolean) => void;
+  onInstantOpenDone: () => void;
 }) {
   const [mobile, setMobile] = useState(false);
   const [docked, setDocked] = useState(loadDocked);
@@ -63,6 +69,7 @@ export default function BangJoDrawer({
     <Drawer
       swipeDirection="right"
       open={open}
+      physics={instantOpen ? INSTANT_PHYSICS : undefined}
       onOpenChange={(next, details) => {
         // Escape first closes a list that covers the chat, then the chat.
         if (!next && narrow && historyOpen) {
@@ -71,6 +78,11 @@ export default function BangJoDrawer({
           return;
         }
         onOpenChange(next);
+      }}
+      onOpenChangeComplete={(settledOpen) => {
+        if (settledOpen && instantOpen) {
+          onInstantOpenDone();
+        }
       }}
       modal={modal}
       closeOnOutsidePress={modal}

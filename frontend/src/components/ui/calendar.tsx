@@ -15,7 +15,10 @@ function Calendar({
   previousLabel: string;
   nextLabel: string;
 }) {
-  const step = cn(buttonVariants({ variant: "ghost", size: "icon-sm" }));
+  const step = cn(
+    buttonVariants({ variant: "ghost", size: "icon-sm" }),
+    "active:scale-100 active:bg-pressed active:duration-0",
+  );
   return (
     <CalendarPrimitive.Calendar
       className={cn("flex flex-col gap-3", className)}
@@ -46,7 +49,7 @@ function Calendar({
           {(cell) => (
             <CalendarPrimitive.CalendarDay
               value={cell.date}
-              className="h-9 p-0 text-center text-sm tabular-nums transition-colors duration-150 hover:bg-accent data-disabled:pointer-events-none data-disabled:opacity-40 data-outside:text-muted-foreground data-preview:bg-secondary data-range-end:rounded-r-sm data-range-end:bg-primary! data-range-end:text-primary-foreground data-range-middle:bg-secondary data-range-start:rounded-l-sm data-range-start:bg-primary! data-range-start:text-primary-foreground data-today:font-semibold data-today:underline data-today:underline-offset-4"
+              className="h-9 p-0 text-center text-sm tabular-nums transition-colors duration-150 hover:bg-accent active:bg-pressed active:duration-0 data-disabled:pointer-events-none data-disabled:opacity-40 data-outside:text-muted-foreground data-preview:bg-secondary data-range-end:rounded-r-sm data-range-end:bg-primary! data-range-end:text-primary-foreground data-range-middle:bg-secondary data-range-start:rounded-l-sm data-range-start:bg-primary! data-range-start:text-primary-foreground data-today:font-semibold data-today:underline data-today:underline-offset-4"
             />
           )}
         </CalendarPrimitive.CalendarWeeks>

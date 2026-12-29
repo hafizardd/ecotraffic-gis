@@ -17,18 +17,28 @@ type CellPadding = keyof typeof CELL_PADDING;
 function Table({
   className,
   bordered = false,
+  scrollable = true,
+  separate = false,
   ...props
-}: React.ComponentProps<"table"> & { bordered?: boolean }) {
+}: React.ComponentProps<"table"> & {
+  bordered?: boolean;
+  scrollable?: boolean;
+  separate?: boolean;
+}) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className={cn(
+        "relative w-full",
+        scrollable ? "overflow-x-auto" : "overflow-x-clip",
+      )}
     >
       <table
         data-slot="table"
         className={cn(
           "w-full caption-bottom text-sm",
           bordered && "border-b *:[tr]:last:border-b",
+          separate && "border-separate border-spacing-0",
           className,
         )}
         {...props}
@@ -37,11 +47,19 @@ function Table({
   );
 }
 
-function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+function TableHeader({
+  className,
+  sticky = false,
+  ...props
+}: React.ComponentProps<"thead"> & { sticky?: boolean }) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn(
+        "[&_tr]:border-b",
+        sticky && "sticky top-0 z-1 bg-background",
+        className,
+      )}
       {...props}
     />
   );
@@ -50,14 +68,19 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
 function TableBody({
   className,
   numeric = false,
+  interactive = false,
   ...props
-}: React.ComponentProps<"tbody"> & { numeric?: boolean }) {
+}: React.ComponentProps<"tbody"> & {
+  numeric?: boolean;
+  interactive?: boolean;
+}) {
   return (
     <tbody
       data-slot="table-body"
       className={cn(
         "[&_tr:last-child]:border-0",
         numeric && "tabular-nums",
+        interactive && "transition-colors hover:bg-surface",
         className,
       )}
       {...props}
@@ -77,6 +100,15 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     />
   );
 }
+
+const CELL_RULE = {
+  none: "",
+  bottom: "border-b",
+  left: "border-l",
+  "bottom-left": "border-b border-l",
+} as const;
+
+type CellRule = keyof typeof CELL_RULE;
 
 function TableRow({
   className,
@@ -107,13 +139,18 @@ function TableRow({
 function TableHead({
   className,
   padding = "default",
+  rule = "none",
   ...props
-}: React.ComponentProps<"th"> & { padding?: CellPadding }) {
+}: React.ComponentProps<"th"> & {
+  padding?: CellPadding;
+  rule?: "none" | "strong";
+}) {
   return (
     <th
       data-slot="table-head"
       className={cn(
         "h-10 text-left align-middle text-caption font-normal whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0",
+        rule === "strong" && "border-b border-border-strong",
         CELL_PADDING[padding],
         className,
       )}
@@ -127,11 +164,13 @@ function TableCell({
   padding = "default",
   emphasis = false,
   leadMedium = false,
+  rule = "none",
   ...props
 }: React.ComponentProps<"td"> & {
   padding?: CellPadding;
   emphasis?: boolean;
   leadMedium?: boolean;
+  rule?: CellRule;
 }) {
   return (
     <td
@@ -139,6 +178,7 @@ function TableCell({
       className={cn(
         "h-14 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         CELL_PADDING[padding],
+        CELL_RULE[rule],
         emphasis && "font-medium",
         leadMedium && "first-of-type:font-medium",
         className,
